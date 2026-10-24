@@ -3,8 +3,13 @@
 Mỗi nguồn ghi: khoảng thời gian, độ phủ, tỷ lệ thiếu, độ trễ, giới hạn truy cập.
 Không ghi số liệu chưa đo được; "chưa kiểm tra" nghĩa là chưa gọi thử.
 
-Ghi chú môi trường (2026-10-18): container cloud hiện chặn các host bên dưới (proxy trả 403),
-nên chưa gọi thử được nguồn nào. Cần thêm domain vào Allowed domains của môi trường.
+Ghi chú môi trường: ngày 2026-10-18 và lại ngày 2026-10-24 (sau khi đã chỉnh cài đặt mạng),
+container cloud vẫn chặn mọi host bên dưới (proxy trả 403, kể cả `example.com`), nên chưa gọi
+thử được nguồn nào.
+
+Script kiểm tra NEA rainfall: `scripts/check_nea_rainfall.py` (chỉ dùng thư viện chuẩn Python).
+Đã chạy thật ngày 2026-10-24 → lỗi 403 ở mọi request; phần phân tích mới chỉ được kiểm tra
+bằng dữ liệu giả lập, chưa có số liệu thật.
 
 | Nguồn | Vai trò | Host | Trạng thái |
 |---|---|---|---|
