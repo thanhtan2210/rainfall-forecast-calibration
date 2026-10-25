@@ -1,0 +1,56 @@
+{
+ "ecmwf_ifs025": {
+  "chunk_time_length": 104,
+  "data_end_time": 1793437200,
+  "last_run_availability_time": 1792934697,
+  "last_run_initialisation_time": 1792908000,
+  "last_run_modification_time": 1792934633,
+  "temporal_resolution_seconds": 10800,
+  "update_interval_seconds": 21600
+ },
+ "ecmwf_aifs025_single": {
+  "chunk_time_length": 72,
+  "data_end_time": 1794225600,
+  "last_run_availability_time": 1792935431,
+  "last_run_initialisation_time": 1792908000,
+  "last_run_modification_time": 1792935369,
+  "temporal_resolution_seconds": 21600,
+  "update_interval_seconds": 21600
+ },
+ "ncep_gfs013": {
+  "chunk_time_length": 481,
+  "data_end_time": 1794294000,
+  "last_run_availability_time": 1792927618,
+  "last_run_initialisation_time": 1792908000,
+  "last_run_modification_time": 1792927360,
+  "temporal_resolution_seconds": 3600,
+  "update_interval_seconds": 21600
+ },
+ "jma_gsm": {
+  "chunk_time_length": 110,
+  "data_end_time": 1793858400,
+  "last_run_availability_time": 1792920850,
+  "last_run_initialisation_time": 1792886400,
+  "last_run_modification_time": 1792920794,
+  "temporal_resolution_seconds": 21600,
+  "update_interval_seconds": 21600
+ },
+ "cmc_gem_gdps": {
+  "chunk_time_length": 110,
+  "data_end_time": 1780628400,
+  "last_run_availability_time": 1792429790,
+  "last_run_initialisation_time": 1779753600,
+  "last_run_modification_time": 1779771836,
+  "temporal_resolution_seconds": 10800,
+  "update_interval_seconds": 43200
+ },
+ "cmc_gem_gdps_15km": {
+  "chunk_time_length": 264,
+  "data_end_time": 1793754000,
+  "last_run_availability_time": 1792907857,
+  "last_run_initialisation_time": 1792886400,
+  "last_run_modification_time": 1792907466,
+  "temporal_resolution_seconds": 3600,
+  "update_interval_seconds": 43200
+ }
+}
