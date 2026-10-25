@@ -25,15 +25,20 @@ bằng dữ liệu giả lập, chưa có số liệu thật.
 
 ### NEA rainfall — data.gov.sg
 
-- Dataset "Rainfall across Singapore": lượng mưa theo trạm, cập nhật 5 phút. Dữ liệu từ
-  01/2024 nằm ở dataset hiện tại; 2016–12/2023 ở dataset "legacy".
-- Trang dataset ghi: có thể có khoảng trống do sự cố kỹ thuật, và giá trị có thể bị sửa sau.
-- Giới hạn tần suất: tính theo cửa sổ 10 giây; không đăng nhập thì thấp nhất, có API key
-  (Development/Production) thì cao hơn. Thực thi từ 31/12/2025.
-- Endpoint v2 dự kiến: `https://api-open.data.gov.sg/v2/real-time/api/rainfall`
-  (cần xác nhận đường dẫn và tham số `date`/`paginationToken`).
+Xác nhận từ trang dataset (ảnh chụp do người dùng gửi, 2026-10-25):
+- Dataset "Rainfall across Singapore" (NEA), thuộc collection 1459 "Realtime Weather Readings
+  across Singapore": **Data from Dec 2016 to Oct 2026**, cập nhật 5 phút.
+- Endpoint: `https://api-open.data.gov.sg/v2/real-time/api/rainfall`; tham số `date`
+  (`YYYY-MM-DD` → mọi bản ghi của ngày; `YYYY-MM-DDTHH:mm:ss` → bản ghi tại thời điểm đó);
+  không có `date` → bản ghi mới nhất; đơn vị mm; header API key: `x-api-key`.
+- Trang ghi: dữ liệu có thể có khoảng trống do sự cố kỹ thuật và có thể bị sửa sau.
+- Collection 1459 cũng có Air Temperature (từ 05/2016), Relative Humidity (từ 11/2016),
+  Wind Direction, Wind Speed; có nút "Download files (5)".
+- Collection 1456 "Weather Forecast": 2-hour, 24-hour, 4-day forecast, coverage 03/2016–10/2026.
+- Giới hạn tần suất tính theo cửa sổ 10 giây; có API key thì hạn mức cao hơn.
 
-Cần đo: số trạm, % bản ghi thiếu theo trạm, độ trễ thực tế, cách lấy lịch sử hàng loạt.
+Cần đo (script): số trạm, % thiếu theo trạm, độ trễ thực tế, API có trả đủ lịch sử từ 2016
+qua tham số `date` không, kích thước file trong "Download files".
 
 ### Open-Meteo Previous Runs
 
