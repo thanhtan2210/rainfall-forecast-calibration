@@ -13,7 +13,7 @@ trừ khi ghi khác. Ví dụ bản ghi đều lấy từ các file trong `docs/
 | Q1 | Phát hành hằng ngày lúc **08:00 SGT** (00:00Z); độ trễ phát hành giả định **L = 12 h** cho mọi mô hình | 6.2, 7 |
 | Q2 | MVP phục vụ bằng cách chọn **(b) `parity`** — live chỉ dùng phần dữ liệu mà Previous Runs cũng lộ ra; chạy song song **(a) `latest`** — lần chạy mới nhất — chỉ để so sánh kỹ năng | 2.7, 6.2, 7 |
 | Q3 | Đáp án hợp lệ khi **≥ 95% mốc 5 phút** (`n_readings ≥ 274/288`), xét **theo từng trạm, từng ngày**; chốt ngày D lúc **06:00 SGT ngày D+1**, ghi bằng **MERGE** | 1.5, 1.7, 6.4, 7 |
-| Q4 | Backfill NEA: thử **"Download files"** (collection 1459) trước; không đủ thì backfill qua API với key trong biến môi trường **`DATA_GOV_SG_API_KEY`** | 1.8 |
+| Q4 | Backfill NEA: thử **"Download files"** (collection 1459) trước; không đủ thì backfill qua API với key trong biến môi trường **`DATA_GOV_SG_API_KEY`**. **Kết quả 2026-10-26:** "Download files" không đạt (chỉ là tài liệu OpenAPI) → backfill qua API; `DATA_GOV_SG_API_KEY` chưa có trong môi trường nên đã chạy không key (script tự dùng key khi có biến này) | 1.8 |
 | Q5 | Quy tắc B dùng **lưới chu kỳ đều 6 giờ (00/06/12/18Z) cho mọi mô hình**, kể cả GEM (hiện chỉ có 00/12Z), vì chưa kiểm được lưới chu kỳ lịch sử; chi phí đã đo ở 2.2 | 2.2, Câu hỏi mở #5 |
 
 ## 0. Quy ước chung
@@ -309,7 +309,7 @@ lịch sử, 89–90 trạm/ngày hiện nay — `data_sources.md`).
 
 | Tầng | Bảng | Khóa | Partition | Nội dung / phép biến đổi |
 |---|---|---|---|---|
-| bronze | `bronze.obs_rain` | (không; append) | `ingest_date` | bản ghi Kafka nguyên trạng + `kafka_topic/partition/offset/timestamp` |
+| bronze | `bronze.obs_rain` | (không; append) | `event_date_sgt` (ngày SGT của `event_time`) | bản ghi chuẩn hóa mục 1.3. Khi có Kafka thêm `kafka_topic/partition/offset/timestamp`. Backfill hiện ghi **trực tiếp** (chưa qua Kafka) từng ngày một Parquet `part-0000.parquet`, nên chạy lại một ngày là ghi đè nguyên ngày (idempotent); `scripts/backfill_nea_rainfall.py` |
 | silver | `silver.obs_rain_5min` | `(station_id, event_time)` | `event_month` (yyyy-MM SGT) | dedup, MERGE; cột QC: `qc_negative`, `qc_spike` (> 50 mm/5'), `qc_stuck` (cùng giá trị > 0 lặp ≥ 12 mốc), `revision_count`, `first_ingest_time`, `last_ingest_time` |
 | silver | `silver.obs_rain_hourly` | `(station_id, hour_start_sgt)` | `event_month` | tổng 12 mốc 5' (khoảng đầu giờ…cuối giờ); `n_readings` (≤ 12), `n_qc_fail` |
 | gold | `gold.obs_rain_daily` | `(station_id, day_sgt)` | `month` | tổng 288 mốc của ngày SGT; `n_readings`, `completeness = n/288`, `max_5min_mm`, `wet_hours`, `is_final`, `finalized_time`, `is_label_valid`, `revision_count`. **Đáp án** (Q3): chỉ dùng khi `is_label_valid` (`n_readings ≥ 274`, tức ≥ 95%, theo trạm × ngày) |
@@ -328,7 +328,13 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
        theo trạm, có `station_id` khớp API, và phủ 12/2016 → nay; kiểm bằng cách so vài ngày với API
        (đếm mốc, đếm trạm, so từng giá trị). Lưu nguyên file vào `data/raw/nea/rainfall_files/`;
        bước phát lại có một bộ đọc riêng cho định dạng này nhưng ra **cùng** schema bản ghi.
-       Định dạng **chưa kiểm tra** (Câu hỏi mở #3).
+       **Đã thử 2026-10-26: không đạt.** Nút gọi `GET api-open.data.gov.sg/v1/public/api/datasets/
+       <datasetId>/initiate-download` rồi `poll-download` (trả URL S3 ký sẵn, hết hạn sau 1 giờ).
+       Dataset Rainfall `d_6580738cdd7db79374ed3152159fbd69` trả `d_6580738c….json`: **9 664 byte,
+       JSON OpenAPI 3.0.3** ("Real-time API weather services", đường dẫn `/rainfall`), sửa lần cuối
+       2025-12-16 — chỉ là tài liệu API, không có số liệu theo trạm. Dataset Air Temperature cũng
+       vậy (9 685 byte, đường dẫn `/air-temperature`). Các dataset còn lại (độ ẩm, hướng gió, tốc
+       độ gió) chưa kiểm vì cùng collection; nếu muốn dùng nút này phải kiểm lại.
      - **(ii) API theo ngày** cho phần (i) không phủ hoặc không khớp: `GET ...?date=YYYY-MM-DD`
        theo trang, header `x-api-key` lấy từ biến môi trường `DATA_GOV_SG_API_KEY` (như
        `scripts/check_nea_rainfall.py`), lưu nguyên response vào
@@ -360,8 +366,22 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
 - **Poll theo lô (batch backfill), không live.** Endpoint:
   `GET https://previous-runs-api.open-meteo.com/v1/forecast?latitude=<ô>&longitude=<ô>&hourly=precipitation,precipitation_previous_day1,...,precipitation_previous_day7&models=<model>&timezone=GMT&start_date=..&end_date=..`
 - Gọi theo **ô lưới** (không theo trạm): 89 trạm chỉ rơi vào 3–7 ô/mô hình (mục 6.1), tổng 24
-  cặp (mô hình, ô). Dùng tọa độ ô mà Open-Meteo trả về làm tọa độ gọi → idempotent.
-- Chia khoảng theo tháng: 24 cặp × ~33 tháng (01/2024 → 10/2026) ≈ **800 request**.
+  cặp (mô hình, ô). **Tọa độ gọi = tọa độ một trạm đại diện của ô** (trạm có mã nhỏ nhất ánh xạ
+  vào ô), không phải tâm ô: đo 2026-10-26 cho thấy tâm ô biển (1.25, 103.75) của ECMWF IFS/AIFS
+  được Open-Meteo trả về ô khác (1.5, 103.75) do chọn ô đất liền gần nhất. Script kiểm tọa độ
+  API trả về đúng ô mong đợi (22/24 ô gọi được bằng tâm ô, 24/24 bằng tọa độ trạm).
+- **Biến backfill** (`scripts/backfill_openmeteo_previous_runs.py`): `precipitation` (mm),
+  `wind_speed_10m` (m/s, `wind_speed_unit=ms`), `wind_direction_10m` (°), mỗi biến với `previous_day0..7`
+  (24 biến/request). **`wind_u_10m`, `wind_v_10m` được tính** từ tốc độ + hướng cùng (ô, giờ, N):
+  `u = −s·sin θ`, `v = −s·cos θ`, vì API không có `wind_u_component_10m_previous_dayN` (trả 400).
+  Kiểm với IFS (`wind_u/v_component_10m` gốc, N = 0): lệch tối đa 0.025 m/s (trung bình 0.004,
+  do làm tròn tốc độ 0.1 m/s và hướng nguyên độ). GEM không có thành phần gốc (toàn `null`).
+- **`cuối_khối` cho quy tắc B** dùng độ phân giải thời gian thiên về lớn (an toàn): IFS 3 h (6 h
+  từ N ≥ 6), GFS 1 h (3 h từ N ≥ 5, vì GFS chuyển sang bước 3 h sau hạn 120 h), GEM 1 h, JMA và
+  AIFS 6 h. Với gió (biến tức thời, chưa kiểm quy tắc A) dùng cùng cutoff: cutoff lớn hơn hay
+  bằng `V − 24N` nên init_time chỉ có thể mới hơn thật → `issue_time` chỉ muộn hơn.
+- Chia khoảng theo tháng: tổng 764 request (IFS 4 ô × 34 tháng, GFS 7 × 34, GEM 6 × 34, JMA 3 × 34,
+  AIFS 4 × 21 vì dữ liệu từ 2025-02), mỗi request ~3–8 giây, chưa gặp 429 trong lần chạy thử.
 - **`previous_dayN` gán lần chạy thế nào — đã kiểm chứng cho cả 5 mô hình** (2026-10-25: so khớp
   từng giờ có mưa > 0 của Previous Runs với từng lần chạy lấy từ Single Runs API, 12 ngày
   2026-10-10 → 2026-10-21, N = 0..7; `python scripts/check_openmeteo_previous_runs.py --model <m>
@@ -498,7 +518,7 @@ Một bản ghi = một mô hình × một ô × một biến × một lần ch�
 | `model` | string | | tên mô hình Open-Meteo, vd. `gfs_seamless` |
 | `cell_lat`, `cell_lon` | double | độ | tọa độ ô lưới Open-Meteo trả về |
 | `cell_id` | string | | `model\|lat(4 số)\|lon(4 số)` |
-| `variable` | string | | `precipitation` (sau này thêm biến khác) |
+| `variable` | string | | `precipitation`, `wind_speed_10m`, `wind_direction_10m` (lấy từ API), `wind_u_10m`, `wind_v_10m` (tính, mục 2.2) |
 | `unit` | string | | `mm` |
 | `event_time` | string ISO-8601 (Z) | | giờ hiệu lực (cuối giờ tích lũy) |
 | `interval_s` | int | s | `3600` |
@@ -557,7 +577,7 @@ gọn; giữ để bản ghi tự mô tả.
 
 | Tầng | Bảng | Khóa | Partition | Nội dung / phép biến đổi |
 |---|---|---|---|---|
-| bronze | `bronze.fcst_nwp` | append | `ingest_date` | bản ghi Kafka nguyên trạng |
+| bronze | `bronze.fcst_nwp` | append | `model`, `event_month` | bản ghi chuẩn hóa mục 2.3 (backfill ghi trực tiếp, chưa qua Kafka; mỗi file = một ô × một tháng, `data/bronze/fcst_nwp/model=<m>/event_month=<YYYY-MM>/cell=<lat>_<lon>.parquet`) |
 | silver | `silver.fcst_nwp_hourly` | `(model, cell_id, variable, init_time, event_time)` | `init_month` | dedup + ưu tiên nguồn; `lead_h`, `issue_time`, `source`, `revision_count`, `prev_runs_visible` (mục 6.2) |
 | silver | `silver.fcst_nwp_runs` | `(model, init_time)` | — | từ `fcst.nwp.runs` (luồng 3): `availability_time` thật, `n_cells`, `n_hours` |
 | gold | `gold.fcst_nwp_daily` | `(model, cell_id, issue_time, target_day_sgt, selection)` | `issue_month` | `selection ∈ {parity, latest}` (Q2); tổng ngày SGT theo quy tắc chọn ở mục 6.2: với mỗi giờ của ngày mục tiêu lấy bản ghi `init_time` mới nhất có `issue_time ≤ issue cutoff`; cột `lead_d`, `rain_mm`, `n_hours` (phải = 24), `min_init_time`, `max_init_time`, `n_inits` |
@@ -838,7 +858,7 @@ downstream vẫn dedup.
 |---|---|---|---|
 | 1 | Timestamp NEA là đầu hay cuối khoảng 5 phút? | Biên ngày SGT lệch 1/288 mốc | Hỏi data.gov.sg/NEA; hoặc so tổng mưa ngày với số liệu ngày chính thức của NEA (Meteorological Service Singapore) cho một trạm |
 | 2 | NEA có thực sự sửa giá trị cũ không, sau bao lâu? | Thời điểm `is_final`, tần suất chấm lại | Tải lại định kỳ (hằng tuần) các ngày 1, 7, 30, 90 ngày trước, so sánh với bronze |
-| 3 | "Download files" của collection 1459 chứa gì (định dạng, phạm vi, có đủ 5 phút không)? | Tốc độ backfill (~30 giờ qua API không key) | Tải thử một file, so với API cho cùng ngày |
+| 3 | ~~"Download files" của collection 1459 chứa gì?~~ **Đã trả lời 2026-10-26:** chỉ là tài liệu OpenAPI (Rainfall 9 664 byte; Air Temperature 9 685 byte), không có số liệu. Còn mở: có cách tải hàng loạt nào khác không | Tốc độ backfill | Hỏi data.gov.sg; hiện phải dùng API |
 | 4 | Hạn mức NEA có API key là bao nhiêu? | Tốc độ backfill | Đăng ký key, đo như đã đo không key |
 | 5 | **Đã xử lý bằng phương án bảo thủ (Q5): lưới 6 giờ cho mọi mô hình.** Quy tắc A khớp 0 vi phạm cho 5 mô hình ở 10/2026; `issue_time` lịch sử theo quy tắc B nên không phụ thuộc kết quả này. **Rủi ro còn lại, vẫn mở:** (i) lưới chu kỳ lịch sử 2024–2025 dày hơn 6 giờ (không thấy khả năng với các mô hình toàn cầu này, chưa kiểm) → B chưa là cận trên, có thể leakage; (ii) hạn lịch sử của chu kỳ 06/18Z IFS, JMA chỉ quyết định chi phí của B (6.3% / 9.4% giờ mất thông tin); (iii) chi phí lưới 6 giờ với GEM: 26% giờ vượt mốc phát hành (2.2) | (i) leakage; (ii), (iii) mất thông tin | (i) Đối chiếu lịch chạy trong ghi chú phát hành của ECMWF/JMA/CMC/NOAA cho 2024–2025; nếu kiểm được GEM chỉ có 00/12Z thì đổi lưới GEM về 00/12Z. (ii) Chạy lại `check_openmeteo_previous_runs.py` định kỳ khi Single Runs có thêm lịch sử |
 | 6 | Open-Meteo tính call thế nào cho request nhiều vị trí/nhiều biến/khoảng dài? | Ước tính hạn mức | Hỏi Open-Meteo hoặc theo dõi khi nhận 429 |
