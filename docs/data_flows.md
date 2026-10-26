@@ -361,13 +361,75 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
 - Gọi theo **ô lưới** (không theo trạm): 89 trạm chỉ rơi vào 3–7 ô/mô hình (mục 6.1), tổng 24
   cặp (mô hình, ô). Dùng tọa độ ô mà Open-Meteo trả về làm tọa độ gọi → idempotent.
 - Chia khoảng theo tháng: 24 cặp × ~33 tháng (01/2024 → 10/2026) ≈ **800 request**.
-- **`previous_dayN` gán lần chạy thế nào — đã kiểm chứng** (so khớp từng giờ với Single Runs API,
-  GFS ngày 2026-10-18 và 2026-10-21, IFS ngày 2026-10-21;
-  `python scripts/check_openmeteo_previous_runs.py gfs_seamless 2026-10-21`):
+- **`previous_dayN` gán lần chạy thế nào — đã kiểm chứng cho cả 5 mô hình** (2026-10-25: so khớp
+  từng giờ có mưa > 0 của Previous Runs với từng lần chạy lấy từ Single Runs API, 12 ngày
+  2026-10-10 → 2026-10-21, N = 0..7; `python scripts/check_openmeteo_previous_runs.py --model <m>
+  --start 2026-10-10 --end 2026-10-21`):
 
-  > Giá trị `previous_dayN` tại giờ hiệu lực `V` lấy từ **lần chạy mới nhất có
-  > `init_time ≤ V − 24·N giờ`** (trong các lần chạy có hạn đủ dài). Do đó
-  > `lead_h ∈ [24N, 24N + chu kỳ chạy)`, **không** đúng bằng 24N.
+  **Quy tắc A — chỉ để giải thích dữ liệu, không dùng để tính `issue_time`** (xem "Hai quy tắc" bên dưới):
+
+  > Giá trị `previous_dayN` tại giờ hiệu lực `V` lấy từ **lần chạy mới nhất** thỏa cả hai:
+  > 1. `init_time ≤ cuối_khối(V) − 24·N giờ` (`cuối_khối` = V làm tròn lên bội số độ phân giải
+  >    thời gian của mô hình: 1 h GFS/GEM, 3 h IFS, 6 h JMA/AIFS);
+  > 2. lần chạy có hạn dự báo **≥ 24·(N+1) giờ**, tức phủ trọn "ngày N". Điều này loại các lần
+  >    chạy ngắn: IFS 06/18Z (hạn 144 h) không dùng cho N ≥ 6, JMA 06/18Z (hạn 132 h) không dùng
+  >    cho N ≥ 5.
+  >
+  > Do đó `lead_h ∈ [24N, 24N + chu kỳ)` tính tới cuối khối, **không** đúng bằng 24N.
+
+  | Mô hình | Số (giờ, N=1..7) khớp quy tắc | Vi phạm | Vi phạm nếu dời mốc cắt −6 h / +6 h |
+  |---|---|---|---|
+  | `gfs_seamless` | 319 | 0 | 89% / 90% |
+  | `ecmwf_ifs025` | 1 012 | 0 (36 nếu bỏ điều kiện 2) | 70% / 68% |
+  | `gem_global` | 265 | 0 | 37% / 63% |
+  | `jma_seamless` | 1 693 | 0 (72 nếu bỏ điều kiện 2) | 55% / 55% |
+  | `ecmwf_aifs025_single` | 1 701 | 0 | 48% / 53% |
+
+  Cột cuối là phép thử phản chứng: quy tắc lệch một chu kỳ bị bắt ra ngay, nên 0 vi phạm có ý
+  nghĩa. AIFS không có trường hợp khớp *duy nhất* nào ở N ≥ 1 vì giá trị nhỏ và thô (tổng 6 h
+  chia đều, làm tròn 0.1) khiến nhiều lần chạy trùng giá trị; kết luận cho AIFS dựa vào phép thử
+  phản chứng. Phép so làm tròn giá trị Single Runs về 1 chữ số thập phân vì Previous Runs chỉ trả
+  1 chữ số: ngoại lệ GFS `previous_day5` ghi trước đây (khớp lead 106) **chính là do làm tròn**.
+  GFS sau hạn 120 h sang bước 3 h, Single Runs trả 0.13 trong khi Previous Runs trả 0.1; sau khi
+  làm tròn thì khớp đúng quy tắc.
+
+  **Hai quy tắc gán `init_time` (sửa 2026-10-26).** Điều kiện 2 của quy tắc A dựa vào hạn *hiện
+  nay* của chu kỳ 06/18Z, mà chỉ kiểm được ở 10/2026 (Single Runs có từ ~05/2026). Nếu trong
+  2024–2025 hạn này **dài hơn** hiện nay thì nguồn thật của giá trị là một lần chạy *mới hơn* lần
+  chạy A chọn; gán A khi đó cho `issue_time = init_time + L` **sớm hơn thực tế → leakage**. Vì vậy:
+
+  - **Quy tắc A** (có điều kiện 2): chỉ dùng để giải thích dữ liệu và làm phép kiểm ở trên.
+  - **Quy tắc B** (không dùng thông tin hạn nào): `init_time` = chu kỳ mới nhất trên lưới chu kỳ
+    của mô hình có `init_time ≤ cuối_khối(V) − 24·N`, kể cả khi lần chạy đó không có giá trị ở V
+    (điều kiện "có giá trị ở V" cũng là hạn ngầm nên bị bỏ). **Mọi `init_time` và `issue_time`
+    của dữ liệu lịch sử tính theo B.** Quy tắc thật nằm trong tập các chu kỳ mà B xét, nên
+    `init_time` thật ≤ B và `issue_time` theo B không bao giờ sớm hơn thực tế: sai số chỉ có thể
+    làm giá trị bị coi là dùng được *muộn hơn*, tức mất thông tin chứ không rò rỉ (với điều kiện
+    lưới chu kỳ lịch sử không dày hơn lưới đang dùng — Câu hỏi mở #5).
+
+  Số giờ mà A và B cho `init_time` khác nhau (cùng dữ liệu 10–21/10/2026; 12 ngày × 24 giờ × 8
+  giá trị N = 2 304 giờ mỗi mô hình, tính cả giờ giá trị 0; "vượt mốc" = số giờ trong đó tồn tại
+  mốc phát hành 00Z với `A + L ≤ I < B + L`, L = 12 h, tức chọn A hay B làm đổi việc giá trị có
+  được dùng tại mốc phát hành đó; script: các dòng `init_diff`):
+
+  | Mô hình | Chu kỳ → hạn đo được (h)¹ | N bị ảnh hưởng | Giờ khác (/2 304) | Vượt mốc phát hành | Lệch tối đa B − A |
+  |---|---|---|---|---|---|
+  | `gfs_seamless` | 00/06/12/18Z → 239 | không | 0 | 0 | — |
+  | `ecmwf_ifs025` | 00/12Z → 239; 06/18Z → **144** | 6, 7 | 288 (12.5%): 144 mỗi N | 144 (6.3%): 72 mỗi N | 6 h |
+  | `gem_global` | 00/12Z → 239² | không | 0 | 0 | — |
+  | `jma_seamless` | 00/12Z → 239; 06/18Z → **132** | 5, 6, 7 | 432 (18.8%): 144 mỗi N | 216 (9.4%): 72 mỗi N | 6 h |
+  | `ecmwf_aifs025_single` | 00/06/12/18Z → 239 | không | 0 | 0 | — |
+
+  ¹ 239 h là giới hạn do tham số `forecast_days=10` của lần kiểm, hạn thật dài hơn; chỉ cần ≥ 192 h
+  (N = 7). ² Lần chạy GEM 2026-10-20T00Z tồn tại nhưng toàn `null` (khoảng trống dữ liệu); được loại
+  khỏi lưới chu kỳ khi đếm, nếu giữ lại thì thêm 12 giờ khác ở N = 0, 1 (không liên quan hạn).
+
+  Hiểu bảng: chọn B thay A chỉ đổi kết quả với IFS ở N = 6, 7 và JMA ở N = 5, 6, 7 (hạn 6–8 ngày),
+  lệch tối đa 6 giờ, và khác nhau đúng ở nửa số giờ trong ngày (nửa kia cả hai cùng chọn 00Z/12Z).
+  Chi phí của việc chọn B là mất thông tin ở các giờ "vượt mốc": 6.3% số giờ của IFS và 9.4% của
+  JMA tính trên cả 8 giá trị N, tập trung ở hạn xa (N ≥ 5); không có chi phí với GFS, GEM, AIFS.
+  Đây là mức phải trả để loại khả năng leakage; nếu sau này kiểm được hạn lịch sử (Câu hỏi mở #5)
+  thì có thể quay lại A cho riêng khoảng thời gian đó.
 
   Ví dụ (GFS, ô 1.3472, 103.8281; `openmeteo_previous_runs_gfs_2026-10-21_gmt.json` và
   `openmeteo_single_run_gfs_2026-10-20T12Z.json`):
@@ -379,10 +441,12 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   | 2026-10-21T11:00 | 0.8 | 1.9 | 06Z 20/10 | 29 |
   | 2026-10-21T12:00 | 0.5 | 0.5 | 12Z 20/10 | 24 |
 
-  Với IFS, ở hạn 6–7 ngày chỉ khớp các lần chạy 00Z/12Z (lần chạy 06Z/18Z ngắn hơn); với mô hình
-  tích lũy 3 h/6 h (IFS `temporal_resolution_seconds=10800`, JMA/AIFS `21600`) Open-Meteo chia đều
-  tổng khối cho từng giờ (vd. `0.50, 0.50, 0.50`), và quy tắc trên áp vào **cuối khối**.
-  Một ngoại lệ chưa giải thích (GFS `previous_day5`, 2026-10-18T04Z khớp lead 106 thay vì ~124) → Câu hỏi mở #5.
+  Với mô hình tích lũy 3 h/6 h (IFS `temporal_resolution_seconds=10800`, JMA/AIFS `21600`)
+  Open-Meteo chia đều tổng khối cho từng giờ (vd. `0.50, 0.50, 0.50`).
+- **Suy `init_time` khi chuẩn hóa** (producer `nwp_hist_replayer`): theo **quy tắc B** — với mỗi
+  (mô hình, V, N), chọn chu kỳ mới nhất `≤ cuối_khối(V) − 24N` trong **lưới chu kỳ** của mô hình
+  (bảng cấu hình; đo được hiện nay: GFS, IFS, JMA, AIFS 00/06/12/18Z; GEM 00/12Z). Không dùng
+  hạn của lần chạy, không dùng việc lần chạy "có giá trị ở V". `issue_time = init_time + L`.
 - **Hệ quả:** tổng ngày của `previous_dayN` là **trộn nhiều lần chạy** (vd. ngày SGT D, N=1 dùng
   các lần chạy từ ~12Z D−2 đến 12Z D−1 UTC); lần chạy mới nhất (12Z D−1 = 20:00 SGT D−1) chỉ có sau
   ~6–10 giờ, tức là **sau khi ngày D đã bắt đầu**. Không thể coi "tổng ngày `previous_day1`" là
@@ -415,7 +479,7 @@ Một bản ghi = một mô hình × một ô × một biến × một lần ch�
 | `interval_s` | int | s | `3600` |
 | `value` | double | mm | tổng mưa giờ |
 | `init_time` | string ISO-8601 (Z) | | giờ khởi tạo lần chạy |
-| `init_time_method` | string | | `inferred_previous_day` (luồng 2) \| `single_run` \| `meta_json` (luồng 3) |
+| `init_time_method` | string | | `inferred_previous_day` (luồng 2: cận trên theo quy tắc B, mục 2.2) \| `single_run` \| `meta_json` (luồng 3) |
 | `previous_day` | int, null | ngày | N của `previous_dayN` (0 = biến không hậu tố); null ở luồng 3 |
 | `lead_h` | int | giờ | `event_time − init_time` |
 | `issue_time` | string ISO-8601 (Z) | | luồng 2: `init_time + L` với `L = 12 h` (giả định thận trọng, mục 6.2); luồng 3: như luồng 2 (để train/serve nhất quán), giờ có thật từ `meta.json` lưu ở `fcst.nwp.runs` |
@@ -664,6 +728,9 @@ gọn; giữ để bản ghi tự mô tả.
     chạy của mô hình đó có giá trị ở giờ này — tức đúng giá trị Previous Runs sẽ trả cho
     `previous_dayN`. Bản ghi từ Previous Runs luôn true; bản ghi live được tính cờ khi các lần
     chạy đã về silver. Nhờ vậy feature lúc phục vụ có cùng phân phối với lúc huấn luyện.
+    Cờ này mô phỏng *giá trị* mà Previous Runs sẽ trả (dùng hạn thật của lần chạy live, tức quy
+    tắc A); còn `init_time`/`issue_time` của dòng lịch sử luôn theo quy tắc B (mục 2.2) nên không
+    rò rỉ dù hạn lịch sử khác hiện nay.
   - **`latest` (a) — chỉ để so sánh:** không lọc `prev_runs_visible`. Mô hình MOS (huấn luyện
     trên `parity`) cũng được áp lên feature `latest`; kết quả ghi riêng (`selection = latest` trong
     `gold.forecast_out` / `gold.scores`), **không** đưa lên bản đồ. Khi đủ lịch sử Single Runs
@@ -748,7 +815,7 @@ downstream vẫn dedup.
 | 2 | NEA có thực sự sửa giá trị cũ không, sau bao lâu? | Thời điểm `is_final`, tần suất chấm lại | Tải lại định kỳ (hằng tuần) các ngày 1, 7, 30, 90 ngày trước, so sánh với bronze |
 | 3 | "Download files" của collection 1459 chứa gì (định dạng, phạm vi, có đủ 5 phút không)? | Tốc độ backfill (~30 giờ qua API không key) | Tải thử một file, so với API cho cùng ngày |
 | 4 | Hạn mức NEA có API key là bao nhiêu? | Tốc độ backfill | Đăng ký key, đo như đã đo không key |
-| 5 | Quy tắc `previous_dayN` đúng cho mọi mô hình/giờ? (1 ngoại lệ GFS `previous_day5`; GEM/JMA/AIFS chưa kiểm; trước 05/2026 không đối chiếu được vì Single Runs chưa có) | Gán `init_time`/`lead_h` sai → leakage hoặc hạn sai | Chạy script so khớp cho 5 mô hình × ~10 ngày mưa; đếm tỷ lệ khớp duy nhất |
+| 5 | Quy tắc A (mục 2.2) khớp 0 vi phạm cho 5 mô hình ở 10/2026; `issue_time` lịch sử dùng quy tắc B nên không phụ thuộc kết quả này. Còn mở, theo thứ tự rủi ro: (i) **lưới chu kỳ** 2024–2025 có dày hơn hiện nay không (vd. GEM có 06/18Z, hoặc chu kỳ ngắn khác)? Nếu có thì B chưa là cận trên → leakage; (ii) hạn lịch sử của chu kỳ 06/18Z IFS, JMA (chỉ quyết định chi phí của B: 6.3% / 9.4% giờ mất thông tin, xem 2.2); (iii) quy tắc có đổi theo thời gian không | (i) leakage; (ii) mất thông tin | (i) Đối chiếu với lịch chạy mô hình trong ghi chú phát hành của ECMWF/JMA/CMC/NOAA cho 2024–2025; cho đến khi kiểm xong, phương án an toàn là lưới 6 giờ cho mọi mô hình (GEM mất tối đa 6 h thông tin). (ii) Chạy lại `check_openmeteo_previous_runs.py` định kỳ khi Single Runs có thêm lịch sử |
 | 6 | Open-Meteo tính call thế nào cho request nhiều vị trí/nhiều biến/khoảng dài? | Ước tính hạn mức | Hỏi Open-Meteo hoặc theo dõi khi nhận 429 |
 | 7 | `meta.json` nào ứng với `gfs_seamless` (`ncep_gfs013` hay `ncep_gfs025`) và `jma_seamless` ở Singapore? | Bỏ sót/nhận nhầm lần chạy mới | So `init_time` của Single Runs `gfs_seamless` với hai meta trong vài ngày; tọa độ ô 1.3472/103.8281 khớp lưới 0.117° → nghiêng về `ncep_gfs013` |
 | 8 | Forecast API có trả lẫn hai lần chạy khi đang cập nhật? | Chỉ ảnh hưởng đường dự phòng | So Forecast API với Single Runs cùng `init_time` nhiều lần ngay sau khi meta đổi |
