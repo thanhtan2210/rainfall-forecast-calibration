@@ -14,6 +14,7 @@ trừ khi ghi khác. Ví dụ bản ghi đều lấy từ các file trong `docs/
 | Q2 | MVP phục vụ bằng cách chọn **(b) `parity`** — live chỉ dùng phần dữ liệu mà Previous Runs cũng lộ ra; chạy song song **(a) `latest`** — lần chạy mới nhất — chỉ để so sánh kỹ năng | 2.7, 6.2, 7 |
 | Q3 | Đáp án hợp lệ khi **≥ 95% mốc 5 phút** (`n_readings ≥ 274/288`), xét **theo từng trạm, từng ngày**; chốt ngày D lúc **06:00 SGT ngày D+1**, ghi bằng **MERGE** | 1.5, 1.7, 6.4, 7 |
 | Q4 | Backfill NEA: thử **"Download files"** (collection 1459) trước; không đủ thì backfill qua API với key trong biến môi trường **`DATA_GOV_SG_API_KEY`** | 1.8 |
+| Q5 | Quy tắc B dùng **lưới chu kỳ đều 6 giờ (00/06/12/18Z) cho mọi mô hình**, kể cả GEM (hiện chỉ có 00/12Z), vì chưa kiểm được lưới chu kỳ lịch sử; chi phí đã đo ở 2.2 | 2.2, Câu hỏi mở #5 |
 
 ## 0. Quy ước chung
 
@@ -399,13 +400,14 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   chạy A chọn; gán A khi đó cho `issue_time = init_time + L` **sớm hơn thực tế → leakage**. Vì vậy:
 
   - **Quy tắc A** (có điều kiện 2): chỉ dùng để giải thích dữ liệu và làm phép kiểm ở trên.
-  - **Quy tắc B** (không dùng thông tin hạn nào): `init_time` = chu kỳ mới nhất trên lưới chu kỳ
-    của mô hình có `init_time ≤ cuối_khối(V) − 24·N`, kể cả khi lần chạy đó không có giá trị ở V
+  - **Quy tắc B** (không dùng thông tin hạn nào): `init_time` = chu kỳ mới nhất trên **lưới đều
+    6 giờ (00/06/12/18Z, Q5)** có `init_time ≤ cuối_khối(V) − 24·N`, kể cả khi lần chạy đó không
+    tồn tại hay không có giá trị ở V
     (điều kiện "có giá trị ở V" cũng là hạn ngầm nên bị bỏ). **Mọi `init_time` và `issue_time`
     của dữ liệu lịch sử tính theo B.** Quy tắc thật nằm trong tập các chu kỳ mà B xét, nên
     `init_time` thật ≤ B và `issue_time` theo B không bao giờ sớm hơn thực tế: sai số chỉ có thể
     làm giá trị bị coi là dùng được *muộn hơn*, tức mất thông tin chứ không rò rỉ (với điều kiện
-    lưới chu kỳ lịch sử không dày hơn lưới đang dùng — Câu hỏi mở #5).
+    lưới chu kỳ lịch sử không dày hơn 6 giờ — rủi ro còn lại ở Câu hỏi mở #5).
 
   Số giờ mà A và B cho `init_time` khác nhau (cùng dữ liệu 10–21/10/2026; 12 ngày × 24 giờ × 8
   giá trị N = 2 304 giờ mỗi mô hình, tính cả giờ giá trị 0; "vượt mốc" = số giờ trong đó tồn tại
@@ -424,12 +426,34 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   (N = 7). ² Lần chạy GEM 2026-10-20T00Z tồn tại nhưng toàn `null` (khoảng trống dữ liệu); được loại
   khỏi lưới chu kỳ khi đếm, nếu giữ lại thì thêm 12 giờ khác ở N = 0, 1 (không liên quan hạn).
 
-  Hiểu bảng: chọn B thay A chỉ đổi kết quả với IFS ở N = 6, 7 và JMA ở N = 5, 6, 7 (hạn 6–8 ngày),
+  Bảng trên đo B trên lưới chu kỳ **đo được hôm nay**; với lưới 6 giờ (Q5) chỉ GEM đổi (lưới đo
+  được của GEM là 00/12Z), các mô hình khác đã có đủ 4 chu kỳ/ngày nên giữ nguyên. Hiểu bảng:
+  chọn B thay A chỉ đổi kết quả với IFS ở N = 6, 7 và JMA ở N = 5, 6, 7 (hạn 6–8 ngày),
   lệch tối đa 6 giờ, và khác nhau đúng ở nửa số giờ trong ngày (nửa kia cả hai cùng chọn 00Z/12Z).
   Chi phí của việc chọn B là mất thông tin ở các giờ "vượt mốc": 6.3% số giờ của IFS và 9.4% của
   JMA tính trên cả 8 giá trị N, tập trung ở hạn xa (N ≥ 5); không có chi phí với GFS, GEM, AIFS.
   Đây là mức phải trả để loại khả năng leakage; nếu sau này kiểm được hạn lịch sử (Câu hỏi mở #5)
   thì có thể quay lại A cho riêng khoảng thời gian đó.
+
+  **Chi phí của lưới 6 giờ với GEM (Q5).** Lưới đo được của GEM là 00/12Z; dùng lưới 6 giờ thì `init_time`
+  gán cho giá trị có thể mới hơn tới 6 h (một chu kỳ 06/18Z không tồn tại). Đo bằng
+  `--compare-grid-h 6` (cùng dữ liệu, L = 12 h, mốc phát hành 00Z; 288 giờ mỗi N); "vượt mốc" =
+  số giờ mà giá trị dùng được tại mốc phát hành theo lưới 00/12Z nhưng không theo lưới 6 giờ:
+
+  | N | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | Tổng/2 304 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Giờ có `init_time` khác | 150³ | 150³ | 144 | 144 | 144 | 144 | 144 | 144 | 1 164 (50.5%) |
+  | Vượt mốc phát hành | 84³ | 84³ | 72 | 72 | 72 | 72 | 72 | 72 | 600 (26.0%) |
+  | Lệch tối đa (h) | 18³ | 18³ | 6 | 6 | 6 | 6 | 6 | 6 | |
+
+  ³ N = 0, 1 bị cộng thêm 6 giờ khác / 12 giờ vượt mốc / lệch 18 h do lần chạy rỗng 2026-10-20T00Z
+  (khoảng trống dữ liệu, bị loại khỏi lưới đo được nhưng có trong lưới 6 giờ). Không kể phần này, mỗi
+  N đều có 144/288 (50%) giờ khác và 72/288 (25%) giờ vượt mốc. Cùng phép đo cho kết quả 0 với
+  IFS, JMA, AIFS; GFS khác 5 giờ ở N = 0 do lần chạy 2026-10-21T18Z không tải được (cũng là khoảng
+  trống). Nghĩa là chọn lưới 6 giờ làm GEM mất thông tin ở **mọi hạn**, khoảng một phần tư số giờ
+  (đối với hạn 1–7 ngày, thông tin của chu kỳ 12Z hôm trước coi như tới muộn thêm 6 giờ tại mốc
+  phát hành 00Z). GEM chỉ là một trong năm mô hình; nếu MOS cho thấy GEM quan trọng thì nên kiểm
+  lưới chu kỳ lịch sử của GEM để quay lại lưới 00/12Z cho mô hình này.
 
   Ví dụ (GFS, ô 1.3472, 103.8281; `openmeteo_previous_runs_gfs_2026-10-21_gmt.json` và
   `openmeteo_single_run_gfs_2026-10-20T12Z.json`):
@@ -444,9 +468,10 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   Với mô hình tích lũy 3 h/6 h (IFS `temporal_resolution_seconds=10800`, JMA/AIFS `21600`)
   Open-Meteo chia đều tổng khối cho từng giờ (vd. `0.50, 0.50, 0.50`).
 - **Suy `init_time` khi chuẩn hóa** (producer `nwp_hist_replayer`): theo **quy tắc B** — với mỗi
-  (mô hình, V, N), chọn chu kỳ mới nhất `≤ cuối_khối(V) − 24N` trong **lưới chu kỳ** của mô hình
-  (bảng cấu hình; đo được hiện nay: GFS, IFS, JMA, AIFS 00/06/12/18Z; GEM 00/12Z). Không dùng
-  hạn của lần chạy, không dùng việc lần chạy "có giá trị ở V". `issue_time = init_time + L`.
+  (mô hình, V, N), chọn chu kỳ mới nhất `≤ cuối_khối(V) − 24N` và `< V` trên **lưới đều 6 giờ
+  (00/06/12/18Z) cho mọi mô hình** (Q5). Không dùng hạn của lần chạy, không dùng việc lần chạy có
+  tồn tại hay "có giá trị ở V". `issue_time = init_time + L`. (Lưới đo được hiện nay: GFS, IFS, JMA,
+  AIFS 00/06/12/18Z; GEM 00/12Z.)
 - **Hệ quả:** tổng ngày của `previous_dayN` là **trộn nhiều lần chạy** (vd. ngày SGT D, N=1 dùng
   các lần chạy từ ~12Z D−2 đến 12Z D−1 UTC); lần chạy mới nhất (12Z D−1 = 20:00 SGT D−1) chỉ có sau
   ~6–10 giờ, tức là **sau khi ngày D đã bắt đầu**. Không thể coi "tổng ngày `previous_day1`" là
@@ -815,7 +840,7 @@ downstream vẫn dedup.
 | 2 | NEA có thực sự sửa giá trị cũ không, sau bao lâu? | Thời điểm `is_final`, tần suất chấm lại | Tải lại định kỳ (hằng tuần) các ngày 1, 7, 30, 90 ngày trước, so sánh với bronze |
 | 3 | "Download files" của collection 1459 chứa gì (định dạng, phạm vi, có đủ 5 phút không)? | Tốc độ backfill (~30 giờ qua API không key) | Tải thử một file, so với API cho cùng ngày |
 | 4 | Hạn mức NEA có API key là bao nhiêu? | Tốc độ backfill | Đăng ký key, đo như đã đo không key |
-| 5 | Quy tắc A (mục 2.2) khớp 0 vi phạm cho 5 mô hình ở 10/2026; `issue_time` lịch sử dùng quy tắc B nên không phụ thuộc kết quả này. Còn mở, theo thứ tự rủi ro: (i) **lưới chu kỳ** 2024–2025 có dày hơn hiện nay không (vd. GEM có 06/18Z, hoặc chu kỳ ngắn khác)? Nếu có thì B chưa là cận trên → leakage; (ii) hạn lịch sử của chu kỳ 06/18Z IFS, JMA (chỉ quyết định chi phí của B: 6.3% / 9.4% giờ mất thông tin, xem 2.2); (iii) quy tắc có đổi theo thời gian không | (i) leakage; (ii) mất thông tin | (i) Đối chiếu với lịch chạy mô hình trong ghi chú phát hành của ECMWF/JMA/CMC/NOAA cho 2024–2025; cho đến khi kiểm xong, phương án an toàn là lưới 6 giờ cho mọi mô hình (GEM mất tối đa 6 h thông tin). (ii) Chạy lại `check_openmeteo_previous_runs.py` định kỳ khi Single Runs có thêm lịch sử |
+| 5 | **Đã xử lý bằng phương án bảo thủ (Q5): lưới 6 giờ cho mọi mô hình.** Quy tắc A khớp 0 vi phạm cho 5 mô hình ở 10/2026; `issue_time` lịch sử theo quy tắc B nên không phụ thuộc kết quả này. **Rủi ro còn lại, vẫn mở:** (i) lưới chu kỳ lịch sử 2024–2025 dày hơn 6 giờ (không thấy khả năng với các mô hình toàn cầu này, chưa kiểm) → B chưa là cận trên, có thể leakage; (ii) hạn lịch sử của chu kỳ 06/18Z IFS, JMA chỉ quyết định chi phí của B (6.3% / 9.4% giờ mất thông tin); (iii) chi phí lưới 6 giờ với GEM: 26% giờ vượt mốc phát hành (2.2) | (i) leakage; (ii), (iii) mất thông tin | (i) Đối chiếu lịch chạy trong ghi chú phát hành của ECMWF/JMA/CMC/NOAA cho 2024–2025; nếu kiểm được GEM chỉ có 00/12Z thì đổi lưới GEM về 00/12Z. (ii) Chạy lại `check_openmeteo_previous_runs.py` định kỳ khi Single Runs có thêm lịch sử |
 | 6 | Open-Meteo tính call thế nào cho request nhiều vị trí/nhiều biến/khoảng dài? | Ước tính hạn mức | Hỏi Open-Meteo hoặc theo dõi khi nhận 429 |
 | 7 | `meta.json` nào ứng với `gfs_seamless` (`ncep_gfs013` hay `ncep_gfs025`) và `jma_seamless` ở Singapore? | Bỏ sót/nhận nhầm lần chạy mới | So `init_time` của Single Runs `gfs_seamless` với hai meta trong vài ngày; tọa độ ô 1.3472/103.8281 khớp lưới 0.117° → nghiêng về `ncep_gfs013` |
 | 8 | Forecast API có trả lẫn hai lần chạy khi đang cập nhật? | Chỉ ảnh hưởng đường dự phòng | So Forecast API với Single Runs cùng `init_time` nhiều lần ngay sau khi meta đổi |

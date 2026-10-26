@@ -13,6 +13,9 @@ Hai quy tắc gán `init_time` (dùng tên A và B trong tài liệu):
       `issue_time = init_time + L`, vì hạn của chu kỳ 06/18Z trong lịch sử có thể khác hiện nay.
       Nếu hạn trong lịch sử dài hơn, nguồn thật là lần chạy mới hơn A và gán A sẽ cho
       `issue_time` sớm hơn thực tế (leakage); B luôn ≥ A nên chỉ có thể làm `issue_time` muộn hơn.
+Với --compare-grid-h G (vd. 6) script in thêm bảng "grid_diff": so B trên lưới chu kỳ đo được
+(chu kỳ tồn tại hôm nay) với B trên lưới đều G giờ (00/06/12/18Z nếu G = 6) — chi phí của việc
+dùng lưới bảo thủ khi chưa biết lưới chu kỳ lịch sử.
 Sau bảng khớp, script in bảng "init_diff": số giờ (kể cả giờ giá trị 0) mà A và B cho `init_time`
 khác nhau, theo N, kèm độ lệch lớn nhất (giờ) = B − A, và số giờ trong đó A và B cho kết quả
 khác nhau về việc giá trị có dùng được tại một mốc phát hành hằng ngày (--issue-hour-utc, --lag-h):
@@ -98,6 +101,8 @@ def main() -> None:
                          "dời phải sinh nhiều vi phạm")
     ap.add_argument("--lag-h", type=int, default=12, help="độ trễ phát hành giả định L (giờ)")
     ap.add_argument("--issue-hour-utc", type=int, default=0, help="giờ UTC của mốc phát hành hằng ngày")
+    ap.add_argument("--compare-grid-h", type=int,
+                    help="so B trên lưới chu kỳ đo được với B trên lưới đều G giờ (vd. 6)")
     ap.add_argument("--no-horizon-rule", action="store_true",
                     help="không đòi lần chạy có hạn ≥ 24·(N+1) giờ")
     args = ap.parse_args()
@@ -212,6 +217,38 @@ def main() -> None:
         pct = 100 * (d["diff"] + d["a_none"]) / d["total"] if d["total"] else 0
         print(f"init_diff {n} {d['total']:5d} {d['diff'] + d['a_none']:5d} {pct:5.1f}% "
               f"{d['a_none']:5d} {d['max_shift_h']:4d} {d['cross']:5d}")
+    if args.compare_grid_h:
+        g = args.compare_grid_h
+        gd = {n: Counter() for n in range(8)}
+        for n, var in enumerate(prev_vars):
+            for i, t in enumerate(times):
+                if prev["hourly"][var][i] is None:
+                    continue
+                vt = datetime.fromisoformat(t)
+                cutoff = block_end(vt, res_h) - timedelta(hours=24 * n - args.shift_h)
+                ok = [r for r in cycles if r < vt and r <= cutoff]
+                if not ok:
+                    continue
+                lim = min(cutoff, vt - timedelta(microseconds=1))
+                lim = lim.replace(minute=0, second=0, microsecond=0)
+                grid_init = lim - timedelta(hours=lim.hour % g)
+                own = max(ok)
+                gd[n]["total"] += 1
+                if grid_init != own:
+                    gd[n]["diff"] += 1
+                    gd[n]["max_shift_h"] = max(gd[n]["max_shift_h"],
+                                               int((grid_init - own).total_seconds() // 3600))
+                    first = (own + timedelta(hours=args.lag_h)).replace(
+                        hour=args.issue_hour_utc, minute=0, second=0)
+                    while first < own + timedelta(hours=args.lag_h):
+                        first += timedelta(days=1)
+                    if first < grid_init + timedelta(hours=args.lag_h):
+                        gd[n]["cross"] += 1
+        print(f"grid_diff (lưới đo được vs lưới {g} h): N  giờ_xét  khác  %  lệch_tối_đa_h  vượt_mốc_phát_hành")
+        for n in range(8):
+            d = gd[n]
+            pct = 100 * d["diff"] / d["total"] if d["total"] else 0
+            print(f"grid_diff {n} {d['total']:5d} {d['diff']:5d} {pct:5.1f}% {d['max_shift_h']:4d} {d['cross']:5d}")
     for n, t, v, rule, rv, matches in violations[:args.show]:
         lead = lambda r: int((datetime.fromisoformat(t) - r).total_seconds() // 3600)
         print(f"  vi phạm N={n} V={t}Z giá trị={v}: theo quy tắc run {rule:%m-%dT%HZ} "
