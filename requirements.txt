@@ -1,3 +1,5 @@
 pyarrow>=17
 tzdata
 duckdb>=1.1
+numpy
+scikit-learn
