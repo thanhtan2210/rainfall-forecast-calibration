@@ -817,7 +817,8 @@ gọn; giữ để bản ghi tự mô tả.
 - **Đầu vào dự báo MOS:** job serve chạy mỗi `issue_time` (08:00 SGT), dựng hàng giống
   `gold.training_set` (không có label) từ `gold.fcst_nwp_daily` + `gold.obs_features`, áp mô hình,
   ghi `gold.forecast_out(station_id, issue_time, lead_d, model_version, selection)` → `target_day`,
-  `pred_mm`, `p_ge_1/10/25`. Mỗi lần phát hành ghi hai bộ: `selection = parity` (bản chính, lên
+  `pred_mm`, `p_ge_1/10/25`, `confidence` (`normal` với `lead_d ≤ 5`, `low` với `lead_d ≥ 6` — mục 9.1; hạn 6–7 dùng phương pháp
+  đơn giản huấn luyện từ Single Runs). Mỗi lần phát hành ghi hai bộ: `selection = parity` (bản chính, lên
   bản đồ) và `selection = latest` (so sánh, Q2). Bảng này không bao giờ bị ghi đè cho một `issue_time` đã qua (chỉ thêm
   `model_version` mới), để chấm điểm đúng thứ đã phát hành.
 - **Kích hoạt:** Change Data Feed của `gold.obs_rain_daily` (stream đọc CDF): mỗi khi một
@@ -897,12 +898,38 @@ còn `previous_dayN` có N ≤ 7. Với lưới 6 giờ, giờ V có giá trị 
 `cuối_khối(V) < I + 162 h`. Ngày mục tiêu hạn d kết thúc ở `I + 24d + 16 h` (24:00 SGT) nên: d = 6 kết thúc ở I + 160 h —
 đủ với mô hình bước 1 giờ (GEM), thiếu giờ cuối với mô hình khối 3/6 giờ (V = 16Z thuộc khối kết thúc 18Z = I + 162 h); d = 7
 kết thúc ở I + 184 h, vượt xa. Đây không phải do tính bảo thủ của quy tắc B: khối 3/6 giờ đã được kiểm là thật (mục 2.2).
-Với mốc phát hành khác: phát hành lúc 20:00 SGT (12Z) cho d ≤ 6 với mọi mô hình (suy ra từ cùng điều kiện, chưa đo), vẫn
-không có d = 7.
 
-**Hệ quả:** bộ huấn luyện hiện có hạn 1–5 cho mọi mô hình, hạn 6 chỉ có cột GEM, hạn 7 không có. Nhiệm vụ "dự báo 7 ngày"
-cần một nguồn khác cho hạn 6–7 (Single Runs / dự báo live tích lũy từ 05/2026) hoặc đổi định nghĩa; chưa quyết định
-(câu hỏi mở #15).
+**Quyết định (2026-10-27):**
+- **Hạn 1–5:** mô hình MOS chính, huấn luyện từ Previous Runs (`gold.training_set`). Hạn 6 của GEM trong Previous Runs
+  không dùng cho MOS chính, để hạn 6 và 7 dùng chung một phương pháp.
+- **Hạn 6–7:** phương pháp đơn giản — hiệu chỉnh sai lệch (bias correction), quantile mapping, hoặc kéo dần về
+  climatology theo hạn (ứng viên đầu tiên: bias correction rồi kéo về climatology với trọng số theo hạn; chọn bằng
+  kiểm định thời gian) — huấn luyện từ **Single Runs** và **dự báo live tích lũy** từ khoảng 04/2026 đến nay, dùng cùng
+  mốc phát hành 08:00 SGT và lần chạy 12Z ngày trước. Kết quả hạn 6–7 được đánh dấu **độ tin cậy thấp hơn**
+  (`gold.forecast_out.confidence = 'low'` với `lead_d ≥ 6`, `'normal'` với `lead_d ≤ 5`) và bản đồ/dashboard phải hiển thị
+  khác biệt này.
+- **Bỏ** phương án phát hành 20:00 SGT; giữ phát hành 08:00 SGT, L = 12 giờ (Q1).
+
+**Kiểm tra Single Runs có đủ hạn tới hết ngày thứ 7 (2026-10-27).** Ngày thứ 7 kết thúc lúc 24:00 SGT, cách lần chạy 12Z
+ngày trước phát hành 196 giờ. `scripts/check_single_runs_coverage.py` gọi Single Runs cho lần chạy 12Z của mỗi ngày
+2026-04-15 → 2026-10-25 (194 ngày), một ô đại diện cho mỗi mô hình (ô nhiều trạm nhất), forecast_days = 16, và đếm giờ
+`null` trong lead 1…196:
+
+| Mô hình | Lần chạy 12Z có dữ liệu / 194 ngày thử | Có dữ liệu từ | Ngày thiếu sau mốc bắt đầu | Lead tối đa | Đủ tới 196 giờ |
+|---|---|---|---|---|---|
+| `ecmwf_ifs025` | 193 | ≤ 2026-04-15¹ | 2026-06-10 | 360 h | 193/193 |
+| `gfs_seamless` | 192 | ≤ 2026-04-15¹ | 2026-06-10, 2026-09-14 | 383 h | 192/192 |
+| `gem_global` | **67** | 2026-08-18 | 2026-08-20, 2026-09-10 | 240 h | 67/67 |
+| `jma_seamless` | 165 | 2026-05-12 | 2026-05-28, 2026-06-10 | 264 h | 165/165 |
+| `ecmwf_aifs025_single` | 194 | ≤ 2026-04-15¹ | không | 360 h | 194/194 |
+
+¹ Thăm dò thêm: IFS, GFS, AIFS không có lần chạy 2026-04-01, có từ 2026-04-05 trở đi (mốc bắt đầu thật nằm giữa).
+
+**Kết luận:** có — khi lần chạy 12Z tồn tại thì có giá trị liên tục tới hết ngày thứ 7 (và xa hơn) cho cả 5 mô hình, không
+ngày nào thiếu giờ giữa chuỗi. Hạn chế là **độ dài lịch sử**: IFS, GFS, AIFS ~6.5 tháng (~190 ngày mục tiêu hạn 7), JMA ~5.5 tháng,
+GEM chỉ ~2.3 tháng (và thiếu 127 ngày đầu của khoảng quét) → hạn 6–7 sẽ huấn luyện trên ít dữ liệu hơn hạn 1–5 nhiều,
+phương pháp đơn giản vì thế là hợp lý. Việc quét chỉ kiểm lần chạy 12Z ở một ô mỗi mô hình. Mỗi lần chạy mới nên được
+lưu lại ngay khi có (luồng 3), vì không biết Open-Meteo giữ Single Runs bao lâu.
 
 ### 9.2 Kết quả kiểm thử (`scripts/verify_gold.py`, 2026-10-27: 47 PASS, 0 FAIL)
 
@@ -935,4 +962,4 @@ Dữ liệu lúc kiểm: NEA bronze 2016-12-02 → 2017-04-26 và 2024-01-26 →
 | 12 | Dùng một ô hay trung bình nhiều ô quanh trạm (vd. 3×3)? `cell_selection=land` có đúng là thứ cần? | Feature dự báo | Thử `cell_selection=nearest` và so kỹ năng thô |
 | 13 | Endpoint, tần suất thật, trường "thời điểm phát hành" của NEA gió/nhiệt/ẩm và 2h/24h/4-day | Luồng 4–5 | Gọi thử từng endpoint như đã làm với rainfall |
 | 14 | Hạn mức Open-Meteo có đủ khi thêm biến (gió u/v, CAPE…) và nhiều ô hơn? | Mở rộng feature | Ước lại khi chốt danh sách biến |
-| 15 | **Hạn 6–7 ngày** không dựng được từ Previous Runs ở 08:00 SGT với L = 12 h (mục 9.1): d ≤ 5 cho mọi mô hình, d = 6 chỉ GEM, d = 7 không có. Dùng nguồn nào cho hạn 6–7? (a) chỉ huấn luyện d ≤ 5 và dùng GEM cho d = 6; (b) phát hành 20:00 SGT để có d ≤ 6; (c) huấn luyện riêng hạn 6–7 từ Single Runs/dự báo live tích lũy (từ 05/2026 đến nay ≈ 5 tháng) | Nhiệm vụ 4 (dự báo 7 ngày) | Quyết định của nhóm; (b) chạy lại `transform_fcst_nwp.py` với giờ phát hành khác để đo |
+| 15 | ~~Hạn 6–7 ngày không dựng được từ Previous Runs~~ **Đã quyết định 2026-10-27 (mục 9.1):** hạn 1–5 dùng MOS chính từ Previous Runs; hạn 6–7 dùng phương pháp đơn giản (bias correction / quantile mapping / kéo về climatology) huấn luyện từ Single Runs và dự báo live tích lũy, đánh dấu `confidence = low`; bỏ phương án phát hành 20:00. Single Runs đủ tới giờ thứ 196 cho cả 5 mô hình. **Còn mở:** chọn phương pháp cụ thể cho hạn 6–7; lịch sử Single Runs chỉ ~6.5 tháng (GEM ~2.3 tháng) và chưa biết Open-Meteo giữ bao lâu | Nhiệm vụ 4 (dự báo 7 ngày) | Kiểm định thời gian trên Single Runs sau khi có bảng huấn luyện hạn 6–7; lưu mọi lần chạy live ngay khi có |
