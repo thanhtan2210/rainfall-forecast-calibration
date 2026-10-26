@@ -751,7 +751,7 @@ gọn; giữ để bản ghi tự mô tả.
 ### 6.2 `issue_time` và chọn dự báo (chống leakage phía dự báo)
 
 - **Mốc phát hành cố định hằng ngày** (Q1): `issue_time = 08:00 SGT`
-  (00:00Z) mỗi ngày `I`. Hạn `lead_d = d ∈ {1..7}` ↔ ngày mục tiêu `D = I + d` (ngày SGT).
+  (00:00Z) mỗi ngày `I`. Hạn `lead_d = d ∈ {1..7}` ↔ ngày mục tiêu `D = I + d` (ngày SGT). **Từ Previous Runs chỉ dựng được d ≤ 5 (d = 6 chỉ GEM, d = 7 không có), xem mục 9.1.**
 - **Độ trễ phát hành giả định** (Q1) `L = 12 h` cho mọi mô hình (đo được 5.5–9.6 h, một lần/mô hình):
   bản ghi dự báo dùng được tại `issue_time` khi `init_time + L ≤ issue_time`, tức
   `init_time ≤ 12Z ngày I−1` UTC. Cột `issue_time` của mỗi bản ghi = `init_time + L`.
@@ -852,6 +852,71 @@ không lọc ở producer. Đề xuất producer giữ một cache nhỏ (khóa 
 chỉ phát bản ghi mới/đổi (≈ 26 nghìn/ngày); Kafka vẫn nhận trùng khi producer khởi động lại,
 downstream vẫn dedup.
 
+## 9. Cài đặt batch bronze → silver → gold (2026-10-27)
+
+Chưa có Kafka/Spark: các bước dưới đây chạy batch trên Parquet bằng DuckDB (SQL viết sao cho chuyển sang
+Spark SQL được). Chạy lần lượt (cần `.venv`, xem `requirements.txt`):
+
+| Bước | Script | Đọc | Ghi |
+|---|---|---|---|
+| NEA | `scripts/transform_obs_rain.py` | `bronze/obs_rain` | `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily` |
+| Dự báo | `scripts/transform_fcst_nwp.py` | `bronze/fcst_nwp` | `silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily` |
+| Ánh xạ | `scripts/build_station_cell_map.py` | `bronze/ref_stations` + Open-Meteo | `gold/station_cell_map` |
+| Ghép | `scripts/build_training_set.py` | các bảng gold + `silver/obs_rain_hourly` | `gold/training_set` |
+| Kiểm | `scripts/verify_gold.py` | tất cả + JSON thô NEA + bronze | (in PASS/FAIL) |
+
+**Khác thiết kế ở các mục trên** (có chủ ý, chưa phải Delta):
+- Ghi Parquet, ghi đè theo phân vùng thay cho MERGE; `revision_count`/`finalized_time` của `gold.obs_rain_daily` vẫn
+  được giữ qua các lần chạy bằng cách đọc bản trước (ổn định: chạy lại không làm tăng `revision_count` của ngày đã chốt).
+- `silver.fcst_nwp_hourly` phân vùng `model`/`event_month` (không phải `init_month`) vì gold đọc theo ngày mục tiêu.
+- Chưa làm: `qc_stuck`; dòng `n_readings = 0` cho trạm không có bản ghi; gió u/v theo ngày; `selection = latest` (cần
+  Single Runs); feature toàn đảo; `silver.fcst_nwp_runs`.
+
+**Ngày NEA (giả định #1 của câu hỏi mở):** `event_time` được coi là cuối khoảng 5 phút, nên ngày SGT D gồm 288 mốc
+00:05 … 24:00 và mốc 24:00 nằm trong phân vùng bronze của D+1 (`--interval-ref start` đổi giả định). `is_final` = đã xử lý
+bronze của D+1 (kể cả ngày 404); `is_label_valid` = `n_readings ≥ 274` (Q3); bộ huấn luyện đòi cả hai.
+
+**`gold.fcst_nwp_daily` (parity, Q1/Q2/Q5):** `issue_time = 00:00Z` ngày phát hành; ngày mục tiêu D = I + d; giờ V thuộc D khi
+V ∈ (D 00:00 SGT, D+1 00:00 SGT]; với mỗi V lấy bản ghi có `issue_time ≤ issue_time` của hàng và `init_time` mới nhất;
+`rain_mm` chỉ điền khi đủ 24 giờ. `max_issue_time` được ghi lại để kiểm leakage.
+
+### 9.1 Phát hiện: hạn 6–7 không dựng được từ Previous Runs
+
+Đo trên toàn bộ gold (ngày phát hành 2024-03-01 → 2026-09-30), tỷ lệ (ngày mục tiêu, hạn) đủ 24 giờ:
+
+| Mô hình | d=1 | d=2 | d=3 | d=4 | d=5 | d=6 | d=7 |
+|---|---|---|---|---|---|---|---|
+| `ecmwf_ifs025` | 100% | 100% | 100% | 100% | 99.4% | **0%** (20/24 giờ) | 0% |
+| `gfs_seamless` | 100% | 100% | 100% | 100% | 100% | **0%** (23/24 giờ) | 0% |
+| `gem_global` | 100% | 100% | 100% | 100% | 100% | 100% | **0%** (1/24 giờ) |
+| `jma_seamless` | 100% | 100% | 100% | 100% | 98.5% | **0%** (20/24 giờ) | 0% |
+| `ecmwf_aifs025_single` | 99.8% | 99.8% | 99.8% | 99.8% | 99.8% | **0%** (20/24 giờ) | 0% |
+
+Nguyên nhân (suy ra từ quy tắc, khớp số đo): hàng phát hành `I` (00Z) chỉ thấy lần chạy có `init_time ≤ I − 12 h` (L = 12 h),
+còn `previous_dayN` có N ≤ 7. Với lưới 6 giờ, giờ V có giá trị khi `cuối_khối(V) < I − 6 h + 24·N`; với N = 7 là
+`cuối_khối(V) < I + 162 h`. Ngày mục tiêu hạn d kết thúc ở `I + 24d + 16 h` (24:00 SGT) nên: d = 6 kết thúc ở I + 160 h —
+đủ với mô hình bước 1 giờ (GEM), thiếu giờ cuối với mô hình khối 3/6 giờ (V = 16Z thuộc khối kết thúc 18Z = I + 162 h); d = 7
+kết thúc ở I + 184 h, vượt xa. Đây không phải do tính bảo thủ của quy tắc B: khối 3/6 giờ đã được kiểm là thật (mục 2.2).
+Với mốc phát hành khác: phát hành lúc 20:00 SGT (12Z) cho d ≤ 6 với mọi mô hình (suy ra từ cùng điều kiện, chưa đo), vẫn
+không có d = 7.
+
+**Hệ quả:** bộ huấn luyện hiện có hạn 1–5 cho mọi mô hình, hạn 6 chỉ có cột GEM, hạn 7 không có. Nhiệm vụ "dự báo 7 ngày"
+cần một nguồn khác cho hạn 6–7 (Single Runs / dự báo live tích lũy từ 05/2026) hoặc đổi định nghĩa; chưa quyết định
+(câu hỏi mở #15).
+
+### 9.2 Kết quả kiểm thử (`scripts/verify_gold.py`, 2026-10-27: 47 PASS, 0 FAIL)
+
+Dữ liệu lúc kiểm: NEA bronze 2016-12-02 → 2017-04-26 và 2024-01-26 → 2024-03-04 (backfill đang chạy), Open-Meteo đủ; bộ huấn luyện
+14 046 dòng, 63 trạm, ngày phát hành 2024-01-20 → 2024-03-02.
+- **Chống leakage:** 0/141 067 hàng `gold.fcst_nwp_daily` có `max_issue_time > issue_time`; 0/14 046 hàng `training_set`
+  có `fcst_max_issue_time > issue_time`, giờ quan trắc cuối sau `obs_cutoff` (= issue_time − 10 phút), ngày mục tiêu không sau ngày
+  phát hành, `lead_d ≠ target_day − issue_date`, hoặc nhãn không final/< 274 mốc. 0 hàng silver có `issue_time ≠ init_time + 12 h`;
+  `init_time` của 3 000 hàng silver ngẫu nhiên đều khớp quy tắc B.
+- **Khóa duy nhất:** 0 khóa trùng ở cả 6 bảng silver/gold.
+- **Đối chiếu tay với nguồn thô** (Python thuần, hạt giống 7): 5 (trạm, ngày) NEA khớp tổng mưa và số mốc với JSON thô (có cả ca
+  9 mốc → `is_label_valid = false`); 6 hàng + 1 hàng thiếu giờ của `gold.fcst_nwp_daily` khớp với tính lại từ bronze (kể cả
+  `n_hours`); 5 hàng `training_set` khớp nhãn, mưa 1h/24h/168h trước giờ phát hành và 17 cột dự báo với nguồn thô.
+
 ## Câu hỏi còn mở
 
 | # | Câu hỏi | Ảnh hưởng | Cách kiểm đề xuất |
@@ -870,3 +935,4 @@ downstream vẫn dedup.
 | 12 | Dùng một ô hay trung bình nhiều ô quanh trạm (vd. 3×3)? `cell_selection=land` có đúng là thứ cần? | Feature dự báo | Thử `cell_selection=nearest` và so kỹ năng thô |
 | 13 | Endpoint, tần suất thật, trường "thời điểm phát hành" của NEA gió/nhiệt/ẩm và 2h/24h/4-day | Luồng 4–5 | Gọi thử từng endpoint như đã làm với rainfall |
 | 14 | Hạn mức Open-Meteo có đủ khi thêm biến (gió u/v, CAPE…) và nhiều ô hơn? | Mở rộng feature | Ước lại khi chốt danh sách biến |
+| 15 | **Hạn 6–7 ngày** không dựng được từ Previous Runs ở 08:00 SGT với L = 12 h (mục 9.1): d ≤ 5 cho mọi mô hình, d = 6 chỉ GEM, d = 7 không có. Dùng nguồn nào cho hạn 6–7? (a) chỉ huấn luyện d ≤ 5 và dùng GEM cho d = 6; (b) phát hành 20:00 SGT để có d ≤ 6; (c) huấn luyện riêng hạn 6–7 từ Single Runs/dự báo live tích lũy (từ 05/2026 đến nay ≈ 5 tháng) | Nhiệm vụ 4 (dự báo 7 ngày) | Quyết định của nhóm; (b) chạy lại `transform_fcst_nwp.py` với giờ phát hành khác để đo |
