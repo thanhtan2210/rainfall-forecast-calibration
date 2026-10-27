@@ -14,16 +14,24 @@ Phương pháp (mỗi phương pháp cho xác suất P(mưa ≥ 1 mm) và lượ
   Mỗi climatology tính cho hai độ dài dữ liệu, chỉ trên ngày có nhãn hợp lệ (final, ≥ 274/288 mốc) và ≤ --train-end:
   (short) từ --clim-short-start (mặc định 2024-01-25, trùng giai đoạn có dự báo); (long) từ --clim-long-start
   (mặc định 2016-12-01); (long) bị bỏ nếu dữ liệu NEA trước 2023 chưa được tải.
+  frac-models     xác suất thô = tỷ lệ mô hình (trong số các mô hình dùng) dự báo ≥ 1 mm; lượng mưa = trung bình mô hình
   persist         mưa của ngày hôm trước ngày phát hành (đã có trước 08:00 SGT); xác suất = 1 nếu ≥ 1 mm
   cal-v1          hiệu chỉnh đầu tiên, huấn luyện RIÊNG TỪNG HẠN: hồi quy logistic cho P(≥ 1 mm) và hồi quy tuyến tính
                   trên log(1 + mưa) cho lượng mưa (có và không có smearing của Duan)
+  mos-min         MOS tối giản: logistic một biến duy nhất là log(1 + trung bình các mô hình), riêng từng hạn;
+                  lượng mưa từ hồi quy tuyến tính trên log(1 + mưa) cùng biến đó
   cal-v1-pooled   cùng mô hình nhưng MỘT mô hình gộp mọi hạn 1–5 với lead_d làm feature (one-hot)
   Feature: log(1 + dự báo) của các mô hình (thiếu → trung bình các mô hình còn lại), sin/cos của tháng, log(1 + mưa
   quan trắc 24h/72h/168h) trước giờ phát hành (+ cờ thiếu).
-Metric: Brier Skill Score so với một climatology tham chiếu (--bss-ref), MAE, RMSE, precision/recall/F1 cho ngưỡng
+Quy ước metric: MAE dùng dự báo TRUNG VỊ (mô hình log1p không smearing = exp(trung vị của log) − 1), RMSE dùng dự báo
+TRUNG BÌNH (có smearing của Duan). Phương pháp khác (raw, mmean, climatology, persist) dùng cùng một lượng mưa cho cả hai.
+Metric: Brier Skill Score so với một climatology tham chiếu (--bss-ref), ROC AUC, MAE, RMSE, precision/recall/F1 cho ngưỡng
 1 mm (ngưỡng xác suất 0.5; riêng cal-v1 còn có ngưỡng tối ưu F1 chọn trên train), theo hạn, theo mùa gió và hạn × mùa,
 kèm số mẫu từng ô. Mùa (theo tháng của ngày mục tiêu): Đông Bắc 12–3, giữa mùa 1 (4–5), Tây Nam 6–9, giữa mùa 2 (10–11).
 Tập đánh giá: mẫu test có đủ các mô hình và mưa hôm trước (để mọi phương pháp so trên cùng tập).
+
+Biểu đồ reliability (cal-v1-pooled, frac-models, climatology) lưu vào docs/figures/. Nhận xét tóm tắt đầu báo cáo lấy từ
+docs/baseline_notes.md nếu có.
 
   .venv/Scripts/python scripts/baseline.py [--train-end 2025-09-30] [--test-start 2025-10-01] [--out docs/baseline_results.md]
 """
@@ -33,9 +41,14 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
+import matplotlib
 import numpy as np
 from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
@@ -179,7 +192,7 @@ def prf(pred, y):
     return prec, rec, f1
 
 
-def metrics(p, amt, y, yamt, p_ref, thr):
+def metrics(p, amt_med, amt_mean, y, yamt, p_ref, thr):
     """thr: ngưỡng xác suất (số hoặc mảng theo từng mẫu)."""
     n = len(y)
     if n == 0:
@@ -187,7 +200,8 @@ def metrics(p, amt, y, yamt, p_ref, thr):
     brier, brier_r = np.mean((p - y) ** 2), np.mean((p_ref - y) ** 2)
     prec, rec, f1 = prf(p >= thr, y)
     return {"n": n, "bss": 1 - brier / brier_r if brier_r > 0 else float("nan"), "brier": brier,
-            "mae": float(np.mean(np.abs(amt - yamt))), "rmse": float(np.sqrt(np.mean((amt - yamt) ** 2))),
+            "auc": float(roc_auc_score(y, p)) if 0 < y.sum() < n else float("nan"),
+            "mae": float(np.mean(np.abs(amt_med - yamt))), "rmse": float(np.sqrt(np.mean((amt_mean - yamt) ** 2))),
             "prec": prec, "rec": rec, "f1": f1}
 
 
@@ -195,7 +209,37 @@ def fmt(v, k):
     if v is None:
         return "–"
     x = v[k]
-    return "–" if x != x else (f"{x:.3f}" if k in ("bss", "brier", "prec", "rec", "f1") else f"{x:.2f}")
+    return "–" if x != x else (f"{x:.3f}" if k in ("bss", "brier", "auc", "prec", "rec", "f1") else f"{x:.2f}")
+
+
+def reliability(ev, y, probs: dict, outdir: Path) -> str:
+    """Reliability diagram (10 khoảng đều) + histogram; trả đường dẫn tương đối tính từ docs/."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    edges = np.linspace(0, 1, 11)
+    fig, (ax, ah) = plt.subplots(2, 1, figsize=(6, 7.5), gridspec_kw={"height_ratios": [3, 1]}, sharex=True)
+    ax.plot([0, 1], [0, 1], color="grey", lw=1, ls="--")
+    for (name, p), mk in zip(probs.items(), "osD"):
+        pe, ye = p[ev], y[ev]
+        b = np.clip(np.digitize(pe, edges[1:-1]), 0, 9)
+        n = np.bincount(b, minlength=10)
+        mp = np.bincount(b, weights=pe, minlength=10) / np.maximum(n, 1)
+        fo = np.bincount(b, weights=ye, minlength=10) / np.maximum(n, 1)
+        ok = n > 0
+        ax.plot(mp[ok], fo[ok], marker=mk, ms=5, lw=1.2, label=name)
+        ah.step(edges[:-1] + 0.05, n, where="mid", lw=1.2)
+    ax.set_ylabel("Tần suất mưa ≥ 1 mm quan trắc")
+    ax.set_title("Reliability, hạn 1–5, tập đánh giá")
+    ax.legend(fontsize=8, loc="upper left")
+    ax.grid(alpha=0.3)
+    ah.set_yscale("log")
+    ah.set_xlabel("Xác suất dự báo (trung bình mỗi khoảng)")
+    ah.set_ylabel("n")
+    ah.grid(alpha=0.3)
+    fig.tight_layout()
+    path = outdir / "reliability_lead1-5.png"
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return "figures/" + path.name
 
 
 def main() -> None:
@@ -264,14 +308,16 @@ def main() -> None:
     p_ref = climP[ref_name]
 
     # ---- các phương pháp ------------------------------------------------------------------------------
-    methods: dict[str, tuple[np.ndarray, np.ndarray, float | np.ndarray]] = {}
+    methods: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, float | np.ndarray]] = {}
     for m in MODELS:
-        methods[f"raw:{m}"] = ((d[f"fcst_{m}_mm"] >= 1).astype(float), d[f"fcst_{m}_mm"], 0.5)
+        methods[f"raw:{m}"] = ((d[f"fcst_{m}_mm"] >= 1).astype(float), d[f"fcst_{m}_mm"], d[f"fcst_{m}_mm"], 0.5)
     mean_fc = np.nanmean(fc_mat, axis=1)
-    methods["mmean"] = ((mean_fc >= 1).astype(float), mean_fc, 0.5)
+    methods["mmean"] = ((mean_fc >= 1).astype(float), mean_fc, mean_fc, 0.5)
+    frac = np.nanmean((fc_mat >= 1).astype(float), axis=1)  # tỷ lệ mô hình dự báo ≥ 1 mm
+    methods["frac-models"] = (frac, mean_fc, mean_fc, 0.5)
     for k in climP:
-        methods[k] = (climP[k], climA[k], 0.5)
-    methods["persist"] = ((d["prev_rain_mm"] >= 1).astype(float), d["prev_rain_mm"], 0.5)
+        methods[k] = (climP[k], climA[k], climA[k], 0.5)
+    methods["persist"] = ((d["prev_rain_mm"] >= 1).astype(float), d["prev_rain_mm"], d["prev_rain_mm"], 0.5)
 
     def fit(rows_tr, rows_te, lead_onehot):
         sc = StandardScaler().fit(features(d, rows_tr, lead_onehot))
@@ -283,6 +329,22 @@ def main() -> None:
         pl = ols.predict(X)
         return (lr.predict_proba(X)[:, 1], np.maximum(np.expm1(pl), 0), np.maximum(np.exp(pl) * smear - 1, 0),
                 best_f1_threshold(lr.predict_proba(Xtr)[:, 1], y[rows_tr]), smear)
+
+    def fit_min(rows_tr, rows_te):
+        x = np.log1p(mean_fc).reshape(-1, 1)
+        lr = LogisticRegression(max_iter=5000).fit(x[rows_tr], y[rows_tr])
+        ols = LinearRegression().fit(x[rows_tr], np.log1p(d["rain_mm"][rows_tr]))
+        smear = float(np.mean(np.exp(np.log1p(d["rain_mm"][rows_tr]) - ols.predict(x[rows_tr]))))
+        pl = ols.predict(x[rows_te])
+        return lr.predict_proba(x[rows_te])[:, 1], np.maximum(np.expm1(pl), 0), np.maximum(np.exp(pl) * smear - 1, 0)
+
+    p0 = np.full(n_all, np.nan); a0n = np.full(n_all, np.nan); a0s = np.full(n_all, np.nan)
+    for lead in LEADS:
+        tri = np.where(train & (d["lead_d"] == lead))[0]
+        tei = np.where((d["lead_d"] == lead) & (test_all | train))[0]
+        if len(tri) >= 200:
+            p0[tei], a0n[tei], a0s[tei] = fit_min(tri, tei)
+    methods["mos-min (logistic chỉ trên trung bình mô hình)"] = (p0, a0n, a0s, 0.5)
 
     p1 = np.full(n_all, np.nan); a1s = np.full(n_all, np.nan); a1n = np.full(n_all, np.nan); thr1 = np.full(n_all, 0.5)
     info1 = []
@@ -298,20 +360,18 @@ def main() -> None:
     pp, an, asm, thr_pool, smear_pool = fit(tri, tei, True)
     p2 = np.full(n_all, np.nan); a2s = np.full(n_all, np.nan); a2n = np.full(n_all, np.nan)
     p2[tei], a2n[tei], a2s[tei] = pp, an, asm
-    cal1 = "cal-v1 (từng hạn; logistic + OLS log1p, smearing)"
-    cal2 = "cal-v1-pooled (gộp hạn; smearing)"
-    methods[cal1] = (p1, a1s, 0.5)
-    methods["cal-v1 (từng hạn; không smearing)"] = (p1, a1n, 0.5)
-    methods["cal-v1 (từng hạn; ngưỡng F1 tối ưu trên train)"] = (p1, a1s, thr1)
-    methods[cal2] = (p2, a2s, 0.5)
-    methods["cal-v1-pooled (gộp hạn; không smearing)"] = (p2, a2n, 0.5)
-    methods["cal-v1-pooled (gộp hạn; ngưỡng F1 tối ưu trên train)"] = (p2, a2s, thr_pool)
+    cal1 = "cal-v1 (từng hạn; logistic + OLS log1p)"
+    cal2 = "cal-v1-pooled (gộp hạn)"
+    methods[cal1] = (p1, a1n, a1s, 0.5)
+    methods["cal-v1 (từng hạn; ngưỡng F1 tối ưu trên train)"] = (p1, a1n, a1s, thr1)
+    methods[cal2] = (p2, a2n, a2s, 0.5)
+    methods["cal-v1-pooled (gộp hạn; ngưỡng F1 tối ưu trên train)"] = (p2, a2n, a2s, thr_pool)
 
     def run(mask, ref=p_ref):
         out = {}
-        for name, (p, a, thr) in methods.items():
+        for name, (p, am, ame, thr) in methods.items():
             t = thr[mask] if isinstance(thr, np.ndarray) else thr
-            out[name] = metrics(p[mask], a[mask], y[mask], d["rain_mm"][mask], ref[mask], t)
+            out[name] = metrics(p[mask], am[mask], ame[mask], y[mask], d["rain_mm"][mask], ref[mask], t)
         return out
 
     groups_lead = {f"d={l}": ev & (d["lead_d"] == l) for l in LEADS} | {"1–5": ev}
@@ -325,6 +385,9 @@ def main() -> None:
     w("# Kết quả baseline hạn 1–5 ngày\n")
     w(f"Sinh bởi `scripts/baseline.py` ({date.today()}). Dữ liệu: `gold.training_set` (hạn 1–5; hạn 6–7 xem "
       "`docs/data_flows.md` mục 9.1) và `gold.obs_rain_daily` (climatology).\n")
+    notes = ROOT / "docs/baseline_notes.md"
+    if notes.exists():
+        w(notes.read_text(encoding="utf-8").strip() + "\n")
     w("## Thiết lập\n")
     w(f"- **Chia theo thời gian (theo ngày mục tiêu), không xáo trộn:** train ≤ {args.train_end}; test ≥ {args.test_start}. "
       f"Ngày mục tiêu đã dùng trong train: {day_str(d['tday'][train].min())} → {day_str(d['tday'][train].max())}; "
@@ -340,6 +403,11 @@ def main() -> None:
     w("- **cal-v1 từng hạn** (hạn: số mẫu train / hệ số smearing / ngưỡng F1 trên train): "
       + "; ".join(f"d={l}: {n:,} / {sm:.3f} / {th:.2f}" for l, n, sm, th in info1) + ".")
     w(f"- **cal-v1-pooled**: {int(train.sum()):,} mẫu train / smearing {smear_pool:.3f} / ngưỡng F1 {thr_pool:.2f}.")
+    w("- **Quy ước metric:** MAE dùng dự báo trung vị (mô hình log1p không smearing), RMSE dùng dự báo trung bình (có "
+      "smearing của Duan); raw, mmean, climatology và persist dùng cùng một lượng mưa cho cả hai nên MAE của climatology "
+      "(trung bình, không phải trung vị) không phải mốc tối ưu cho MAE.")
+    w("- **Xác suất thô** (`frac-models`) = tỷ lệ mô hình dự báo ≥ 1 mm (các giá trị 0, 0,2, …, 1). `mos-min` = logistic chỉ "
+      "dùng log(1 + trung bình các mô hình), riêng từng hạn.")
     w("- Xác suất của mô hình tất định (raw, mmean, persist) là 0/1 nên Brier = tỷ lệ phân loại sai và BSS thường âm. "
       "Precision/recall/F1 cho biến cố mưa ≥ 1 mm, ngưỡng xác suất 0.5 (trừ các dòng ghi ngưỡng F1 tối ưu).")
     w("- Các hạn của cùng một ngày mục tiêu không độc lập nên khoảng tin cậy chưa tính; số mẫu từng ô ghi ở dòng *n*.")
@@ -356,21 +424,26 @@ def main() -> None:
                 w(f"| {name} | " + " | ".join(fmt(res[c][name], mk) for c in cols) + " |")
             w("| *n* | " + " | ".join(f"{res[c][first]['n']:,}" if res[c][first] else "0" for c in cols) + " |\n")
 
-    keys = [("bss", f"Brier Skill Score (so với {ref_name}; cao hơn là tốt)"), ("mae", "MAE (mm/ngày)"),
-            ("rmse", "RMSE (mm/ngày)"), ("f1", "F1 cho mưa ≥ 1 mm"), ("prec", "Precision"), ("rec", "Recall")]
+    keys = [("bss", f"Brier Skill Score (so với {ref_name}; cao hơn là tốt)"), ("auc", "ROC AUC (0,5 = ngẫu nhiên)"),
+            ("mae", "MAE (mm/ngày; dự báo trung vị)"), ("rmse", "RMSE (mm/ngày; dự báo trung bình, smearing)"), ("f1", "F1 cho mưa ≥ 1 mm"), ("prec", "Precision"), ("rec", "Recall")]
     w("## Theo hạn\n")
     table("Mọi mùa", res_lead, list(groups_lead), keys)
     w("## Theo mùa gió\n")
     table("Mọi hạn 1–5", res_season, list(groups_season), keys)
 
     w("## BSS theo climatology tham chiếu (hạn 1–5, mọi mùa)\n")
-    show = ["mmean", "raw:" + MODELS[0], cal1, cal2]
+    show = ["mmean", "frac-models", "raw:" + MODELS[0], cal1, cal2]
     w("| Phương pháp | " + " | ".join(climP) + " |\n|---|" + "---|" * len(climP))
     for name in show:
-        pm_, am_, _ = methods[name]
-        w(f"| {name} | " + " | ".join(fmt(metrics(pm_[ev], am_[ev], y[ev], d["rain_mm"][ev], cp[ev], 0.5), "bss")
+        pm_, am_, ame_, _ = methods[name]
+        w(f"| {name} | " + " | ".join(fmt(metrics(pm_[ev], am_[ev], ame_[ev], y[ev], d["rain_mm"][ev], cp[ev], 0.5), "bss")
                                        for cp in climP.values()) + " |")
     w("")
+
+    fig_rel = reliability(ev, y, {cal2: p2, "frac-models": frac, ref_name: p_ref}, ROOT / "docs/figures")
+    w("## Biểu đồ reliability (hạn 1–5, mọi mùa, tập đánh giá)\n")
+    w(f"![reliability]({fig_rel})\n")
+    w("Hình dưới là số mẫu mỗi khoảng xác suất (thang log). Đường chéo = hiệu chỉnh hoàn hảo.\n")
 
     w("## Hạn × mùa (số mẫu từng ô)\n")
     w("**n (tập đánh giá)**\n")
@@ -384,8 +457,8 @@ def main() -> None:
             row.append(f"{int(mask.sum()):,}")
         w(f"| d={l} | " + " | ".join(row) + " |")
     w("")
-    for name in ["mmean", "raw:" + MODELS[0], cal1, cal2]:
-        for k, lab in [("bss", "BSS"), ("mae", "MAE (mm)")]:
+    for name in ["frac-models", cal1, cal2]:
+        for k, lab in [("bss", "BSS"), ("auc", "ROC AUC"), ("mae", "MAE (mm; trung vị)")]:
             w(f"**{name} — {lab}**\n")
             w("| Hạn | " + " | ".join(SEASONS) + " |\n|---|" + "---|" * len(SEASONS))
             for l in LEADS:

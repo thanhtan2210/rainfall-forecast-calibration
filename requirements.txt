@@ -3,3 +3,4 @@ tzdata
 duckdb>=1.1
 numpy
 scikit-learn
+matplotlib
