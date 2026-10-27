@@ -2,7 +2,7 @@ data/
 __pycache__/
 *.pyc
 .env
-.venv/
 logs/
 *.zip
 models/
+.venv*/

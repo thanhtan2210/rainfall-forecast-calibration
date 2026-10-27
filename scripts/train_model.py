@@ -10,7 +10,7 @@ pickle) để job Spark (không có numpy) áp được bằng biểu thức SQL
                      trạm) — tham chiếu BSS và nền cho hạn 6–7 (raw kéo về climatology, xem streaming_serve_score.py)
   CURRENT            (ở models/cal-v1-pooled/) tên phiên bản mặc định cho job áp mô hình
 
-Phiên bản = cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số>. Sau khi lưu, đọc lại JSON và áp bằng numpy
+Phiên bản = cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số làm tròn 10 chữ số có nghĩa>. Sau khi lưu, đọc lại JSON và áp bằng numpy
 thuần trên mọi hàng train + test: phải trùng dự báo của `fit_cal` (|Δ xác suất| < 1e-9), nếu không thì thoát mã 1.
 
   .venv/Scripts/python scripts/train_model.py [--train-end 2025-09-30] [--clim-short-start 2024-01-25]
@@ -31,6 +31,18 @@ import baseline as B  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 METHOD = "cal-v1-pooled"
+HASH_DIGITS = 10   # số chữ số có nghĩa khi tính mã phiên bản
+
+
+def round_sig(x, digits: int = HASH_DIGITS):
+    """Làm tròn mọi số thực trong cấu trúc lồng nhau đến `digits` chữ số có nghĩa (chỉ để tính hash)."""
+    if isinstance(x, float):
+        return float(f"{x:.{digits}g}") + 0.0   # + 0.0: -0.0 → 0.0
+    if isinstance(x, dict):
+        return {k: round_sig(v, digits) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [round_sig(v, digits) for v in x]
+    return x
 
 
 def apply_json(m: dict, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -69,7 +81,9 @@ def main() -> None:
     params = {"scaler_mean": sc.mean_.tolist(), "scaler_scale": sc.scale_.tolist(),
               "logit_coef": lr.coef_[0].tolist(), "logit_intercept": float(lr.intercept_[0]),
               "ols_coef": ols.coef_.tolist(), "ols_intercept": float(ols.intercept_), "smear": smear}
-    sha = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:8]
+    # Mã phiên bản chỉ băm tham số đã làm tròn 10 chữ số có nghĩa: numpy/scipy/hệ điều hành khác nhau cho hệ số lệch ~1e-13
+    # (thứ tự cộng dấu phẩy động), vẫn cùng mô hình; model.json lưu hệ số ĐẦY ĐỦ. Xem docs/streaming_setup.md.
+    sha = hashlib.sha256(json.dumps(round_sig(params), sort_keys=True).encode("utf-8")).hexdigest()[:8]
     version = f"{METHOD}-{args.train_end.replace('-', '')}-{sha}"
     fp = {"rows": int(train.sum()), "stations": int(len(set(d["station_id"][train]))),
           "target_day_min": B.day_str(d["tday"][train].min()), "target_day_max": B.day_str(d["tday"][train].max()),

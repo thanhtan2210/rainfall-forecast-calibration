@@ -404,6 +404,26 @@ Kiểm (2026-10-27, dữ liệu mục 11.3):
 | `baseline.py` mới so với `docs/baseline_results.md` đã commit | chỉ khác một dòng ghi chú clim-long (19% so với 23% ngày có dữ liệu trước 2025-09-30; cả hai đều bỏ qua clim-long); mọi số liệu giống |
 | `model.json` áp trên tập đánh giá test (2025-10-01 → 2026-10-25, 128 926 hàng) | BSS hạn 1–5: 0,236 / 0,219 / 0,199 / 0,184 / 0,171, gộp 0,202; AUC 0,776 / 0,767 / 0,748 / 0,745 / 0,738, gộp 0,755; MAE gộp 5,43 mm, đúng bằng dòng `cal-v1-pooled` của `docs/baseline_results.md` |
 
+#### Mã phiên bản ổn định giữa các máy (2026-10-27)
+
+Cùng dữ liệu và cùng code vẫn có thể cho hệ số lệch ~1e-13 giữa hai môi trường (Codespace: numpy 2.5.4; máy Windows lúc
+đó: numpy 2.4.6; hệ điều hành và thư viện BLAS khác nhau đổi thứ tự cộng số thực), nên băm nguyên văn các hệ số cho mã
+`sha` khác nhau dù dấu vân tay tập train giống hệt. Sửa hai việc:
+
+1. **Chỉ khi tính hash**, `train_model.py` làm tròn mọi hệ số đến **10 chữ số có nghĩa** (`round_sig`, `-0.0` thành `0.0`) rồi
+   mới băm JSON (`sort_keys`, UTF-8). `model.json` vẫn lưu hệ số đầy đủ, nên dự báo không đổi (bước đọc lại và áp bằng numpy
+   vẫn đòi `|Δp| < 1e-9`). Làm tròn 10 chữ số xóa sai khác cỡ 1e-13 mà vẫn phân biệt hai mô hình thật sự khác nhau; giới hạn:
+   hệ số rơi sát ranh giới làm tròn có thể vẫn cho hai mã khác nhau (rất hiếm), khi đó so `model.json` bằng `|Δ|`.
+2. **Ghim phiên bản** thư viện tính toán bằng `==` trong `requirements.txt` (numpy 2.5.4, scikit-learn 1.9.1, pyarrow 26.0.0,
+   duckdb 2.0.0, scipy, joblib, threadpoolctl, pandas, matplotlib…; cần Python ≥ 3.12). Dòng nào đã đo trong Codespace và dòng
+   nào chưa đối chiếu được ghi chú ngay trong file.
+
+Đổi cách băm nên mã phiên bản đổi một lần: bản cũ `cal-v1-pooled-20250930-b904873f` (Codespace, hash chưa làm tròn) →
+`cal-v1-pooled-20250930-9349ec3e` (hash làm tròn). Kết quả đo trên máy Windows với dữ liệu cục bộ (train 177 745 hàng,
+2024-01-26 → 2025-09-30): chạy bằng Python 3.11/numpy 2.4.6 và bằng Python 3.14/numpy 2.5.4 cho **cùng mã `9349ec3e`**, hệ số
+giống hệt nhau (sai khác 0.0 ở mọi hệ số). Chạy lại `train_model.py` ở Codespace phải ra cùng mã này; nếu không, so `model.json`
+(`scaler_*`, `logit_*`, `ols_*`, `smear`, `train_fingerprint`) giữa hai bên để xem khác ở đâu (dữ liệu hay hệ số).
+
 ### 11.2 Job `scripts/streaming_serve_score.py`
 
 ```
