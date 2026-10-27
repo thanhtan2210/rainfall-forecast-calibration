@@ -49,8 +49,19 @@ OBS_CUTOFF_MIN = 10
 ROLL_DAYS = 30
 
 
+TRAIN_HINT = ("Mô hình không nằm trong git (models/ bị gitignore). Dựng lại trên host, từ gốc repo:\n"
+              "  python scripts/train_model.py          # → models/cal-v1-pooled/CURRENT + <phiên bản>/model.json, climatology.json\n"
+              "(cần data/gold/training_set và data/gold/obs_rain_daily: xem docs/streaming_setup.md mục 11.1)")
+
+
 def load_model(model_dir: Path, version: str | None) -> tuple[dict, dict]:
-    version = version or (model_dir / "CURRENT").read_text(encoding="utf-8").strip()
+    cur = model_dir / "CURRENT"
+    if version is None and not cur.exists():
+        sys.exit(f"LỖI: không thấy {cur}.\n{TRAIN_HINT}")
+    version = version or cur.read_text(encoding="utf-8").strip()
+    missing = [f for f in ("model.json", "climatology.json") if not (model_dir / version / f).exists()]
+    if missing:
+        sys.exit(f"LỖI: thiếu {', '.join(missing)} trong {model_dir / version}.\n{TRAIN_HINT}")
     m = json.loads((model_dir / version / "model.json").read_text(encoding="utf-8"))
     c = json.loads((model_dir / version / "climatology.json").read_text(encoding="utf-8"))
     return m, c

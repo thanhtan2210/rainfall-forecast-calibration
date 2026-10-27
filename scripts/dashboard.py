@@ -21,6 +21,7 @@ from deltalake import DeltaTable
 ROOT = Path(__file__).resolve().parents[1]
 DELTA = Path(os.environ.get("DELTA_DIR", ROOT / "data/delta"))
 CELLMAP = Path(os.environ.get("CELLMAP_DIR", ROOT / "data/gold/station_cell_map"))
+MODELS = Path(os.environ.get("MODEL_DIR", ROOT / "models/cal-v1-pooled"))
 SG_VIEW = pdk.ViewState(latitude=1.355, longitude=103.82, zoom=10.2)
 
 
@@ -55,7 +56,13 @@ tab_a, tab_b, tab_c = st.tabs(["(a) Bản đồ P(mưa ≥ 1 mm)", "(b) Mưa 5 p
 # ---------------- (a) ----------------------------------------------------------------------------------------------
 with tab_a:
     fo = read_delta("gold/forecast_out")
-    if fo.empty:
+    if fo.empty and not (MODELS / "CURRENT").exists():
+        st.error(f"Chưa có gold.forecast_out và không thấy mô hình `{MODELS / 'CURRENT'}` (models/ không nằm trong git). "
+                 "Dựng mô hình rồi chạy job áp mô hình (docs/streaming_setup.md mục 11.1–11.2):")
+        st.code("python scripts/train_model.py\n"
+                "docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spark-submit-obs-rain.sh "
+                "--trigger available-now", language="bash")
+    elif fo.empty:
         st.info("Chưa có gold.forecast_out — chạy scripts/streaming_serve_score.py.")
     else:
         fo["issue_date_sgt"] = pd.to_datetime(fo["issue_date_sgt"]).dt.date

@@ -64,6 +64,9 @@ def main() -> None:
     ap.add_argument("--model-version")
     args = ap.parse_args()
     data, mdir = Path(args.data_dir), Path(args.model_dir)
+    if not ((mdir / "CURRENT").exists() or args.model_version):
+        sys.exit(f"LỖI: không thấy {mdir / 'CURRENT'}. models/ không nằm trong git; dựng lại bằng\n"
+                 "  python scripts/train_model.py\n(docs/streaming_setup.md mục 11.1)")
     version = args.model_version or (mdir / "CURRENT").read_text(encoding="utf-8").strip()
     model = json.loads((mdir / version / "model.json").read_text(encoding="utf-8"))
     day_i = lambda s: (date.fromisoformat(s) - B.EPOCH).days  # noqa: E731

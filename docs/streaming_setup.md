@@ -374,7 +374,25 @@ Phiên bản = `cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham
 chạy, hệ số lệch ~1e-14 và mã sha đổi mỗi lần huấn luyện (các phiên bản `c7ae11d8`, `c0ba4ceb` cũ là cùng một mô hình; kết
 quả `baseline.py` in ra không đổi). 14 feature: `log1p_fcst_<m>` cho 5 mô hình
 (thiếu → trung bình các log1p còn lại), `sin_month`, `cos_month`, `log1p_obs_rain_{24,72,168}h`, `obs_missing`,
-`lead_d_{1..5}`. `models/` **không commit** (chỉ commit code và tài liệu); dựng lại bằng lệnh trên (vài giây).
+`lead_d_{1..5}`.
+
+**Dựng lại mô hình.** `models/` nằm trong `.gitignore` và không có trong git (commit `4226811` từng thêm vào, commit sau
+đã gỡ bằng `git rm -r --cached models`). Mô hình là sản phẩm tất định của dữ liệu, nên mỗi máy tự dựng:
+
+```bash
+# cần data/gold/training_set và data/gold/obs_rain_daily (mục 11.3: transform_obs_rain, transform_fcst_nwp,
+# build_station_cell_map, build_training_set)
+python scripts/train_model.py            # ~3 s → models/cal-v1-pooled/CURRENT, models/cal-v1-pooled/<phiên bản>/
+cat models/cal-v1-pooled/CURRENT         # cal-v1-pooled-20250930-b904873f với dữ liệu ở mục 11.3
+```
+
+Cùng dữ liệu thì cho **cùng mã phiên bản** (`model.json` giống hệt trừ `created_utc`, `climatology.json` giống từng byte; đã
+kiểm bằng cách dựng vào thư mục mới `--out-dir` và so). Mã khác nghĩa là `gold.training_set` khác (dữ liệu nguồn hoặc code
+batch đã đổi). Chạy `train_model.py` **trước** `docker compose up`: nếu `./models` chưa có, Docker tạo thư mục bind mount
+rỗng thuộc root và `train_model.py` trên host không ghi được. Khi đó `docker compose down`, `sudo rm -rf models`, dựng lại
+mô hình rồi `up`. Thiếu mô hình thì `streaming_serve_score.py` và `verify_serving.py` dừng ngay (mã 1) với thông báo
+`LỖI: không thấy …/CURRENT` kèm lệnh trên; dashboard tab (a) hiện thông báo lỗi và các lệnh cần chạy khi chưa có
+`gold.forecast_out` và chưa có mô hình.
 
 Kiểm (2026-10-27, dữ liệu mục 11.3):
 
