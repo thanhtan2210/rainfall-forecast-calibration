@@ -1,0 +1,63 @@
+# Hạ tầng streaming tối thiểu (docs/streaming_setup.md): Kafka 1 broker KRaft + Spark local[2] với Delta Lake.
+# Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver 1536 MB.
+#
+#   docker compose up -d                     # dựng và chạy
+#   python scripts/create_topics.py          # tạo 4 topic (chạy lại được)
+#   docker compose exec -d spark /app/spark-submit-obs-rain.sh --trigger "10 seconds"
+#   docker compose down                      # dừng (giữ dữ liệu Kafka và Delta)
+name: rainfall
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: rf-kafka
+    restart: unless-stopped
+    mem_limit: 1g
+    ports:
+      - "9092:9092"          # cho producer chạy trên máy host
+    environment:
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: HOST://0.0.0.0:9092,INTERNAL://0.0.0.0:19092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,HOST:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+
+  spark:
+    # Spark 3.5.3 (Scala 2.12) ↔ delta-spark 3.2.1 ↔ spark-sql-kafka-0-10 3.5.3; phiên bản ghim trong scripts/spark-submit-obs-rain.sh
+    image: apache/spark:3.5.3-scala2.12-java17-python3-ubuntu
+    container_name: rf-spark
+    restart: unless-stopped
+    user: root
+    mem_limit: 2300m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["sleep", "infinity"]     # container chờ; job chạy bằng `docker compose exec spark ...`
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./data/delta:/data/delta       # bảng Delta nằm ở data/delta/ trên máy host
+      - ./scripts:/app:ro
+      - spark-ivy:/ivy                 # cache jar tải bằng --packages (chỉ tải lần đầu)
+
+volumes:
+  kafka-data:
+  spark-ivy:
