@@ -447,8 +447,8 @@ docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spa
 Số liệu dưới đây là lần chạy lại toàn bộ sau khi Codespace khởi động lại (dữ liệu `data/`, `models/` còn nguyên; chỉ log tạm
 mất), từ batch tới kiểm chứng, với mô hình `b904873f`. Log từng bước ở `logs/` (gitignore): `00_merge_fcst.log`,
 `01_bronze_stats_*.log`, `1_<script>.log`, `2_baseline_*.{md,log}` và `2_baseline_diff.log`, `3_train_model.log`,
-`3_test_metrics.log`, `4_replay_*.log`, `4_job_*.log`, `4_docker_stats*.log`, `5_verify_*.log`, `6_*.log`; script phụ trợ ở
-`logs/tools/`.
+`3_test_metrics.log`, `4_replay_*.log`, `4_job_*.log`, `4_docker_stats*.log`, `5_verify_*.log`, `6_*.log`. Công cụ dùng lại
+được (gộp bronze, lấy mẫu `docker stats`, chỉ số test của mô hình, chụp dashboard) ở `scripts/tools/` (mục 11.6).
 
 **Dữ liệu nguồn.** Bronze từ máy chính, gộp vào bản trong Codespace (bản đã có thì giữ): `bronze_raw.zip` (raw JSON NEA
 2016-12 → 2026-10-26; gộp theo ngày, ngày đã hoàn tất giữ nguyên, 3 ngày dở dang do backfill bị ngắt thay bằng bản zip) rồi
@@ -557,7 +557,7 @@ báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm v
   đọc biến `pixels` không tồn tại) thay vì hằng `'pixels'`; với Chromium headless lớp này không vẽ được gì. Sửa: bán kính và
   viền theo pixel với chuỗi có nháy (`radius_units="'pixels'"`, `line_width_units="'pixels'"`), bán kính cố định 4,5 px.
   Kiểm bằng ảnh chụp Playwright/Chromium headless (SwiftShader) ở ngày P cao, P thấp và hạn 6 cho tới khi chấm tách bạch,
-  đọc được màu (script ở `logs/tools/shot*.py`, không commit; `pip install playwright && playwright install --with-deps chromium`).
+  đọc được màu (`scripts/tools/dashboard_screenshot.py`, mục 11.6).
 - **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
   mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
 - **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
@@ -592,3 +592,38 @@ Tab (b) có dữ liệu hiện tại khi chạy producer live và job obs.rain (
 - `raw-clim-shrink-v1` với `w = 0,3` chỉ là phương án tạm cho hạn 6–7 (chưa tinh chỉnh, hạn 7 = climatology).
 - skill_rolling tính lại toàn bộ cửa sổ bị chạm từ `gold.scores` mỗi micro-batch (đọc cả bảng); đủ nhanh ở quy mô này
   (~100 ngày, 166 nghìn điểm, 15 s) nhưng cần lọc theo `month` khi bảng lớn.
+
+### 11.6 Công cụ `scripts/tools/`
+
+Script hỗ trợ vận hành và kiểm tra, chạy từ gốc repo (`python scripts/tools/<tên>.py --help` cho đủ tham số). Log và file
+tạm của chúng nên ghi vào `logs/` (gitignore). Script chỉ dùng một lần (ví dụ script vá hàng loạt) không đưa vào đây.
+
+| Script | Việc |
+|---|---|
+| `merge_bronze.py` | Gộp bronze Parquet từ máy khác (file `.zip` hoặc thư mục) vào `data/bronze/<bảng>`, **không ghi đè** file đã có; nhận ra bảng `fcst_nwp` / `obs_rain`, so nội dung file chồng nhau theo khóa (khóa chỉ ở một phía, số giá trị khác theo cột, lệch lớn nhất), `--dry-run` chỉ đếm. Zip từ Windows (dấu `\`) được chuẩn hóa; mục có `..` hoặc đường dẫn tuyệt đối bị từ chối |
+| `docker_stats.py` | `run --out logs/x.log -- <lệnh>`: chạy lệnh và lấy mẫu `docker stats` song song, in đỉnh RAM/CPU theo container, trả mã thoát của lệnh; `sample --out …` lấy mẫu tới Ctrl+C; `peak <log>` tính đỉnh từ log đã có |
+| `model_test_metrics.py` | Áp `models/cal-v1-pooled/CURRENT` (hoặc `--model-version`) lên tập đánh giá test của `baseline.py`, in bảng BSS / AUC / MAE theo hạn để so dòng `cal-v1-pooled (gộp hạn)` của `docs/baseline_results.md` |
+| `dashboard_screenshot.py` | Chụp tab (a) bằng Playwright + Chromium headless (WebGL qua SwiftShader): mỗi `--view "issue=…&lead=…"` một ảnh, nhiều view thì ghép ngang; `--crop map` (dòng tóm tắt → đáy bản đồ) hoặc `page`; `--tooltip` rê chuột và in nội dung tooltip |
+
+```bash
+# đồng bộ bronze từ máy chính rồi kiểm
+python scripts/tools/merge_bronze.py fcst_nwp.zip --dry-run && python scripts/tools/merge_bronze.py fcst_nwp.zip
+python scripts/bronze_stats.py openmeteo
+
+# đo tài nguyên của một job streaming
+python scripts/tools/docker_stats.py run --out logs/job_obs_stats.log -- \
+  docker compose exec -T spark /app/spark-submit-obs-rain.sh --trigger available-now
+
+# sau khi huấn luyện lại
+python scripts/train_model.py && python scripts/tools/model_test_metrics.py
+
+# ảnh docs/figures/dashboard_map.png (dashboard đang chạy ở cổng 8501)
+pip install playwright pillow && playwright install --with-deps chromium     # một lần, không có trong requirements.txt
+python scripts/tools/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
+  --crop map --tooltip --out docs/figures/dashboard_map.png
+```
+
+Đã kiểm (2026-10-27): `model_test_metrics.py` cho đúng các số của `docs/baseline_results.md` (BSS 0,202, AUC 0,755, MAE
+5,43 gộp hạn); `docker_stats.py peak` trên log lần chạy mục 11.3 ra lại Spark 1 829 MiB / Kafka 539 MiB; `merge_bronze.py`
+trên zip thử kiểu Windows nhận đúng 1 file mới, 1 file giống, 1 file sửa 5 giá trị (lệch 0,5), chạy lại không chép thêm, zip
+có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `docs/figures/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
