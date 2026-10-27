@@ -3,21 +3,24 @@
 Theo docs/data_flows.md mục 0.4, 1.5–1.7 (chạy trong container `spark`, xem docs/streaming_setup.md):
 
   readStream(kafka obs.rain) → from_json → event_time LẤY TỪ BẢN GHI (không phải giờ xử lý)
-    → withWatermark(event_time, 2 giờ) → dropDuplicatesWithinWatermark(station_id, event_time)
     → foreachBatch:
-        1. append vào bronze.obs_rain (kèm topic/partition/offset/timestamp Kafka), partition event_date_sgt
-        2. MERGE vào silver.obs_rain_5min ON (station_id, event_time): thêm mới; đổi giá trị → revision_count + 1
+        1. append vào bronze.obs_rain (kèm topic/partition/offset/timestamp Kafka, processed_time), partition event_date_sgt
+        2. khử trùng lặp trong lô (bản mới nhất theo ingest_time) rồi MERGE vào silver.obs_rain_5min ON (station_id,
+           event_time): thêm mới; đổi giá trị và ingest_time không cũ hơn → revision_count + 1
         3. tập khóa bị chạm → tính lại từ silver 5 phút: silver.obs_rain_hourly (station_id, hour_start_sgt) và
            gold.obs_rain_daily (station_id, day_sgt) rồi MERGE; is_label_valid = n_readings ≥ 274
 
 Ngày/giờ SGT tính theo ĐẦU khoảng: start = event_time − interval_s (NEA: event_time là cuối khoảng, mục 0.1; câu hỏi
 mở #1), cùng quy ước với scripts/transform_obs_rain.py nên bảng ngày so được với gold của batch.
-Watermark chỉ giới hạn state của dedup, không loại dữ liệu; tính đúng dựa vào MERGE idempotent và việc tính lại toàn bộ
-khóa bị chạm (bản ghi đến muộn / replay chạy chồng đều được phản ánh). `is_final` do job chốt 06:00 SGT D+1 đặt
+Không có bước stateful (watermark + dropDuplicatesWithinWatermark): đã kiểm (2026-10-27) rằng dedup theo watermark trên
+event_time LOẠI bản ghi có event_time cũ hơn watermark — replay/lấp khoảng trống chạy chồng với live bị rơi âm thầm, trái
+docs/data_flows.md mục 0.4. Tính đúng dựa vào MERGE idempotent và việc tính lại toàn bộ khóa bị chạm, nên bản ghi đến
+muộn bao lâu cũng được phản ánh; dedup trong lô đủ để bỏ bản trùng trong cùng micro-batch. `is_final` do job chốt 06:00 SGT D+1 đặt
 (chưa cài đặt trong bước này; cột luôn false).
 
   spark-submit --master local[2] --conf spark.driver.memory=1g --packages <delta,kafka> streaming_obs_rain.py \
       [--trigger available-now|10 seconds] [--starting-offsets earliest] [--reset]
+Bảng bronze tạo trước khi có cột processed_time được thêm cột tự động (mergeSchema).
 """
 import argparse
 import shutil
@@ -56,7 +59,7 @@ def create_tables(spark, base: Path) -> dict[str, str]:
     create(p["bronze"], [("schema_version", i), ("source", st), ("station_id", st), ("event_time", ts), ("interval_s", i),
                          ("value_mm", d), ("reading_type", st), ("ingest_time", ts), ("producer_mode", st), ("fetch_id", st),
                          ("kafka_topic", st), ("kafka_partition", i), ("kafka_offset", T.LongType()),
-                         ("kafka_timestamp", ts), ("event_date_sgt", dt)], "event_date_sgt")
+                         ("kafka_timestamp", ts), ("processed_time", ts), ("event_date_sgt", dt)], "event_date_sgt")
     create(p["s5"], [("station_id", st), ("event_time", ts), ("interval_s", i), ("value_mm", d), ("reading_type", st),
                      ("first_ingest_time", ts), ("last_ingest_time", ts), ("revision_count", i), ("day_sgt", dt),
                      ("hour_start_sgt", ts), ("qc_negative", b), ("qc_spike", b), ("event_month", st)], "event_month")
@@ -79,7 +82,6 @@ def main() -> None:
     ap.add_argument("--starting-offsets", default="earliest")
     ap.add_argument("--max-offsets-per-trigger", type=int, default=50000)
     ap.add_argument("--trigger", default="10 seconds", help="'available-now' (xử lý hết rồi thoát) hoặc chu kỳ, vd '10 seconds'")
-    ap.add_argument("--watermark", default="2 hours")
     ap.add_argument("--reset", action="store_true", help="xóa checkpoint và bốn bảng Delta trước khi chạy")
     args = ap.parse_args()
     base = Path(args.delta_dir)
@@ -112,8 +114,6 @@ def main() -> None:
               .withColumn("ingest_time", F.col("ingest_time").cast("timestamp"))
               .where(F.col("station_id").isNotNull() & F.col("event_time").isNotNull())
               .withColumn("interval_s", F.coalesce("interval_s", F.lit(300))))
-    deduped = (parsed.withWatermark("event_time", args.watermark)
-               .dropDuplicatesWithinWatermark(["station_id", "event_time"]))
 
     def process(batch, batch_id: int) -> None:
         t0 = time.time()
@@ -124,10 +124,11 @@ def main() -> None:
             return
         # 1. bronze
         (batch.withColumn("event_date_sgt", F.to_date(F.from_utc_timestamp("event_time", SGT)))
+         .withColumn("processed_time", F.current_timestamp())
          .select("schema_version", "source", "station_id", "event_time", "interval_s", "value_mm", "reading_type",
                  "ingest_time", "producer_mode", "fetch_id", "kafka_topic", "kafka_partition", "kafka_offset",
-                 "kafka_timestamp", "event_date_sgt")
-         .write.format("delta").mode("append").save(paths["bronze"]))
+                 "kafka_timestamp", "processed_time", "event_date_sgt")
+         .write.format("delta").mode("append").option("mergeSchema", "true").save(paths["bronze"]))
         # 2. silver 5 phút (một dòng cho mỗi khóa trong lô; bản mới nhất theo ingest_time)
         s = (batch.groupBy("station_id", "event_time")
              .agg(F.max_by(F.struct("interval_s", "value_mm", "reading_type", "ingest_time"), "ingest_time").alias("x"),
@@ -142,7 +143,7 @@ def main() -> None:
              .withColumn("event_month", F.date_format("_start", "yyyy-MM")).drop("_start").persist())
         (DeltaTable.forPath(spark, paths["s5"]).alias("t")
          .merge(s.alias("s"), "t.station_id = s.station_id AND t.event_time = s.event_time AND t.event_month = s.event_month")
-         .whenMatchedUpdate(condition="NOT (t.value_mm <=> s.value_mm)",
+         .whenMatchedUpdate(condition="NOT (t.value_mm <=> s.value_mm) AND s.last_ingest_time >= t.last_ingest_time",
                             set={"value_mm": "s.value_mm", "qc_negative": "s.qc_negative", "qc_spike": "s.qc_spike",
                                  "last_ingest_time": "s.last_ingest_time", "revision_count": "t.revision_count + 1"})
          .whenNotMatchedInsertAll().execute())
@@ -191,7 +192,7 @@ def main() -> None:
         print(f"[batch {batch_id}] {n_in:,} bản ghi → silver {n_s5:,} khóa, {n_days:,} (trạm, ngày) tính lại, "
               f"{time.time() - t0:.1f} s", flush=True)
 
-    writer = deduped.writeStream.foreachBatch(process).option("checkpointLocation", args.checkpoint)
+    writer = parsed.writeStream.foreachBatch(process).option("checkpointLocation", args.checkpoint)
     if args.trigger == "available-now":
         writer = writer.trigger(availableNow=True)
     else:

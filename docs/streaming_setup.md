@@ -1,8 +1,8 @@
 # Hạ tầng streaming tối thiểu
 
 Phạm vi: Kafka một broker (KRaft) và Spark Structured Streaming `local[2]` có Delta Lake, đủ để chạy luồng NEA rainfall
-(`obs.rain`) từ producer tới bảng ngày SGT, theo `docs/data_flows.md`. Chưa làm: ghép dự báo với quan trắc trong streaming,
-chấm điểm liên tục, bản đồ, LightGBM. Thiết kế nhẹ vì máy dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
+(`obs.rain`) từ producer tới bảng ngày SGT và luồng dự báo (`fcst.nwp`) tới `gold.fcst_nwp_daily` (mục 9), theo
+`docs/data_flows.md`. Chưa làm: ghép dự báo với quan trắc trong streaming, áp mô hình, chấm điểm liên tục, bản đồ, LightGBM. Thiết kế nhẹ vì máy dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
 
 ## 1. Thành phần và phiên bản (ghim)
 
@@ -20,7 +20,9 @@ chạy đầu (cần mạng), lưu trong volume `spark-ivy` nên các lần sau 
 `scripts/spark-submit-obs-rain.sh` và `docker-compose.yml`.
 
 Bảng Delta nằm ở `data/delta/` trên máy host (bind mount vào `/data/delta`):
-`bronze/obs_rain`, `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily`, và `_checkpoints/obs_rain`.
+`bronze/obs_rain`, `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily`, `bronze/fcst_nwp`,
+`silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily`, và `_checkpoints/{obs_rain,fcst_nwp}`. File trong đó do container (root)
+ghi, nên sửa/xóa dòng thì chạy qua Spark trong container (`deltalake` trên host chỉ đọc được).
 Dữ liệu Kafka nằm trong volume Docker `kafka-data` (không nằm trong thư mục repo). `data/` bị gitignore.
 
 ## 2. Vì sao `local[2]` và cách chuyển sang cluster
@@ -106,17 +108,22 @@ Set-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive -Action $t.Actions[0]
 ## 6. Job Spark `scripts/streaming_obs_rain.py`
 
 ```
-Kafka obs.rain → from_json (event_time từ bản ghi) → withWatermark(2 giờ) → dropDuplicatesWithinWatermark(station_id, event_time)
+Kafka obs.rain → from_json (event_time từ bản ghi)
   → foreachBatch:
-      1. append bronze.obs_rain (kèm topic/partition/offset/timestamp), partition event_date_sgt
-      2. MERGE silver.obs_rain_5min ON (station_id, event_time): thêm mới; đổi giá trị → revision_count + 1
+      1. append bronze.obs_rain (kèm topic/partition/offset/timestamp, processed_time), partition event_date_sgt
+      2. khử trùng lặp trong lô (bản mới nhất theo ingest_time) → MERGE silver.obs_rain_5min ON (station_id, event_time):
+         thêm mới; đổi giá trị và ingest_time không cũ hơn → revision_count + 1
       3. khóa bị chạm → tính lại từ silver 5 phút → MERGE silver.obs_rain_hourly (station_id, hour_start_sgt)
          và gold.obs_rain_daily (station_id, day_sgt), is_label_valid = n_readings ≥ 274
 ```
 
 - Event time lấy từ bản ghi; ngày/giờ SGT tính theo đầu khoảng (`event_time − interval_s`), cùng quy ước với batch.
-- Watermark chỉ giới hạn state của bước dedup; tính đúng dựa vào MERGE idempotent và tính lại toàn bộ khóa bị chạm, nên
-  replay chạy chồng với live, hay gửi lại nhiều lần, đều cho cùng kết quả.
+- **Không dùng watermark/`dropDuplicatesWithinWatermark`** (bỏ ngày 2026-10-27, xem mục 10.3): dedup stateful theo watermark
+  trên `event_time` LOẠI mọi bản ghi có `event_time` cũ hơn watermark, nên replay hay lấp khoảng trống chạy chồng với live
+  bị rơi âm thầm, trái `docs/data_flows.md` mục 0.4. Tính đúng dựa vào MERGE idempotent và tính lại toàn bộ khóa bị chạm;
+  dedup trong lô bỏ bản trùng cùng micro-batch; điều kiện `ingest_time` ngăn bản cũ (replay) ghi đè bản mới hơn (live).
+  Job không còn state nên bộ nhớ không phụ thuộc lượng dữ liệu đã qua. Bảng bronze cũ được thêm cột `processed_time` tự
+  động (`mergeSchema`).
 - Giới hạn của bước này: `is_final` luôn false (job chốt 06:00 SGT D+1 chưa làm); bronze ghi at-least-once (một micro-batch
   được thử lại có thể ghi hai lần vào bronze, silver/gold không bị ảnh hưởng nhờ MERGE); `ref.stations` mới chỉ có
   producer, chưa có job dựng `silver.ref_stations`; chưa có `qc_stuck`.
@@ -134,6 +141,7 @@ docker compose exec spark /app/spark-submit-obs-rain.sh --trigger available-now
 
 `--end 2026-10-01` vì mốc 24:00 SGT của ngày 30/9 nằm ở phân vùng bronze ngày 1/10. Script so từng (trạm, ngày): cùng tập khóa,
 `|Δ rain_mm| < 0,01`, cùng `n_readings`, cùng `is_label_valid`; kèm silver 5 phút (không trùng khóa, cùng số dòng) và silver giờ.
+Từ mục 9 script so cả luồng dự báo (`--skip-obs` / `--skip-fcst` để chạy riêng một phần).
 
 ## 8. Kết quả kiểm chứng và tài nguyên
 
@@ -233,3 +241,97 @@ chạy chậm hơn. RAM đỉnh 2,1 GiB nằm trong 3,5 GiB của WSL2.
 
 Không phải sửa logic streaming để khớp. Lần chạy chẩn đoán trước đó (heap 1536m, chạy được hết nhờ may) cũng cho cùng kết
 quả 8/8 PASS.
+
+## 9. Luồng dự báo: job Spark `scripts/streaming_fcst_nwp.py`
+
+```
+Kafka fcst.nwp → from_json (event_time, init_time, issue_time từ bản ghi)
+  → foreachBatch:
+      1. append bronze.fcst_nwp (kèm topic/partition/offset/timestamp, processed_time), partition model, event_month
+      2. khử trùng lặp trong lô → MERGE silver.fcst_nwp_hourly ON (model, cell_id, variable, init_time, event_time)
+           bản thắng: hạng nguồn (single_run > meta_json > inferred_previous_day, data_flows 2.6), rồi previous_day nhỏ nhất
+           (= `row_number() … ORDER BY previous_day` của batch); cùng hạng mà giá trị đổi, ingest_time không cũ hơn → cập nhật
+      3. (model, cell_id, target_day_sgt) bị chạm → tính lại gold.fcst_nwp_daily (selection = parity) cho hạn d = 1..7:
+           issue_time = 00:00Z ngày D − d; mỗi giờ V ∈ (D 00:00, D+1 00:00] SGT chỉ xét bản ghi issue_time ≤ issue_time của
+           hàng, lấy init_time mới nhất; rain_mm = round(tổng 24 giờ, 3), NULL nếu n_hours < 24 → MERGE
+```
+
+Chạy: `docker compose exec spark /app/spark-submit-fcst-nwp.sh [--reset] --trigger available-now` (cùng cấu hình bộ nhớ, gói
+như obs.rain qua `SPARK_APP`). **Không chạy song song với job obs.rain trong cùng container**: hai JVM (~1,6 GiB mỗi cái)
+vượt giới hạn 2300 MB. Silver có thêm `target_day_sgt`, `source_rank`, `prev_runs_visible`, `revision_count`,
+`first/last_ingest_time`; partition `model`, `event_month` như batch. Gold đọc silver theo `event_month` của D và D − 1.
+
+Giới hạn: `selection = latest` chưa làm; bản ghi live (`open_meteo_single_runs`) vào silver với `prev_runs_visible = false`
+(cờ cần các lần chạy đã về silver, mục 6.2 data_flows) nên chưa vào gold parity. Một khóa có cả bản live lẫn Previous Runs
+lấy giá trị của bản live (hạng cao hơn) và vẫn giữ `prev_runs_visible = true` (data_flows 2.6 cho rằng hai giá trị bằng nhau;
+chưa kiểm vì chưa có live trong Kafka). Không có dedup stateful (lý do như mục 6).
+
+### 9.1 Kết quả replay tháng 9/2026 (2026-10-27, Codespace mục 8.1)
+
+```bash
+python scripts/replay_to_kafka.py --source fcst --start 2026-09-01 --end 2026-09-30   # 691 200 bản ghi, 34,6 s, 0 lỗi
+docker compose exec spark /app/spark-submit-fcst-nwp.sh --reset --trigger available-now   # 7 lô × ≤ 100 000, 2 phút 27 s
+python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
+```
+
+| Kiểm (dự báo, ngày mục tiêu 1–30/9) | Kết quả |
+|---|---|
+| Silver: tập khóa (model, cell_id, variable, init_time, event_time) | 684 480 ở cả hai phía, 0 trùng, 0 chỉ ở một phía |
+| Silver: value, previous_day, lead_h, issue_time | 0 lệch |
+| Gold: tập khóa (model, cell_id, issue_time, target_day_sgt, selection) | 4 494 ở cả hai phía, 0 chỉ ở một phía |
+| Gold: lead_d, issue_date_sgt, n_hours, is_complete, rain_mm (kể cả NULL), min/max_init_time, max_issue_time, n_inits | **giống hệt** (`IS DISTINCT FROM` = 0 ở mọi cột); 3 654 hàng đủ 24 giờ; lệch rain_mm lớn nhất 0,0 mm |
+| Gold streaming: max_issue_time ≤ issue_time | 0 vi phạm |
+
+Kèm 8 kiểm quan trắc: **13 PASS, 0 FAIL**. Kiểm thêm:
+- **Idempotent:** replay tháng 9 lần thứ hai (bronze 1 382 400 dòng) — silver/gold không đổi, `revision_count > 0` = 0.
+- **Ưu tiên previous_day không phụ thuộc thứ tự đến:** bronze tháng 9 không có khóa trùng (theo quy tắc B mỗi (init, event)
+  chỉ đến từ một N), nên thử bằng model giả `zz_test`, ba micro-batch: pd=3 (9 mm) → pd=1 (1 mm) → pd=5 (7 mm). Silver
+  giữ pd=1, 1 mm, `revision_count` 1; gold hạn 1 đúng một giờ, hạn ≥ 2 không có (issue_time 12Z > 00Z). Đã xóa dòng thử.
+- Tài nguyên: Spark đỉnh 1,634 GiB / 2,246 GiB, CPU 367%; Kafka 444 MiB.
+
+## 10. Chạy live thử 30 phút (2026-10-27 08:27:25 → 08:57:25Z)
+
+Job obs.rain `--trigger "1 minute"` (chạy nền, trên bảng đã có tháng 9) cùng `produce_nea_live.py --save-raw` (poll trang 1
+mỗi 60 s, lưu response thô để biết lần poll đầu tiên thấy từng bản ghi). Phân tích bằng response thô + bronze Delta
+(`processed_time`). Lúc 08:42:01 replay chồng ngày 15/9 (`--source obs --start 2026-09-15 --end 2026-09-15`).
+
+### 10.1 Lưu lượng
+
+30 lần poll, 0 lỗi; lượt đầu gửi cửa sổ 2 giờ (2 123 bản ghi, 89 trạm), sau đó chỉ bản ghi mới: 445 bản ghi ở 5 lượt
+(08:31, 08:37, 08:41, 08:46, 08:51; mốc 16:50 SGT mới có 4 trạm khi dừng). 7 micro-batch có dữ liệu (lô 16–22, 9,5–23 s/lô;
+lô replay 24 832 bản ghi 14,2 s). Bronze live 2 568 dòng = 2 568 khóa trong response thô.
+
+### 10.2 Độ trễ
+
+Mỗi mốc 5 phút đến thành **hai đợt** (khớp data_flows 1.5): 4–5 trạm có mặt ở lần poll ~1,5–2,5 phút sau mốc, 84–85 trạm còn
+lại ~6,5–7,5 phút sau mốc.
+
+| Đoạn (445 bản ghi công bố trong lúc chạy) | Thời gian |
+|---|---|
+| event_time → NEA công bố (lần poll đầu thấy) | đợt sớm 86–146 s; đợt chính 386–446 s (p50 386 s, max 446 s = 7,4 phút) |
+| NEA công bố → producer nhận | ≤ 60 s (chu kỳ poll; không biết chính xác giờ công bố trong khoảng giữa hai lần poll) |
+| producer nhận → Kafka | < 1 s |
+| producer nhận → bắt đầu ghi Delta (`processed_time` của lô) | 35 s ở mọi bản ghi (poll ở giây :26, trigger 1 phút ở giây ~:01; tối đa 60 s nếu lệch pha) |
+| → silver/gold ngày đã MERGE | thêm 9,5–23 s (thời gian lô) |
+| **NEA công bố → bronze Delta** | **≤ 95 s** (cận trên: lần poll trước → `processed_time`); → gold ngày ≤ ~2 phút |
+| event_time → bronze Delta | p50 421 s, max 481 s (8 phút) |
+
+### 10.3 Đến muộn và watermark
+
+- **Đến muộn:** 424 / 445 bản ghi (đợt chính của 5 mốc) đến ở lần poll sau lần đầu mốc đó xuất hiện và vào Delta ở
+  micro-batch **sau** micro-batch đầu tiên của mốc; trễ nhất 7,4 phút sau event_time. Không bản ghi nào công bố > 10 phút sau
+  event_time; không có giá trị bị sửa (`revision_count > 0` = 0). Các bản đến muộn được MERGE và ngày được tính lại.
+- **Watermark cũ (`withWatermark(event_time, 2 giờ)` + `dropDuplicatesWithinWatermark`) làm rơi bản ghi hợp lệ.** Thử trước
+  khi sửa: gửi một bản ghi trạm `TEST1`, event 15/9, khi watermark đã ở 30/9 → không vào bronze lẫn silver (Spark bỏ âm thầm,
+  không log). Mô phỏng watermark cũ trên các lô của lần live (watermark = max event_time các lô trước − 2 giờ): **live: 0 bản
+  ghi bị loại** (mọi bản ghi live ≤ 7,4 phút trễ, cách xa 2 giờ), nhưng **replay chồng: 24 832 / 24 832 bị loại**. Với job đã
+  sửa (mục 6, không còn watermark), 24 832 bản ghi replay vào bronze ở lô 20 trong lúc live chạy, và `TEST1` cũng được xử lý.
+  Cũng vì vậy, producer khởi động lại sau > 2 giờ mất kết nối rồi lấp khoảng trống bằng replay sẽ bị mất dữ liệu với job cũ.
+- **Đầy đủ:** 2 568 khóa trong response thô đều có trong silver, cùng giá trị (0 thiếu, 0 khác).
+- Sau live và replay chồng, `verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30` vẫn **13 PASS, 0 FAIL** (bronze
+  obs 814 335 dòng: 786 935 + 24 832 replay + 2 568 live).
+
+### 10.4 Tài nguyên lúc live
+
+`docker stats` mỗi ~2 s (940 mẫu): Spark đỉnh RAM 1,552 GiB / 2,246 GiB (08:47:15), CPU đỉnh 324% (08:28:16, lô live đầu
+2 123 bản ghi). Kafka đỉnh RAM 481 MiB / 1 GiB (08:57), CPU 228% (08:41:38). Dưới mức của replay tháng 9 (mục 8.5).
