@@ -688,6 +688,44 @@ gọn; giữ để bản ghi tự mô tả.
 
 ---
 
+### 3.6 Cài đặt producer live (2026-10-27)
+
+`scripts/collect_openmeteo_live.py` là producer đầu tiên của `fcst.nwp`/`fcst.nwp.runs`. Mỗi lượt: đọc `meta.json` của 5 mô hình
+(`ecmwf_ifs025`, `ecmwf_aifs025_single`, `ncep_gfs013` cho `gfs_seamless`, `cmc_gem_gdps_15km` cho `gem_global`, `jma_gsm` cho
+`jma_seamless` — hai tên cuối là suy đoán theo lưới ô, câu hỏi mở #7) → với các chu kỳ từ lần chạy mới nhất lùi về 48 giờ
+(bước = `update_interval_seconds`) chưa có file thì tải đúng lần chạy đó bằng Single Runs (`run=<init_time>`, mưa + tốc độ/hướng
+gió 10 m, 9 ngày, 1 request đa vị trí/mô hình cho các ô của mô hình) → ghi:
+- `data/bronze/fcst_nwp_live/model=<m>/init_date=YYYY-MM-DD/init=YYYYMMDDTHH.parquet`: cùng schema bronze backfill (mục 2.3), `init_time_method = single_run`,
+  `previous_day = NULL`, `producer_mode = live`, `issue_time = init_time + 12 h` (giả định như lịch sử), gió u/v tính từ tốc độ + hướng;
+- `data/bronze/fcst_nwp_runs/model=<m>/init=YYYYMMDDTHH.parquet`: bảng lần chạy (`fcst.nwp.runs`), kèm `availability_time` thật từ meta.json cho lần chạy mới nhất lúc phát hiện.
+
+**Chống trùng:** (mô hình, init_time) đã có đủ hai file thì bỏ qua; ghi bằng file tạm rồi đổi tên; khóa `data/live/collector.lock` chặn hai lượt chạy
+chồng nhau. Chạy lại ngay không tải gì thêm; xóa một file thì lượt sau bù đúng lần chạy đó (đã thử). Lần chạy chưa có trong Single Runs
+(HTTP 400) hoặc toàn `null` được thử lại ở lượt sau, trong cửa sổ 48 giờ.
+
+**Đích ghi:** logic tách khỏi `ParquetSink` (nhận danh sách message `{key = cell_id, value = bản ghi}` mỗi lần chạy, hai hàm `has_run`/`write_run`).
+Chuyển sang Kafka = viết `KafkaSink` với hai hàm đó (`has_run` bằng committed offset hoặc bảng lần chạy, `write_run` = produce các message), không đổi phần còn lại.
+
+**Kết quả thử 2026-10-27:** 41 lần chạy (48 giờ, 5 mô hình), 66 068 dòng, 24 ô, khóa `(model, cell_id, variable, init_time, event_time)` duy nhất. Độ trễ
+`availability_time − init_time` của lần chạy mới nhất mỗi mô hình (2026-10-26): GFS 6.03 h, GEM 6.15 h, AIFS 7.58 h, IFS 7.68 h, JMA 9.53 h — đều dưới L = 12 h
+(câu hỏi mở #9; mới một mẫu mỗi mô hình, bảng `fcst_nwp_runs` sẽ tích lũy thêm). Lần chạy 06/18Z của IFS và JMA ngắn (lead tối đa 146 h và 137 h), 00/12Z đủ 215 h (9 ngày).
+
+**Lịch chạy:** Windows Task Scheduler, tác vụ `RainfallForecast-OpenMeteoLive` (người dùng hiện tại, chỉ khi đã đăng nhập, không cần quyền quản trị): mỗi giờ,
+`.venv\Scripts\pythonw.exe scripts\collect_openmeteo_live.py`, thư mục làm việc là gốc repo, giới hạn 20 phút, không chạy chồng, `StartWhenAvailable`
+(máy tắt hoặc ngủ thì chạy bù khi bật lại; cửa sổ bù 48 giờ). Máy phải bật thì mới thu được dữ liệu; lần chạy lỡ quá 48 giờ không bù được từ Single Runs trừ khi tăng `--catchup-hours`.
+
+Kiểm tra (PowerShell, tại gốc repo):
+
+```powershell
+Get-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive | Get-ScheduledTaskInfo      # LastRunTime, LastTaskResult (0 = thành công), NextRunTime
+.venv\Scripts\python scripts\collect_openmeteo_live.py --status                          # lần chạy cuối, lần chạy mới nhất mỗi mô hình; mã thoát 1 nếu > 3 giờ không chạy
+Get-Content data\logs\collect_openmeteo_live.log -Tail 20 -Encoding UTF8                  # nhật ký
+Get-ChildItem dataronzecst_nwp_live -Recurse -Filter *.parquet | Sort-Object LastWriteTime | Select-Object -Last 3 FullName, LastWriteTime
+Start-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive                              # chạy ngay
+Disable-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive                            # tạm dừng
+Unregister-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive -Confirm:$false         # gỡ
+```
+
 ## 4. Luồng NEA gió / nhiệt / ẩm → `obs.met` (sau MVP)
 
 - **Mục đích:** ground truth hướng gió ngày (mục tiêu phụ, u/v trung bình → 8 hướng) — nhiệm vụ

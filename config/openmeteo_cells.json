@@ -1,0 +1,207 @@
+{
+ "_comment": "24 ô lưới (mô hình × ô) phủ các trạm NEA; req_lat/req_lon = tọa độ trạm đại diện dùng để gọi API (xem scripts/backfill_openmeteo_previous_runs.py). Sinh bằng collect_openmeteo_live.py --write-cells-config.",
+ "cells": {
+  "ecmwf_ifs025": [
+   {
+    "lat": 1.25,
+    "lon": 103.75,
+    "station_id": "S102",
+    "req_lat": 1.1902,
+    "req_lon": 103.7657,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.5,
+    "station_id": "S115",
+    "req_lat": 1.2938,
+    "req_lon": 103.6184,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.75,
+    "station_id": "S07",
+    "req_lat": 1.3418,
+    "req_lon": 103.8339,
+    "n_stations": 64
+   },
+   {
+    "lat": 1.5,
+    "lon": 104.0,
+    "station_id": "S06",
+    "req_lat": 1.357,
+    "req_lon": 103.904,
+    "n_stations": 23
+   }
+  ],
+  "gfs_seamless": [
+   {
+    "lat": 1.3472214,
+    "lon": 103.59375,
+    "station_id": "S115",
+    "req_lat": 1.2938,
+    "req_lon": 103.6184,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.3472214,
+    "lon": 103.71094,
+    "station_id": "S102",
+    "req_lat": 1.1902,
+    "req_lon": 103.7657,
+    "n_stations": 20
+   },
+   {
+    "lat": 1.3472214,
+    "lon": 103.828125,
+    "station_id": "S07",
+    "req_lat": 1.3418,
+    "req_lon": 103.8339,
+    "n_stations": 35
+   },
+   {
+    "lat": 1.3472214,
+    "lon": 103.94531,
+    "station_id": "S06",
+    "req_lat": 1.357,
+    "req_lon": 103.904,
+    "n_stations": 17
+   },
+   {
+    "lat": 1.4643707,
+    "lon": 103.71094,
+    "station_id": "S100",
+    "req_lat": 1.4172,
+    "req_lon": 103.74855,
+    "n_stations": 7
+   },
+   {
+    "lat": 1.4643707,
+    "lon": 103.828125,
+    "station_id": "S104",
+    "req_lat": 1.4439,
+    "req_lon": 103.7854,
+    "n_stations": 7
+   },
+   {
+    "lat": 1.4643707,
+    "lon": 103.94531,
+    "station_id": "S106",
+    "req_lat": 1.4168,
+    "req_lon": 103.9673,
+    "n_stations": 2
+   }
+  ],
+  "gem_global": [
+   {
+    "lat": 1.3500061,
+    "lon": 103.650024,
+    "station_id": "S115",
+    "req_lat": 1.2938,
+    "req_lon": 103.6184,
+    "n_stations": 13
+   },
+   {
+    "lat": 1.3500061,
+    "lon": 103.80002,
+    "station_id": "S07",
+    "req_lat": 1.3418,
+    "req_lon": 103.8339,
+    "n_stations": 47
+   },
+   {
+    "lat": 1.3500061,
+    "lon": 103.95001,
+    "station_id": "S06",
+    "req_lat": 1.357,
+    "req_lon": 103.904,
+    "n_stations": 22
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.650024,
+    "station_id": "S112",
+    "req_lat": 1.4388,
+    "req_lon": 103.7017,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.80002,
+    "station_id": "S104",
+    "req_lat": 1.4439,
+    "req_lon": 103.7854,
+    "n_stations": 5
+   },
+   {
+    "lat": 1.5,
+    "lon": 104.100006,
+    "station_id": "S307",
+    "req_lat": 1.41076,
+    "req_lon": 104.04156,
+    "n_stations": 1
+   }
+  ],
+  "jma_seamless": [
+   {
+    "lat": 1.0,
+    "lon": 104.0,
+    "station_id": "S102",
+    "req_lat": 1.1902,
+    "req_lon": 103.7657,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.5,
+    "station_id": "S100",
+    "req_lat": 1.4172,
+    "req_lon": 103.74855,
+    "n_stations": 18
+   },
+   {
+    "lat": 1.5,
+    "lon": 104.0,
+    "station_id": "S06",
+    "req_lat": 1.357,
+    "req_lon": 103.904,
+    "n_stations": 70
+   }
+  ],
+  "ecmwf_aifs025_single": [
+   {
+    "lat": 1.25,
+    "lon": 103.75,
+    "station_id": "S102",
+    "req_lat": 1.1902,
+    "req_lon": 103.7657,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.5,
+    "station_id": "S115",
+    "req_lat": 1.2938,
+    "req_lon": 103.6184,
+    "n_stations": 1
+   },
+   {
+    "lat": 1.5,
+    "lon": 103.75,
+    "station_id": "S07",
+    "req_lat": 1.3418,
+    "req_lon": 103.8339,
+    "n_stations": 64
+   },
+   {
+    "lat": 1.5,
+    "lon": 104.0,
+    "station_id": "S06",
+    "req_lat": 1.357,
+    "req_lon": 103.904,
+    "n_stations": 23
+   }
+  ]
+ }
+}
