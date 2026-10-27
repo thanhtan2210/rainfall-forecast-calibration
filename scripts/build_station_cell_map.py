@@ -11,6 +11,7 @@ trả ô lưới của từng trạm; cell_id có cùng định dạng với bro
   .venv/Scripts/python scripts/build_station_cell_map.py
 """
 import argparse
+import io
 import json
 import math
 import sys
@@ -55,7 +56,8 @@ def api(params: dict) -> list[dict]:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--probe-date", default="2026-10-20", help="ngày bất kỳ có dữ liệu, chỉ để API trả ô")

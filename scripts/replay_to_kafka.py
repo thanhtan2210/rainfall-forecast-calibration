@@ -19,6 +19,7 @@ không đặt = nhanh nhất có thể.
   .venv/Scripts/python scripts/replay_to_kafka.py --source ref obs --start 2026-09-01 --end 2026-10-01 [--speed 1000]
 """
 import argparse
+import io
 import sys
 import time
 from datetime import date, datetime
@@ -77,7 +78,8 @@ class Pacer:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", nargs="+", default=["obs"], choices=["ref", "obs", "fcst", "fcst-live", "runs"])
     ap.add_argument("--start", required=True)

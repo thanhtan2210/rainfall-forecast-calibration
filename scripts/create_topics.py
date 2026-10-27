@@ -12,6 +12,7 @@ báo cảnh báo thay vì đổi. Replication factor 1 (một broker).
   .venv/Scripts/python scripts/create_topics.py [--bootstrap localhost:9092] [--describe]
 """
 import argparse
+import io
 import sys
 
 from confluent_kafka.admin import AdminClient, AlterConfigOpType, ConfigEntry, ConfigResource, NewTopic
@@ -20,7 +21,8 @@ from kafka_common import BOOTSTRAP, TOPICS
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bootstrap", default=BOOTSTRAP)
     ap.add_argument("--describe", action="store_true", help="chỉ in trạng thái hiện tại")

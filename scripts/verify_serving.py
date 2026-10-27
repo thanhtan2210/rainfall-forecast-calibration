@@ -22,6 +22,7 @@ s0 − 7; cửa sổ 168 giờ và tập trạm đang hoạt động 30 ngày). 
 Thoát mã 1 nếu có FAIL.
 """
 import argparse
+import io
 import json
 import sys
 from datetime import date, timedelta
@@ -54,7 +55,8 @@ def delta_rows(con, name: str, path: Path) -> None:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)

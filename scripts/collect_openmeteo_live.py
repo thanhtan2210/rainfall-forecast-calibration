@@ -30,7 +30,7 @@ data/logs/collect_openmeteo_live.log. `--status` in tóm tắt và thoát với 
 """
 import argparse
 import http.client
-import importlib.util
+import io
 import json
 import logging
 import math
@@ -45,6 +45,8 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 UTC = timezone.utc
@@ -71,10 +73,7 @@ RUNS_SCHEMA = pa.schema([
 
 
 def load_backfill_module():
-    spec = importlib.util.spec_from_file_location("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
 
 
 def http_json(url: str, retries: int = 4):
@@ -339,7 +338,7 @@ def print_status(status_file: Path, stale_hours: float) -> int:
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):  # pythonw (Task Scheduler) có thể không có stdout/stderr
-        if stream is not None:
+        if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))

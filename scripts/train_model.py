@@ -17,6 +17,7 @@ thuần trên mọi hàng train + test: phải trùng dự báo của `fit_cal` 
 """
 import argparse
 import hashlib
+import io
 import json
 import sys
 from datetime import date, datetime, timezone
@@ -41,7 +42,8 @@ def apply_json(m: dict, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarr
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--train-end", default="2025-09-30")

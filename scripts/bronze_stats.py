@@ -15,6 +15,7 @@ Cả hai chế độ đếm khóa trùng trên toàn bộ file (kể cả giữa
        dữ liệu của mô hình); thiếu = 1 − số giá trị khác null / kỳ vọng.
 """
 import argparse
+import io
 import json
 import sys
 from collections import Counter, defaultdict
@@ -177,7 +178,8 @@ def openmeteo(bronze: Path) -> None:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["nea", "openmeteo"])
     ap.add_argument("--bronze-dir", default=str(ROOT / "data/bronze"))

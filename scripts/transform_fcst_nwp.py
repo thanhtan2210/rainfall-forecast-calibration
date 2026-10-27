@@ -23,6 +23,7 @@ Chỉ cộng mưa (precipitation). Gió u/v chưa gộp theo ngày.
   .venv/Scripts/python scripts/transform_fcst_nwp.py [--models ...]
 """
 import argparse
+import io
 import sys
 from pathlib import Path
 
@@ -34,7 +35,8 @@ MAX_LEAD_D = 7
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--models", nargs="*", default=MODELS)

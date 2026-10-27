@@ -25,7 +25,7 @@ ngoài khoảng so sánh.
 Thoát với mã 1 nếu có FAIL.
 """
 import argparse
-import importlib.util
+import io
 import json
 import sys
 from datetime import datetime, timezone
@@ -33,6 +33,8 @@ from pathlib import Path
 
 import duckdb
 from deltalake import DeltaTable
+
+from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -47,9 +49,7 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 def check_normalize(day: str) -> None:
     """normalize_nea_page (live) và normalize_day (replay) phải cho cùng bản ghi từ cùng response thô."""
     from kafka_common import normalize_nea_page
-    spec = importlib.util.spec_from_file_location("nea_backfill", ROOT / "scripts/backfill_nea_rainfall.py")
-    nb = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(nb)
+    nb = load_script("nea_backfill", ROOT / "scripts/backfill_nea_rainfall.py")
     day_dir = ROOT / f"data/raw/nea/rainfall/date={day}"
     ingest = datetime(2026, 1, 1, tzinfo=timezone.utc)
     obs, _, _ = nb.normalize_day(day_dir, ingest.isoformat())
@@ -122,7 +122,8 @@ def compare_fcst(data: Path, start: str, end: str) -> None:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start")
     ap.add_argument("--end")

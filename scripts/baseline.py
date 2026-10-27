@@ -36,6 +36,7 @@ docs/baseline_notes.md nếu có.
   .venv/Scripts/python scripts/baseline.py [--train-end 2025-09-30] [--test-start 2025-10-01] [--out docs/baseline_results.md]
 """
 import argparse
+import io
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -264,7 +265,8 @@ def reliability(ev, y, probs: dict, outdir: Path) -> str:
 
 def main() -> None:
     global MODELS
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--train-end", default="2025-09-30")

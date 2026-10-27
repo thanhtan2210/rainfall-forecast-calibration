@@ -29,6 +29,7 @@ Dùng (cần pyarrow: .venv/Scripts/python):
 """
 import argparse
 import http.client
+import io
 import json
 import math
 import os
@@ -201,7 +202,8 @@ def month_ranges(first: date, last: date, only: set[str] | None):
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", nargs="*", default=MODELS)
     ap.add_argument("--months", nargs="*", help="chỉ các tháng YYYY-MM này")

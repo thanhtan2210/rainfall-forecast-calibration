@@ -14,7 +14,7 @@ Biến môi trường: DATA_GOV_SG_API_KEY (tùy chọn), KAFKA_BOOTSTRAP (mặc
 Chú ý: cùng một giới hạn tần suất data.gov.sg với backfill NEA; 1 request/phút là rất nhỏ so với giới hạn.
 """
 import argparse
-import importlib.util
+import io
 import json
 import logging
 import os
@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kafka_common import BOOTSTRAP, KafkaSender, UTC, iso_z, nea_station_message, normalize_nea_page
+from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 SGT = timezone(timedelta(hours=8))
@@ -32,10 +33,7 @@ log = logging.getLogger("produce_nea_live")
 
 
 def load_backfill():
-    spec = importlib.util.spec_from_file_location("nea_backfill", ROOT / "scripts/backfill_nea_rainfall.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("nea_backfill", ROOT / "scripts/backfill_nea_rainfall.py")
 
 
 class Dedup:
@@ -103,7 +101,7 @@ def poll_once(nb, throttle, api_key, sender, dedup: Dedup, days: list[str], mode
 
 def main() -> None:
     for s in (sys.stdout, sys.stderr):
-        if s is not None:
+        if isinstance(s, io.TextIOWrapper):
             s.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bootstrap", default=BOOTSTRAP)
