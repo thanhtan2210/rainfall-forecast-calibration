@@ -1,7 +1,8 @@
 """Dashboard Streamlit đọc bảng Delta của pipeline streaming (docs/streaming_setup.md mục 11).
 
-  (a) Bản đồ trạm Singapore: P(mưa ≥ 1 mm) của lần phát hành mới nhất (hoặc chọn) cho ngày 1–7 (thanh trượt), kèm độ tin
-      cậy (normal: viền đậm; low: mờ) — gold.forecast_out.
+  (a) Bản đồ trạm Singapore: P(mưa ≥ 1 mm) của lần phát hành mới nhất (hoặc chọn) cho ngày mục tiêu 1–7 (thanh trượt
+      "Thứ Năm 02/10 – hạn 1 ngày"); chấm cố định ~12 px, thang YlGnBu cố định 0–100 %; độ tin cậy normal = chấm đặc,
+      low (hạn 6–7) = chấm rỗng — gold.forecast_out. Link trực tiếp: ?issue=YYYY-MM-DD&lead=N.
   (b) Mưa 5 phút mới nhất theo trạm — silver.obs_rain_5min (mốc mới nhất của từng trạm trong 2 ngày gần nhất có dữ liệu).
   (c) Kỹ năng cuộn 30 ngày theo hạn (BSS so với climatology, ROC AUC) — gold.skill_rolling.
 
@@ -39,10 +40,44 @@ def stations() -> pd.DataFrame:
     return df.groupby("station_id", as_index=False)[["station_name", "station_lat", "station_lon"]].first()
 
 
-def color_p(p: float) -> list[int]:
-    """Trắng → xanh đậm theo P (0 → 1)."""
+# Thang tuần tự YlGnBu (ColorBrewer, 9 lớp; an toàn với người mù màu): vàng nhạt (P = 0) → xanh dương đậm (P = 1),
+# cố định 0–100 % cho mọi ngày (không co giãn theo dữ liệu).
+YLGNBU = ["#ffffd9", "#edf8b1", "#c7e9b4", "#7fcdbb", "#41b6c4", "#1d91c0", "#225ea8", "#253494", "#081d58"]
+_RGB = [tuple(int(h[k:k + 2], 16) for k in (1, 3, 5)) for h in YLGNBU]
+WEEKDAY = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+LOW_LEADS = (6, 7)
+# khung vừa các trạm Singapore (vĩ độ 1,19–1,44; kinh độ 103,62–104,04) + lề; zoom 10,15 vừa khi bản đồ rộng ≥ ~720 px, cao 560 px
+MAP_VIEW = pdk.ViewState(latitude=1.317, longitude=103.83, zoom=10.15, min_zoom=9, max_zoom=15)
+# Kích thước theo pixel (radius_units/line_width_units = "'pixels'", có nháy: pydeck coi chuỗi không nháy là biểu thức
+# JS), nên chấm không đổi theo zoom. Chấm đặc: lõi màu bán kính 4,5 px + viền trắng 1 px + quầng xám 1 px → đường kính
+# ~12 px; quầng xám giúp màu nhạt (P thấp) và viền trắng nổi trên nền bản đồ sáng.
+DOT_R, HALO_R = 4.5, 6.0
+HALO = [40, 40, 40, 150]
+
+
+def color_p(p: float, alpha: int = 217) -> list[int]:
+    """Màu YlGnBu nội suy tuyến tính theo P ∈ [0, 1]; alpha 217 ≈ độ mờ 0,85."""
     p = 0.0 if pd.isna(p) else min(max(float(p), 0.0), 1.0)
-    return [int(240 - 200 * p), int(245 - 150 * p), int(255 - 60 * p)]
+    x = p * (len(_RGB) - 1)
+    k = min(int(x), len(_RGB) - 2)
+    t = x - k
+    return [round(a + (b - a) * t) for a, b in zip(_RGB[k], _RGB[k + 1])] + [alpha]
+
+
+def day_label(d) -> str:
+    return f"{WEEKDAY[d.weekday()]} {d:%d/%m}"
+
+
+def legend_html() -> str:
+    stops = ", ".join(f"{c} {100 * k / (len(YLGNBU) - 1):.1f}%" for k, c in enumerate(YLGNBU))
+    ticks = "".join(f'<span style="position:absolute;left:{v}%;transform:translateX(-{v}%)">{v}%</span>'
+                    for v in (0, 25, 50, 75, 100))
+    return (f'<div style="max-width:420px;font-size:0.8rem;margin:0.2rem 0 0.6rem 0">'
+            f'<div style="margin-bottom:2px">P(mưa ≥ 1 mm) — thang cố định</div>'
+            f'<div style="height:12px;border-radius:2px;background:linear-gradient(to right, {stops})"></div>'
+            f'<div style="position:relative;height:1.1rem">{ticks}</div>'
+            f'<div style="margin-top:2px">● chấm đặc: độ tin cậy bình thường (hạn 1–5) &nbsp; ○ chấm rỗng: độ tin cậy thấp '
+            f'(hạn 6–7)</div></div>')
 
 
 st.set_page_config(page_title="Mưa Singapore — streaming", layout="wide")
@@ -67,41 +102,61 @@ with tab_a:
     else:
         fo["issue_date_sgt"] = pd.to_datetime(fo["issue_date_sgt"]).dt.date
         issues = sorted(fo["issue_date_sgt"].unique(), reverse=True)
+        qp = st.query_params                                   # ?issue=YYYY-MM-DD&lead=N (link chia sẻ, ảnh chụp)
+        iq = next((k for k, d in enumerate(issues) if d.isoformat() == qp.get("issue")), 0)
         c1, c2 = st.columns([1, 2])
-        issue = c1.selectbox("Ngày phát hành (08:00 SGT)", issues, index=0, format_func=lambda d: d.isoformat())
-        lead = c2.slider("Ngày dự báo (hạn, ngày sau ngày phát hành)", 1, 7, 1)
+        issue = c1.selectbox("Ngày phát hành (08:00 SGT)", issues, index=iq,
+                             format_func=lambda d: f"{day_label(d)}/{d:%Y}")
+        lead_opts = list(range(1, 8))
+
+        def lead_label(l: int) -> str:
+            s_ = f"{day_label(issue + timedelta(days=l))} – hạn {l} ngày"
+            return s_ + " (độ tin cậy thấp)" if l in LOW_LEADS else s_
+
+        lq = int(qp.get("lead", 1)) if str(qp.get("lead", "1")).isdigit() and 1 <= int(qp.get("lead", 1)) <= 7 else 1
+        lead = c2.select_slider("Ngày mục tiêu", options=lead_opts, value=lq, format_func=lead_label)
         show_inactive = st.checkbox("Hiện cả trạm không có số liệu 30 ngày trước ngày phát hành", value=False)
         cur = fo[(fo["issue_date_sgt"] == issue) & (fo["lead_d"] == lead)].copy()
         if not show_inactive and "station_active" in cur:
             cur = cur[cur["station_active"].fillna(True).astype(bool)]
+        target = issue + timedelta(days=lead)
+        if lead in LOW_LEADS:
+            st.warning(f"Hạn {lead} ngày: **độ tin cậy thấp** — dự báo thô kéo về climatology (raw-clim-shrink), "
+                       "chưa hiệu chỉnh; chấm vẽ rỗng.")
         if cur.empty:
-            st.warning("Không có dự báo cho hạn này (dữ liệu dự báo chưa đủ tới ngày mục tiêu).")
+            st.warning(f"Không có dự báo cho {lead_label(lead)}: dữ liệu dự báo chưa đủ tới ngày mục tiêu.")
         else:
             cur = cur.sort_values("created_time").groupby("station_id", as_index=False).last()   # phiên bản mới nhất
-            target = pd.to_datetime(cur["target_day_sgt"].iloc[0]).date()
+            low = cur["confidence"].ne("normal")
             cur["fill"] = cur["p_ge_1"].map(color_p)
-            cur["alpha"] = cur["confidence"].map({"normal": 230, "low": 110}).fillna(110)
-            cur["fill"] = [f + [a] for f, a in zip(cur["fill"], cur["alpha"])]
-            cur["line_w"] = cur["confidence"].map({"normal": 2, "low": 0}).fillna(0)
             cur["p_txt"] = (100 * cur["p_ge_1"]).round(0).astype(int).astype(str) + "%"
             cur["mm_txt"] = cur["pred_mm"].round(1).astype(str)
-            conf = cur["confidence"].value_counts().to_dict()
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Ngày mục tiêu", target.isoformat())
-            m2.metric("P trung bình", f"{cur['p_ge_1'].mean():.0%}")
-            m3.metric("Số trạm", len(cur))
-            m4.metric("Độ tin cậy", ", ".join(f"{k} {v}" for k, v in conf.items()))
-            layer = pdk.Layer("ScatterplotLayer", cur, get_position="[station_lon, station_lat]", get_fill_color="fill",
-                              get_line_color=[30, 30, 30, 200], get_line_width="line_w", line_width_units="pixels",
-                              stroked=True, get_radius=650, pickable=True)
-            text = pdk.Layer("TextLayer", cur, get_position="[station_lon, station_lat]", get_text="p_txt", get_size=11,
-                             get_color=[20, 20, 20, 220], get_alignment_baseline="'bottom'", get_pixel_offset=[0, -10])
-            st.pydeck_chart(pdk.Deck(layers=[layer, text], initial_view_state=SG_VIEW, map_style=None, tooltip={
-                "text": "{station_id} {station_name}\nP(≥ 1 mm) {p_txt}\nkỳ vọng {mm_txt} mm\n"
-                        "độ tin cậy {confidence}\n{model_version}"}))
-            st.caption(f"Màu: P(mưa ≥ 1 mm) từ trắng (0) tới xanh đậm (1). Viền đậm = độ tin cậy normal (cal-v1-pooled, "
-                       f"hạn 1–5); mờ, không viền = low (hạn 6–7: dự báo thô kéo về climatology). Phát hành "
-                       f"{issue.isoformat()} 08:00 SGT, hạn {lead} ngày.")
+            n50, pmean = int((cur["p_ge_1"] >= 0.5).sum()), cur["p_ge_1"].mean()
+            st.markdown(f"**{day_label(target)}/{target:%Y}** · P(mưa ≥ 1 mm) trung bình toàn đảo **{pmean:.0%}** · "
+                        f"**{n50}/{len(cur)}** trạm có P ≥ 50% · phát hành **08:00 SGT {day_label(issue)}/{issue:%Y}** "
+                        f"(hạn {lead} ngày)")
+            st.markdown(legend_html(), unsafe_allow_html=True)
+            common = dict(get_position="[station_lon, station_lat]", radius_units="'pixels'", line_width_units="'pixels'")
+            layers = [
+                # độ tin cậy bình thường: quầng xám → chấm đặc màu theo P (độ mờ 0,85) với viền trắng 1 px
+                pdk.Layer("ScatterplotLayer", cur[~low], id="p_normal_halo", filled=True, stroked=False,
+                          get_fill_color=HALO, get_radius=HALO_R, **common),
+                pdk.Layer("ScatterplotLayer", cur[~low], id="p_normal", filled=True, stroked=True, get_radius=DOT_R,
+                          get_fill_color="fill", get_line_color=[255, 255, 255, 255], get_line_width=1,
+                          pickable=True, auto_highlight=True, **common),
+                # độ tin cậy thấp: vòng rỗng — viền 2,5 px mang màu theo P, kẹp giữa hai vòng xám mảnh, tâm để trống
+                pdk.Layer("ScatterplotLayer", cur[low], id="p_low_halo", filled=False, stroked=True, get_radius=4.6,
+                          get_line_color=HALO, get_line_width=4.4, **common),
+                pdk.Layer("ScatterplotLayer", cur[low], id="p_low", filled=False, stroked=True, get_radius=4.6,
+                          get_line_color="fill", get_line_width=2.4, pickable=True, auto_highlight=True, **common),
+            ]
+            st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=MAP_VIEW, map_provider="carto", map_style="light",
+                                     tooltip={"text": "{station_id} {station_name}\nP(≥ 1 mm) {p_txt}\nkỳ vọng {mm_txt} mm\n"
+                                                      "độ tin cậy {confidence}\n{model_version}"}),
+                            height=560)
+            st.caption("Mỗi chấm là một trạm đo NEA. Chấm đặc = cal-v1-pooled (hạn 1–5, độ tin cậy normal); chấm rỗng = "
+                       "độ tin cậy low (hạn 6–7: dự báo thô kéo về climatology, hoặc không có mô hình nào). Rê chuột để xem "
+                       "chi tiết.")
             st.dataframe(cur[["station_id", "station_name", "p_ge_1", "pred_mm", "pred_median_mm", "p_clim", "confidence",
                               "n_models", "model_version"]].sort_values("p_ge_1", ascending=False),
                          hide_index=True, width="stretch")

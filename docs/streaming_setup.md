@@ -540,9 +540,24 @@ báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm v
 
 Đọc bảng Delta bằng `deltalake` trên host (chỉ đọc, không cần Spark; cache 60 s, nút "Tải lại"). Ba tab:
 
-- **(a) Bản đồ P(mưa ≥ 1 mm)**: chọn ngày phát hành (mặc định mới nhất), thanh trượt hạn 1–7; màu trắng → xanh đậm theo P,
-  viền đậm = confidence normal (cal-v1-pooled), mờ không viền = low (hạn 6–7); tooltip trạm, P, lượng kỳ vọng, phiên bản;
-  bảng theo trạm. Ô "Hiện cả trạm không có số liệu 30 ngày…" hiện thêm trạm `station_active = false`.
+- **(a) Bản đồ P(mưa ≥ 1 mm)**: chọn ngày phát hành (mặc định mới nhất), thanh trượt ngày mục tiêu ghi rõ ngày và hạn
+  ("Thứ Năm 24/09 – hạn 1 ngày"; hạn 6–7 thêm "(độ tin cậy thấp)" và một dòng cảnh báo). Dòng tóm tắt trên bản đồ: ngày mục
+  tiêu, P trung bình toàn đảo, số trạm P ≥ 50 %, giờ phát hành. Mỗi trạm là một chấm cố định ~12 px (bán kính theo pixel,
+  không đổi theo zoom), viền trắng 1 px, độ mờ 0,85, quầng xám mảnh để màu nhạt nổi trên nền CARTO sáng; màu theo thang
+  tuần tự YlGnBu (ColorBrewer, an toàn với người mù màu) vàng nhạt → xanh dương đậm, **cố định 0–100 %** (chú giải không co
+  giãn theo ngày). Chấm đặc = confidence normal (cal-v1-pooled), chấm rỗng = low (hạn 6–7 hoặc không có mô hình). Khung mặc
+  định vừa các trạm (zoom 10,15). Tooltip như cũ (trạm, P, lượng kỳ vọng, độ tin cậy, phiên bản); bảng theo trạm. Ô "Hiện cả
+  trạm không có số liệu 30 ngày…" hiện thêm trạm `station_active = false`. Link trực tiếp `?issue=2026-09-29&lead=1`.
+
+  ![Tab (a): ngày P cao (phát hành 29/9, hạn 1) và ngày P thấp (5/9, hạn 1)](figures/dashboard_map.png)
+
+  *Lỗi cũ "vòng tròn khổng lồ"*: (1) `get_radius=650` tính bằng **mét** (`radius_units` mặc định), nên chấm phóng to theo zoom:
+  650 m ≈ 5 px ở zoom 10 nhưng ≈ 40 px ở zoom 13, trong khi các trạm chỉ cách nhau 1–2 km, nên chồng lên nhau thành mảng
+  lớn; (2) pydeck dịch mọi tham số chuỗi thành biểu thức JS, nên `line_width_units="pixels"` thành `"@@=pixels"` (accessor
+  đọc biến `pixels` không tồn tại) thay vì hằng `'pixels'`; với Chromium headless lớp này không vẽ được gì. Sửa: bán kính và
+  viền theo pixel với chuỗi có nháy (`radius_units="'pixels'"`, `line_width_units="'pixels'"`), bán kính cố định 4,5 px.
+  Kiểm bằng ảnh chụp Playwright/Chromium headless (SwiftShader) ở ngày P cao, P thấp và hạn 6 cho tới khi chấm tách bạch,
+  đọc được màu (script ở `logs/tools/shot*.py`, không commit; `pip install playwright && playwright install --with-deps chromium`).
 - **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
   mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
 - **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
