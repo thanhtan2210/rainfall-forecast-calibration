@@ -57,10 +57,12 @@ def create_tables(spark, base: Path) -> dict[str, str]:
     ts, st, dt, i, d, b, lg = (T.TimestampType(), T.StringType(), T.DateType(), T.IntegerType(), T.DoubleType(),
                                T.BooleanType(), T.LongType())
 
-    def create(path, cols, part):
+    def create(path, cols, part, cdf=False):
         t = DeltaTable.createIfNotExists(spark).location(path)
         for name, typ in cols:
             t = t.addColumn(name, typ)
+        if cdf:
+            t = t.property("delta.enableChangeDataFeed", "true")
         t.partitionedBy(*part).execute()
 
     msg_cols = [(f.name, {T.StringType(): st, T.IntegerType(): i, T.DoubleType(): d}[f.dataType]) for f in MSG_SCHEMA]
@@ -77,7 +79,8 @@ def create_tables(spark, base: Path) -> dict[str, str]:
     create(p["gold"], [("model", st), ("cell_id", st), ("issue_time", ts), ("issue_date_sgt", dt), ("lead_d", i),
                        ("target_day_sgt", dt), ("selection", st), ("rain_mm", d), ("n_hours", lg), ("is_complete", b),
                        ("min_init_time", ts), ("max_init_time", ts), ("max_issue_time", ts), ("n_inits", lg),
-                       ("revision_count", i), ("last_update_time", ts), ("issue_month", st)], ["model", "issue_month"])
+                       ("revision_count", i), ("last_update_time", ts), ("issue_month", st)], ["model", "issue_month"],
+           cdf=True)   # CDF: job áp mô hình (streaming_serve_score.py) đọc các lần phát hành mới/đổi
     return p
 
 

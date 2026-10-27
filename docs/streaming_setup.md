@@ -1,8 +1,10 @@
 # Hạ tầng streaming tối thiểu
 
 Phạm vi: Kafka một broker (KRaft) và Spark Structured Streaming `local[2]` có Delta Lake, đủ để chạy luồng NEA rainfall
-(`obs.rain`) từ producer tới bảng ngày SGT và luồng dự báo (`fcst.nwp`) tới `gold.fcst_nwp_daily` (mục 9), theo
-`docs/data_flows.md`. Chưa làm: ghép dự báo với quan trắc trong streaming, áp mô hình, chấm điểm liên tục, bản đồ, LightGBM. Thiết kế nhẹ vì máy dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
+(`obs.rain`) từ producer tới bảng ngày SGT và luồng dự báo (`fcst.nwp`) tới `gold.fcst_nwp_daily` (mục 9), áp mô hình đã
+lưu `cal-v1-pooled` → `gold.forecast_out`, chấm điểm liên tục → `gold.scores`, `gold.skill_rolling` và dashboard Streamlit
+(mục 11), theo `docs/data_flows.md`. Chưa làm: `selection = latest`, LightGBM, huấn luyện lại tự động. Thiết kế nhẹ vì máy
+dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
 
 ## 1. Thành phần và phiên bản (ghim)
 
@@ -21,7 +23,10 @@ chạy đầu (cần mạng), lưu trong volume `spark-ivy` nên các lần sau 
 
 Bảng Delta nằm ở `data/delta/` trên máy host (bind mount vào `/data/delta`):
 `bronze/obs_rain`, `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily`, `bronze/fcst_nwp`,
-`silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily`, và `_checkpoints/{obs_rain,fcst_nwp}`. File trong đó do container (root)
+`silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily`, `gold/forecast_out`, `gold/scores`, `gold/skill_rolling` và
+`_checkpoints/{obs_rain,fcst_nwp,serve,score}`; `gold/obs_rain_daily`, `gold/fcst_nwp_daily`, `gold/forecast_out` bật Change
+Data Feed (nguồn của job áp mô hình / chấm điểm). Container Spark còn mount chỉ đọc `./models` → `/models` (mô hình đã lưu)
+và `./data/gold/station_cell_map` → `/data/ref/station_cell_map`. File trong đó do container (root)
 ghi, nên sửa/xóa dòng thì chạy qua Spark trong container (`deltalake` trên host chỉ đọc được).
 Dữ liệu Kafka nằm trong volume Docker `kafka-data` (không nằm trong thư mục repo). `data/` bị gitignore.
 
@@ -115,6 +120,8 @@ Kafka obs.rain → from_json (event_time từ bản ghi)
          thêm mới; đổi giá trị và ingest_time không cũ hơn → revision_count + 1
       3. khóa bị chạm → tính lại từ silver 5 phút → MERGE silver.obs_rain_hourly (station_id, hour_start_sgt)
          và gold.obs_rain_daily (station_id, day_sgt), is_label_valid = n_readings ≥ 274
+      4. chốt ngày: is_final = true, finalized_time = giờ chốt cho mọi ngày D chưa chốt mà max event_time của silver
+         5 phút ≥ 06:00 SGT ngày D+1 (data_flows mục 1.7; mốc 24:00 của D đã qua 6 giờ)
 ```
 
 - Event time lấy từ bản ghi; ngày/giờ SGT tính theo đầu khoảng (`event_time − interval_s`), cùng quy ước với batch.
@@ -124,7 +131,10 @@ Kafka obs.rain → from_json (event_time từ bản ghi)
   dedup trong lô bỏ bản trùng cùng micro-batch; điều kiện `ingest_time` ngăn bản cũ (replay) ghi đè bản mới hơn (live).
   Job không còn state nên bộ nhớ không phụ thuộc lượng dữ liệu đã qua. Bảng bronze cũ được thêm cột `processed_time` tự
   động (`mergeSchema`).
-- Giới hạn của bước này: `is_final` luôn false (job chốt 06:00 SGT D+1 chưa làm); bronze ghi at-least-once (một micro-batch
+- Chốt ngày dựa trên dữ liệu đã đến (không theo đồng hồ), nên replay cho cùng kết quả với live; replay tháng 9 khớp
+  `is_final` của batch ở 3 365 / 3 365 (trạm, ngày) (mục 11.3). Ngày đã chốt mà có bản ghi sửa vẫn được tính lại
+  (`revision_count`) và đẩy qua Change Data Feed để chấm lại điểm.
+- Giới hạn của bước này: bronze ghi at-least-once (một micro-batch
   được thử lại có thể ghi hai lần vào bronze, silver/gold không bị ảnh hưởng nhờ MERGE); `ref.stations` mới chỉ có
   producer, chưa có job dựng `silver.ref_stations`; chưa có `qc_stuck`.
 
@@ -335,3 +345,207 @@ lại ~6,5–7,5 phút sau mốc.
 
 `docker stats` mỗi ~2 s (940 mẫu): Spark đỉnh RAM 1,552 GiB / 2,246 GiB (08:47:15), CPU đỉnh 324% (08:28:16, lô live đầu
 2 123 bản ghi). Kafka đỉnh RAM 481 MiB / 1 GiB (08:57), CPU 228% (08:41:38). Dưới mức của replay tháng 9 (mục 8.5).
+
+## 11. Mô hình đã lưu, áp mô hình, chấm điểm, dashboard
+
+### 11.1 Mô hình `cal-v1-pooled` (`scripts/train_model.py`)
+
+```bash
+python scripts/train_model.py            # --train-end 2025-09-30 (như baseline), --clim-short-start 2024-01-25
+```
+
+Dùng chính `baseline.load`, `baseline.fit_cal` (tách ra cấp module từ `baseline.py`, không đổi hành vi), `baseline.features`
+và `baseline.Clim`; train = hàng `gold.training_set` có nhãn, ≥ 1 mô hình đủ 24 giờ, ngày mục tiêu ≤ 2025-09-30, hạn 1–5
+gộp, `lead_d` one-hot. Lưu JSON (không pickle) để job Spark (không có numpy) áp bằng biểu thức SQL:
+
+```
+models/cal-v1-pooled/
+  CURRENT                                   tên phiên bản mặc định cho job áp mô hình
+  cal-v1-pooled-20250930-c7ae11d8/
+    model.json        model_version, method, leads, models, features (thứ tự), feature_doc, scaler_mean/scale,
+                      logit_coef/intercept, ols_coef/intercept (log1p), smear, threshold_f1, train_end,
+                      train_fingerprint (số hàng, trạm, khoảng ngày, tổng mưa), phiên bản sklearn/numpy, created_utc
+    climatology.json  clim-smooth (short) của baseline: (trạm × 366 ngày) n / số ngày mưa / tổng mưa trong cửa sổ ±15 ngày,
+                      bản gộp trạm, min_n, khoảng ngày nguồn
+```
+
+Phiên bản = `cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số>`. 14 feature: `log1p_fcst_<m>` cho 5 mô hình
+(thiếu → trung bình các log1p còn lại), `sin_month`, `cos_month`, `log1p_obs_rain_{24,72,168}h`, `obs_missing`,
+`lead_d_{1..5}`. `models/` **không commit** (chỉ commit code và tài liệu); dựng lại bằng lệnh trên (vài giây).
+
+Kiểm (2026-10-27, dữ liệu mục 11.3):
+
+| Kiểm | Kết quả |
+|---|---|
+| `train_model.py`: đọc lại `model.json`, áp bằng numpy so với `fit_cal` trên 310 245 hàng train + test | max \|Δp\| = 0, max \|Δ lượng\| = 0 |
+| `baseline.py` trước và sau khi tách `fit_cal` (HEAD 13e46a1 và bản mới, cùng dữ liệu, `--out` ra thư mục tạm) | file kết quả **giống hệt** |
+| `baseline.py` mới so với `docs/baseline_results.md` đã commit | chỉ khác một dòng ghi chú clim-long (19% so với 23% ngày có dữ liệu trước 2025-09-30; cả hai đều bỏ qua clim-long); mọi số liệu giống |
+| `model.json` áp trên tập đánh giá test (2025-10-01 → 2026-10-25, 128 926 hàng) | BSS hạn 1–5: 0,236 / 0,219 / 0,199 / 0,184 / 0,171, gộp 0,202; AUC 0,776 / 0,767 / 0,748 / 0,745 / 0,738, gộp 0,755; MAE gộp 5,43 mm, đúng bằng dòng `cal-v1-pooled` của `docs/baseline_results.md` |
+
+### 11.2 Job `scripts/streaming_serve_score.py`
+
+```
+Q1 áp mô hình   CDF gold.fcst_nwp_daily (parity) → ngày phát hành I bị chạm
+                → lưới (mọi trạm station_cell_map × hạn 1..7) + station_active (có mốc 5 phút trong 30 ngày trước mốc cắt)
+                → feature như build_training_set + baseline.features:
+                    fcst_<m>_mm = gold.fcst_nwp_daily (is_complete) qua station_cell_map;
+                    obs_rain_{24,72,168}h = tổng silver.obs_rain_hourly kết thúc 07:00 SGT ngày I (mốc cắt 07:50 SGT)
+                → hạn 1–5 có ≥ 1 mô hình: cal-v1-pooled (confidence normal)
+                  hạn 6–7 hoặc 0 mô hình: raw-clim-shrink-v1, P = 0,3·tỷ lệ mô hình ≥ 1 mm + 0,7·P_clim (confidence low)
+                → MERGE chỉ insert gold.forecast_out (đã phát hành thì không ghi đè; mô hình mới = hàng mới)
+Q2 chấm điểm    CDF gold.obs_rain_daily ∪ CDF gold.forecast_out → (trạm, ngày mục tiêu D) bị chạm
+                → nhãn is_final AND is_label_valid → ghép forecast_out (source <model_version>_parity) và dự báo thô
+                  (source raw_<m>_parity, P = 1 nếu ≥ 1 mm) → xóa rồi ghi lại gold.scores của các khóa
+                → gold.skill_rolling (window_end, source, hạn): n, Brier, Brier climatology, BSS, ROC AUC (hạng trung bình,
+                  như sklearn), MAE (trung vị), cửa sổ 30 ngày mục tiêu, mọi window_end ∈ [D, D + 29] bị chạm
+```
+
+```bash
+docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spark-submit-obs-rain.sh \
+  [--reset] --trigger available-now          # hoặc --trigger "1 minute" (chạy nền: exec -d)
+#   --model-version <tên>  (mặc định models/cal-v1-pooled/CURRENT), --model-dir /models/cal-v1-pooled
+```
+
+- Cột `gold.forecast_out`: trạm (tên, lat/lon), `issue_time`, `issue_date_sgt`, `target_day_sgt`, `lead_d`, `selection`,
+  `model_version`, `method`, `p_ge_1`, `pred_mm` (kỳ vọng, smearing), `pred_median_mm`, `p_clim`, `pred_clim_mm`,
+  `confidence`, `n_models`, `station_active`, `fcst_<m>_mm`, `obs_rain_{24,72,168}h`, `created_time`; partition
+  `issue_month`. `gold.scores`: khóa (trạm, ngày mục tiêu, source, hạn) + p, lượng, `obs_mm`, `y_ge_1`, `err`, `abs_err`,
+  `brier`, `p_clim`, `brier_clim`.
+- Một hàng chỉ được ghi khi đủ dữ liệu: max `event_time` của silver dự báo ≥ cuối ngày mục tiêu và của silver 5 phút ≥ mốc
+  cắt. Hai query trong một SparkSession; với `available-now` Q1 xong mới chạy Q2. Như mục 9, **không chạy song song** với job
+  obs.rain hoặc fcst.nwp (mỗi JVM ~1,5–1,9 GiB, giới hạn 2300 MB): chạy lần lượt, hoặc nâng `mem_limit`.
+- Trạm không hoạt động vẫn có dự báo (`station_active = false`, `obs_missing = 1`): ở thời điểm phát hành không biết trạm có
+  báo số liệu lại trước ngày mục tiêu hay không, và batch (`gold.training_set`) không lọc theo trạm hoạt động (mục 11.3,
+  vấn đề 4). Dashboard mặc định ẩn các trạm này.
+- Hạn 6 chỉ `gem_global` đủ 24 giờ (180/720 hàng tháng 9 của `gold.fcst_nwp_daily` hạn 6 đủ, đều của gem), hạn 7 không mô
+  hình nào đủ, nên hạn 7 = climatology (BSS = 0). `w = 0,3` chưa tinh chỉnh.
+
+### 11.3 Kiểm chứng: replay tháng 9/2026 (2026-10-27, Codespace mục 8.1)
+
+**Dữ liệu nguồn.** Bronze từ máy chính, gộp vào bản trong Codespace (bản đã có thì giữ): `bronze_raw.zip` (raw JSON NEA
+2016-12 → 2026-10-26; gộp theo ngày, ngày đã hoàn tất giữ nguyên, 3 ngày dở dang do backfill bị ngắt thay bằng bản zip) rồi
+`backfill_nea_rainfall.py --start 2024-01-25 --end 2026-10-26` dựng bronze từ raw (không gọi API, 701 ngày, 0 lỗi);
+`fcst_nwp.zip` (bronze Open-Meteo, 764 file, 526 chép mới, 238 giữ bản Codespace — giống bản zip trừ `wind_u/v_10m` lệch
+≤ 1,8e-15 do làm tròn số thực khác nền tảng). `bronze_stats.py` (thêm kiểm trùng khóa và sai phân vùng trên toàn bộ file;
+phần Open-Meteo đọc từng file thay vì manifest):
+
+| Bronze | Kết quả |
+|---|---|
+| NEA `obs_rain` | 2024-01-25 → 2026-10-26, **1006 / 1006 ngày**, 0 ngày lỗi, 18 305 974 dòng, 95 trạm; **0 trùng khóa** (station_id, event_time), 0 sai phân vùng |
+| Open-Meteo `fcst_nwp` | 5 mô hình × **24 ô** (ifs 4, gfs 7, gem 6, jma 3, aifs 4), 764 file (4 file ifs 2024-01 rỗng); event_time gfs/gem/jma 2024-01-25 00Z → 2026-10-25 23Z, ifs từ 2024-02-02 22Z, aifs từ 2025-02-16 19Z (đúng ngày có dữ liệu ở `docs/data_sources.md`); 21 569 846 dòng, **0 trùng khóa** (model, cell_id, variable, event_time, previous_day), 0 sai phân vùng |
+
+Batch: `transform_obs_rain.py` (gold 64 322 (trạm, ngày), 62 111 is_final và hợp lệ), `transform_fcst_nwp.py` (silver mưa
+4 310 612 dòng), `build_station_cell_map.py` (95 trạm × 5 mô hình), `build_training_set.py` (372 294 dòng), `verify_gold.py`
+**50 PASS, 0 FAIL**.
+
+**Phạm vi replay.** Kiểm chứng các cửa sổ skill kết thúc trong tháng 9, nên ngày mục tiêu cần đúng từ s0 = 2026-08-03
+(30 ngày trước 30/9 tính cả hai đầu); ngày phát hành sớm nhất s0 − 7 = 27/7. Replay phải đủ đầu vào cho các ngày đó:
+
+```bash
+python scripts/create_topics.py                       # sau khi xóa obs.rain, fcst.nwp (kafka-topics.sh --delete)
+python scripts/replay_to_kafka.py --source obs  --start 2026-06-27 --end 2026-10-01   # 27/7 − 30 ngày: cửa sổ 168 giờ, trạm hoạt động
+python scripts/replay_to_kafka.py --source fcst --start 2026-08-02 --end 2026-09-30   # ngày UTC; ngày mục tiêu 3/8 SGT bắt đầu 2/8 16Z
+docker compose exec -T spark /app/spark-submit-obs-rain.sh --reset --trigger available-now
+docker compose exec -T spark /app/spark-submit-fcst-nwp.sh --reset --trigger available-now
+docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spark-submit-obs-rain.sh --reset --trigger available-now
+python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
+python scripts/verify_serving.py --start 2026-09-01 --end 2026-09-30                 # --tol 1e-6
+```
+
+| Bước | Thời gian / khối lượng |
+|---|---|
+| Replay obs / fcst | 2 287 847 bản ghi 60 s; 1 382 400 bản ghi 64 s; 0 lỗi giao nhận |
+| Job obs.rain | 10 phút 38 s, 46 lô × ≤ 50 000 (lô 11,8–28,4 s) |
+| Job fcst.nwp | 4 phút 14 s, 14 lô × ≤ 100 000 (13,8–28,4 s) |
+| Job serve/score | 1 phút 05 s: serve 66 ngày phát hành, 41 230 dự báo, 29,3 s; score 8 724 (trạm, ngày), 166 287 điểm, 2 113 cửa sổ skill, 15,6 s |
+| `docker stats` (mỗi ~4 s) | Spark đỉnh 1 879 MiB / 2 300 MB (cuối job obs), CPU 384%; Kafka 558 MiB / 1 GiB, CPU 168%; job serve/score đỉnh 1 485 MiB |
+
+`verify_streaming_vs_gold.py`: **13 PASS, 0 FAIL** (8 quan trắc + 5 dự báo, như mục 9.1; bronze 2 287 847 / 1 382 400 dòng,
+`revision_count > 0` = 0).
+
+`verify_serving.py` (ngưỡng 1e-6; kiểm 2–4 trên ngày mục tiêu 2026-08-03 → 2026-09-30, kiểm 5 trên cửa sổ kết thúc tháng 9):
+
+| Kiểm | Kết quả |
+|---|---|
+| 1. `model.json` = `baseline.fit_cal` huấn luyện lại (train + test, 310 245 hàng) | max \|Δ\| 2,5e-13 |
+| 2. Mọi hàng `training_set` hạn 1–5 (ngày mục tiêu 3/8 → 30/9) có trong `forecast_out` | 24 950 / 24 950, thiếu 0 |
+| 2. `forecast_out` hạn 1–5 = `baseline.fit_cal` | max \|Δp\| 4,9e-15, \|Δ lượng kỳ vọng\| 2,7e-14, \|Δ trung vị\| 4,3e-14 |
+| 2. confidence normal, đúng `model_version` | 0 sai |
+| 3. `raw-clim-shrink-v1` (hạn 6–7, 11 210 hàng) = dự báo thô batch kéo về `baseline.Clim` | \|Δp\| 0, \|Δ lượng\| 0; số mô hình / confidence sai 0 |
+| 3. `p_clim` = `baseline.Clim('smooth')` (39 235 hàng) | \|Δ\| 0 |
+| 4. `scores`: tập khóa (trạm, ngày, source, hạn) | 164 670 ở cả hai phía, 0 chỉ ở một phía (7 source) |
+| 4. `scores`: p = baseline, `y_ge_1` / `obs_mm` = nhãn batch | max \|Δp\| 4,9e-15; nhãn sai 0 |
+| 5. `skill_rolling`: tập cửa sổ (kết thúc 1–30/9) | 990 ở cả hai phía |
+| 5. Brier, BSS, AUC (`sklearn.roc_auc_score`), n | max \|Δ\| Brier 7,2e-16, BSS 8,0e-15, AUC 2,2e-16; n sai 0 |
+
+**10 PASS, 0 FAIL** (16 phút: tính lại bằng numpy từng hàng).
+
+Kỹ năng trên cả tháng 9 (cửa sổ 30 ngày kết thúc 30/9, 2 629 (trạm, ngày) mỗi hạn; BSS so với clim-smooth short / AUC):
+
+| Nguồn | d=1 | d=2 | d=3 | d=4 | d=5 | d=6 | d=7 |
+|---|---|---|---|---|---|---|---|
+| `cal-v1-pooled` (d1–5) / `raw-clim-shrink-v1` (d6–7) | +0,335 / 0,813 | +0,342 / 0,826 | +0,314 / 0,792 | +0,301 / 0,788 | +0,290 / 0,771 | +0,111 / 0,702 | 0,000 / 0,565 |
+| thô `gem_global` | −0,295 / 0,618 | −0,191 / 0,718 | −0,557 / 0,613 | −0,300 / 0,719 | −0,501 / 0,677 | −0,394 / 0,674 | – |
+
+Một tháng (mùa gió mùa Tây Nam) nên không so được với `docs/baseline_results.md` (13 tháng test); chỉ để minh họa.
+
+**Vấn đề gặp và cách sửa** (không nới ngưỡng):
+
+1. *fcst thiếu đầu ngày 1/9.* Replay fcst `--start 2026-09-01` lọc theo ngày UTC của `event_time`, nhưng ngày mục tiêu 1/9 SGT
+   bắt đầu 31/8 16Z → silver thiếu 6 720 khóa, gold ngày 1/9 thiếu giờ (3 FAIL ở `verify_streaming_vs_gold`). Lần chạy mục 9.1
+   không lộ vì bronze batch khi đó cũng chỉ có tháng 9. Sửa phạm vi replay (bắt đầu từ ngày UTC trước ngày mục tiêu đầu).
+2. *`obs_rain_168h` lệch ở ngày phát hành 27–28/8* (4 hàng, \|Δp\| 1,5e-3): cửa sổ 168 giờ cần quan trắc từ 7 ngày trước
+   ngày phát hành sớm nhất. Sửa phạm vi replay obs.
+3. *skill_rolling thừa 145 cửa sổ, 29 cửa sổ sai n.* Cửa sổ 30 ngày kết thúc trong tháng 9 dùng cả điểm của ngày mục tiêu cuối
+   tháng 8, khi đó được tính từ đầu vào bị cắt ở biên replay; `verify_serving` chỉ kỳ vọng điểm của tháng 9. Sửa: kiểm 2–4 xét
+   ngày mục tiêu [start − 29, end] (chặt hơn: kiểm nhiều hàng hơn) và replay đủ sớm cho các ngày đó.
+4. *177 hàng `training_set` không có dự báo* (ngày phát hành 15–21/8): 10 trạm (S80, S100, S114, S121, S224, S300, S302,
+   S305, S306, S307) chỉ có số liệu từ 19–21/8/2026, nên không "đang hoạt động" ở các ngày phát hành đó và bị loại khỏi lưới,
+   trong khi batch có hàng cho ngày mục tiêu ≥ 19/8. Sửa `streaming_serve_score.py`: lưới gồm mọi trạm của
+   `station_cell_map`, thêm cột `station_active`; dashboard mặc định ẩn trạm không hoạt động.
+
+Biên replay: dự báo có ngày mục tiêu trước s0 (cuối 7/2026) dựng từ đầu vào bị cắt (thiếu quan trắc đầu cửa sổ, thiếu dự
+báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm và không ảnh hưởng các cửa sổ tháng 9. Với job chạy liên tục
+(live) không có biên này.
+
+### 11.4 Dashboard Streamlit (`scripts/dashboard.py`)
+
+Đọc bảng Delta bằng `deltalake` trên host (chỉ đọc, không cần Spark; cache 60 s, nút "Tải lại"). Ba tab:
+
+- **(a) Bản đồ P(mưa ≥ 1 mm)**: chọn ngày phát hành (mặc định mới nhất), thanh trượt hạn 1–7; màu trắng → xanh đậm theo P,
+  viền đậm = confidence normal (cal-v1-pooled), mờ không viền = low (hạn 6–7); tooltip trạm, P, lượng kỳ vọng, phiên bản;
+  bảng theo trạm. Ô "Hiện cả trạm không có số liệu 30 ngày…" hiện thêm trạm `station_active = false`.
+- **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
+  mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
+- **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
+
+Chạy trong Codespace:
+
+```bash
+pip install -r requirements.txt                     # streamlit, pydeck, altair, deltalake
+streamlit run scripts/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+curl -s localhost:8501/_stcore/health               # → ok
+```
+
+Mở qua cổng được chuyển tiếp: VS Code (web hoặc desktop) tự phát hiện cổng 8501 và hiện thông báo "Open in Browser"; nếu
+không, mở tab **Ports** (bảng dưới, cạnh Terminal) → **Forward a Port** → `8501` → bấm biểu tượng quả cầu ở cột Forwarded
+Address. Địa chỉ có dạng `https://<CODESPACE_NAME>-8501.app.github.dev` (`echo $CODESPACE_NAME`), mặc định **Private**
+(chỉ tài khoản GitHub sở hữu Codespace mở được; đổi Port Visibility sang Public nếu cần chia sẻ, rồi đổi lại). Bằng
+`gh`: `gh codespace ports -c $CODESPACE_NAME` và `gh codespace ports forward 8501:8501 -c <tên>` để mở ở
+`http://localhost:8501` trên máy mình. Trên máy Windows: `.venv\Scripts\streamlit run scripts\dashboard.py`, mở
+`http://localhost:8501`. Dashboard cập nhật khi các job ghi bảng (bấm "Tải lại" hoặc chờ 60 s).
+
+Tab (b) có dữ liệu hiện tại khi chạy producer live và job obs.rain (mục 5, 10), ví dụ
+`python scripts/produce_nea_live.py --once` rồi chạy job obs.rain `--trigger available-now`.
+
+### 11.5 Giới hạn
+
+- Chỉ `selection = parity`; `latest` (mục 6.2 data_flows) chưa làm. Mô hình không tự huấn luyện lại; đổi `CURRENT` (hoặc
+  `--model-version`) rồi chạy lại job thì phiên bản mới được ghi thêm hàng (bản cũ giữ nguyên) và được chấm điểm thành
+  source riêng.
+- Chốt ngày dùng max `event_time` của toàn bộ silver, không theo từng trạm: sau khoảng trống dữ liệu (ví dụ replay tới 1/10
+  rồi chạy live 27/10) ngày cuối trước khoảng trống bị chốt dù thiếu mốc 24:00 (ở đây 1/10: 287/288 mốc, vẫn hợp lệ). Trạm
+  bị trễ riêng lẻ hơn 6 giờ cũng bị chốt theo các trạm khác; bản ghi đến sau vẫn được MERGE và chấm lại.
+- `raw-clim-shrink-v1` với `w = 0,3` chỉ là phương án tạm cho hạn 6–7 (chưa tinh chỉnh, hạn 7 = climatology).
+- skill_rolling tính lại toàn bộ cửa sổ bị chạm từ `gold.scores` mỗi micro-batch (đọc cả bảng); đủ nhanh ở quy mô này
+  (~100 ngày, 166 nghìn điểm, 15 s) nhưng cần lọc theo `month` khi bảng lớn.

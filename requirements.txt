@@ -6,3 +6,4 @@ scikit-learn
 matplotlib
 confluent-kafka
 deltalake
+streamlit

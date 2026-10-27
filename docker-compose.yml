@@ -58,6 +58,8 @@ services:
       - ./data/delta:/data/delta       # bảng Delta nằm ở data/delta/ trên máy host
       - ./scripts:/app:ro
       - spark-ivy:/ivy                 # cache jar tải bằng --packages (chỉ tải lần đầu)
+      - ./models:/models:ro            # mô hình đã lưu (scripts/train_model.py) cho job áp mô hình
+      - ./data/gold/station_cell_map:/data/ref/station_cell_map:ro   # trạm ↔ ô lưới (scripts/build_station_cell_map.py)
 
 volumes:
   kafka-data:

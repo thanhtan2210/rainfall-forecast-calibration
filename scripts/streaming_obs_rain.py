@@ -9,6 +9,9 @@ Theo docs/data_flows.md mục 0.4, 1.5–1.7 (chạy trong container `spark`, xe
            event_time): thêm mới; đổi giá trị và ingest_time không cũ hơn → revision_count + 1
         3. tập khóa bị chạm → tính lại từ silver 5 phút: silver.obs_rain_hourly (station_id, hour_start_sgt) và
            gold.obs_rain_daily (station_id, day_sgt) rồi MERGE; is_label_valid = n_readings ≥ 274
+        4. chốt ngày: is_final = true, finalized_time khi max event_time của silver ≥ 06:00 SGT ngày D+1 (Q3; theo
+           event time nên replay và live như nhau; với replay đủ bronze D+1 trùng quy tắc của batch). Bảng gold bật
+           Change Data Feed để job chấm điểm (streaming_serve_score.py) đọc các ngày vừa chốt/sửa.
 
 Ngày/giờ SGT tính theo ĐẦU khoảng: start = event_time − interval_s (NEA: event_time là cuối khoảng, mục 0.1; câu hỏi
 mở #1), cùng quy ước với scripts/transform_obs_rain.py nên bảng ngày so được với gold của batch.
@@ -16,7 +19,7 @@ Không có bước stateful (watermark + dropDuplicatesWithinWatermark): đã ki
 event_time LOẠI bản ghi có event_time cũ hơn watermark — replay/lấp khoảng trống chạy chồng với live bị rơi âm thầm, trái
 docs/data_flows.md mục 0.4. Tính đúng dựa vào MERGE idempotent và việc tính lại toàn bộ khóa bị chạm, nên bản ghi đến
 muộn bao lâu cũng được phản ánh; dedup trong lô đủ để bỏ bản trùng trong cùng micro-batch. `is_final` do job chốt 06:00 SGT D+1 đặt
-(chưa cài đặt trong bước này; cột luôn false).
+(bước 4).
 
   spark-submit --master local[2] --conf spark.driver.memory=1g --packages <delta,kafka> streaming_obs_rain.py \
       [--trigger available-now|10 seconds] [--starting-offsets earliest] [--reset]
@@ -50,10 +53,12 @@ def create_tables(spark, base: Path) -> dict[str, str]:
          "sh": f"{base}/silver/obs_rain_hourly", "gd": f"{base}/gold/obs_rain_daily"}
     ts, st, dt, i, d, b = T.TimestampType(), T.StringType(), T.DateType(), T.IntegerType(), T.DoubleType(), T.BooleanType()
 
-    def create(path, cols, part):
+    def create(path, cols, part, cdf=False):
         t = DeltaTable.createIfNotExists(spark).location(path)
         for name, typ in cols:
             t = t.addColumn(name, typ)
+        if cdf:
+            t = t.property("delta.enableChangeDataFeed", "true")
         t.partitionedBy(part).execute()
 
     create(p["bronze"], [("schema_version", i), ("source", st), ("station_id", st), ("event_time", ts), ("interval_s", i),
@@ -68,8 +73,8 @@ def create_tables(spark, base: Path) -> dict[str, str]:
                      ("event_month", st)], "event_month")
     create(p["gd"], [("station_id", st), ("day_sgt", dt), ("rain_mm", d), ("n_readings", T.LongType()),
                      ("completeness", d), ("max_5min_mm", d), ("wet_hours", T.LongType()), ("n_qc_fail", T.LongType()),
-                     ("is_label_valid", b), ("is_final", b), ("revision_count", i), ("last_update_time", ts),
-                     ("month", st)], "month")
+                     ("is_label_valid", b), ("is_final", b), ("finalized_time", ts), ("revision_count", i),
+                     ("last_update_time", ts), ("month", st)], "month", cdf=True)   # CDF: kích hoạt chấm điểm
     return p
 
 
@@ -174,7 +179,8 @@ def main() -> None:
                  .withColumn("wet_hours", F.coalesce("wet_hours", F.lit(0).cast("long")))
                  .withColumn("completeness", F.col("n_readings") / F.lit(float(SLOTS_PER_DAY)))
                  .withColumn("is_label_valid", F.col("n_readings") >= LABEL_MIN_READINGS)
-                 .withColumn("is_final", F.lit(False)).withColumn("revision_count", F.lit(0))
+                 .withColumn("is_final", F.lit(False)).withColumn("finalized_time", F.lit(None).cast("timestamp"))
+                 .withColumn("revision_count", F.lit(0))
                  .withColumn("last_update_time", F.current_timestamp())
                  .withColumn("month", F.date_format("day_sgt", "yyyy-MM")))
         (DeltaTable.forPath(spark, paths["gd"]).alias("t")
@@ -186,11 +192,21 @@ def main() -> None:
              "revision_count": "t.revision_count + CASE WHEN NOT (t.rain_mm <=> s.rain_mm) OR t.n_readings <> s.n_readings "
                                "THEN 1 ELSE 0 END"})
          .whenNotMatchedInsertAll().execute())
+        # 4. chốt ngày (Q3): D final khi dữ liệu đã tới 06:00 SGT D+1 theo event time (= 22:00Z ngày D)
+        max_et = spark.read.format("delta").load(paths["s5"]).agg(F.max("event_time")).first()[0]
+        n_final = 0
+        if max_et is not None:
+            gd = DeltaTable.forPath(spark, paths["gd"])
+            cond = (~F.col("is_final")) & (F.to_utc_timestamp(F.to_timestamp(F.date_add("day_sgt", 1)) + F.expr("INTERVAL 6 HOURS"), SGT)
+                                           <= F.lit(max_et))
+            n_final = gd.toDF().where(cond).count()
+            if n_final:
+                gd.update(condition=cond, set={"is_final": F.lit(True), "finalized_time": F.current_timestamp()})
         n_s5, n_days = s.count(), daily.count()
         s.unpersist()
         batch.unpersist()
         print(f"[batch {batch_id}] {n_in:,} bản ghi → silver {n_s5:,} khóa, {n_days:,} (trạm, ngày) tính lại, "
-              f"{time.time() - t0:.1f} s", flush=True)
+              f"{n_final:,} chốt, {time.time() - t0:.1f} s", flush=True)
 
     writer = parsed.writeStream.foreachBatch(process).option("checkpointLocation", args.checkpoint)
     if args.trigger == "available-now":
