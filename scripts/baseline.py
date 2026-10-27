@@ -92,6 +92,7 @@ def load(data: Path) -> dict[str, np.ndarray]:
         LEFT JOIN read_parquet('{(g / 'obs_rain_daily').as_posix()}/month=*/part-*.parquet', hive_partitioning=true) p
           ON p.station_id = t.station_id AND p.day_sgt = t.issue_date_sgt - 1 AND p.is_final AND p.is_label_valid
         WHERE t.lead_d BETWEEN 1 AND 5
+        ORDER BY t.issue_time, t.station_id, t.lead_d   -- join song song không giữ thứ tự: cố định để fit tất định
     """)
     names = [d[0] for d in cur.description]
     raw = cur.fetchnumpy()

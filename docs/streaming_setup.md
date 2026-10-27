@@ -361,7 +361,7 @@ gộp, `lead_d` one-hot. Lưu JSON (không pickle) để job Spark (không có n
 ```
 models/cal-v1-pooled/
   CURRENT                                   tên phiên bản mặc định cho job áp mô hình
-  cal-v1-pooled-20250930-c7ae11d8/
+  cal-v1-pooled-20250930-b904873f/
     model.json        model_version, method, leads, models, features (thứ tự), feature_doc, scaler_mean/scale,
                       logit_coef/intercept, ols_coef/intercept (log1p), smear, threshold_f1, train_end,
                       train_fingerprint (số hàng, trạm, khoảng ngày, tổng mưa), phiên bản sklearn/numpy, created_utc
@@ -369,7 +369,10 @@ models/cal-v1-pooled/
                       bản gộp trạm, min_n, khoảng ngày nguồn
 ```
 
-Phiên bản = `cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số>`. 14 feature: `log1p_fcst_<m>` cho 5 mô hình
+Phiên bản = `cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số>`, tất định: `baseline.load` sắp hàng theo
+(issue_time, station_id, lead_d). Trước khi sửa, LEFT JOIN song song của DuckDB trả hàng theo thứ tự khác nhau giữa các lần
+chạy, hệ số lệch ~1e-14 và mã sha đổi mỗi lần huấn luyện (các phiên bản `c7ae11d8`, `c0ba4ceb` cũ là cùng một mô hình; kết
+quả `baseline.py` in ra không đổi). 14 feature: `log1p_fcst_<m>` cho 5 mô hình
 (thiếu → trung bình các log1p còn lại), `sin_month`, `cos_month`, `log1p_obs_rain_{24,72,168}h`, `obs_missing`,
 `lead_d_{1..5}`. `models/` **không commit** (chỉ commit code và tài liệu); dựng lại bằng lệnh trên (vài giây).
 
@@ -378,7 +381,8 @@ Kiểm (2026-10-27, dữ liệu mục 11.3):
 | Kiểm | Kết quả |
 |---|---|
 | `train_model.py`: đọc lại `model.json`, áp bằng numpy so với `fit_cal` trên 310 245 hàng train + test | max \|Δp\| = 0, max \|Δ lượng\| = 0 |
-| `baseline.py` trước và sau khi tách `fit_cal` (HEAD 13e46a1 và bản mới, cùng dữ liệu, `--out` ra thư mục tạm) | file kết quả **giống hệt** |
+| `baseline.py` trước và sau khi tách `fit_cal` (13e46a1 và bản mới, cùng dữ liệu, `--out logs/…`) | file kết quả **giống hệt** |
+| Huấn luyện hai lần liên tiếp | cùng phiên bản `b904873f`, `model.json` giống hệt (trừ `created_utc`) |
 | `baseline.py` mới so với `docs/baseline_results.md` đã commit | chỉ khác một dòng ghi chú clim-long (19% so với 23% ngày có dữ liệu trước 2025-09-30; cả hai đều bỏ qua clim-long); mọi số liệu giống |
 | `model.json` áp trên tập đánh giá test (2025-10-01 → 2026-10-25, 128 926 hàng) | BSS hạn 1–5: 0,236 / 0,219 / 0,199 / 0,184 / 0,171, gộp 0,202; AUC 0,776 / 0,767 / 0,748 / 0,745 / 0,738, gộp 0,755; MAE gộp 5,43 mm, đúng bằng dòng `cal-v1-pooled` của `docs/baseline_results.md` |
 
@@ -422,6 +426,12 @@ docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spa
 
 ### 11.3 Kiểm chứng: replay tháng 9/2026 (2026-10-27, Codespace mục 8.1)
 
+Số liệu dưới đây là lần chạy lại toàn bộ sau khi Codespace khởi động lại (dữ liệu `data/`, `models/` còn nguyên; chỉ log tạm
+mất), từ batch tới kiểm chứng, với mô hình `b904873f`. Log từng bước ở `logs/` (gitignore): `00_merge_fcst.log`,
+`01_bronze_stats_*.log`, `1_<script>.log`, `2_baseline_*.{md,log}` và `2_baseline_diff.log`, `3_train_model.log`,
+`3_test_metrics.log`, `4_replay_*.log`, `4_job_*.log`, `4_docker_stats*.log`, `5_verify_*.log`, `6_*.log`; script phụ trợ ở
+`logs/tools/`.
+
 **Dữ liệu nguồn.** Bronze từ máy chính, gộp vào bản trong Codespace (bản đã có thì giữ): `bronze_raw.zip` (raw JSON NEA
 2016-12 → 2026-10-26; gộp theo ngày, ngày đã hoàn tất giữ nguyên, 3 ngày dở dang do backfill bị ngắt thay bằng bản zip) rồi
 `backfill_nea_rainfall.py --start 2024-01-25 --end 2026-10-26` dựng bronze từ raw (không gọi API, 701 ngày, 0 lỗi);
@@ -455,10 +465,10 @@ python scripts/verify_serving.py --start 2026-09-01 --end 2026-09-30            
 | Bước | Thời gian / khối lượng |
 |---|---|
 | Replay obs / fcst | 2 287 847 bản ghi 60 s; 1 382 400 bản ghi 64 s; 0 lỗi giao nhận |
-| Job obs.rain | 10 phút 38 s, 46 lô × ≤ 50 000 (lô 11,8–28,4 s) |
-| Job fcst.nwp | 4 phút 14 s, 14 lô × ≤ 100 000 (13,8–28,4 s) |
-| Job serve/score | 1 phút 05 s: serve 66 ngày phát hành, 41 230 dự báo, 29,3 s; score 8 724 (trạm, ngày), 166 287 điểm, 2 113 cửa sổ skill, 15,6 s |
-| `docker stats` (mỗi ~4 s) | Spark đỉnh 1 879 MiB / 2 300 MB (cuối job obs), CPU 384%; Kafka 558 MiB / 1 GiB, CPU 168%; job serve/score đỉnh 1 485 MiB |
+| Job obs.rain | 11 phút 00 s, 46 lô × ≤ 50 000 (lô 11,7–26,8 s) |
+| Job fcst.nwp | 4 phút 07 s, 14 lô × ≤ 100 000 (14,0–26,7 s) |
+| Job serve/score | 1 phút 01 s: serve 66 ngày phát hành, 41 230 dự báo, 27,2 s; score 8 724 (trạm, ngày), 166 287 điểm, 2 113 cửa sổ skill, 13,7 s |
+| `docker stats` (mỗi ~4 s, 239 mẫu) | Spark đỉnh 1 829 MiB / 2 300 MB (cuối job obs), CPU 377%; Kafka 539 MiB / 1 GiB, CPU 193% |
 
 `verify_streaming_vs_gold.py`: **13 PASS, 0 FAIL** (8 quan trắc + 5 dự báo, như mục 9.1; bronze 2 287 847 / 1 382 400 dòng,
 `revision_count > 0` = 0).
@@ -467,16 +477,16 @@ python scripts/verify_serving.py --start 2026-09-01 --end 2026-09-30            
 
 | Kiểm | Kết quả |
 |---|---|
-| 1. `model.json` = `baseline.fit_cal` huấn luyện lại (train + test, 310 245 hàng) | max \|Δ\| 2,5e-13 |
+| 1. `model.json` = `baseline.fit_cal` huấn luyện lại (train + test, 310 245 hàng) | max \|Δ\| 0 |
 | 2. Mọi hàng `training_set` hạn 1–5 (ngày mục tiêu 3/8 → 30/9) có trong `forecast_out` | 24 950 / 24 950, thiếu 0 |
-| 2. `forecast_out` hạn 1–5 = `baseline.fit_cal` | max \|Δp\| 4,9e-15, \|Δ lượng kỳ vọng\| 2,7e-14, \|Δ trung vị\| 4,3e-14 |
+| 2. `forecast_out` hạn 1–5 = `baseline.fit_cal` | max \|Δp\| 2,2e-16, \|Δ lượng kỳ vọng\| 8,9e-15, \|Δ trung vị\| 3,6e-15 |
 | 2. confidence normal, đúng `model_version` | 0 sai |
 | 3. `raw-clim-shrink-v1` (hạn 6–7, 11 210 hàng) = dự báo thô batch kéo về `baseline.Clim` | \|Δp\| 0, \|Δ lượng\| 0; số mô hình / confidence sai 0 |
 | 3. `p_clim` = `baseline.Clim('smooth')` (39 235 hàng) | \|Δ\| 0 |
 | 4. `scores`: tập khóa (trạm, ngày, source, hạn) | 164 670 ở cả hai phía, 0 chỉ ở một phía (7 source) |
-| 4. `scores`: p = baseline, `y_ge_1` / `obs_mm` = nhãn batch | max \|Δp\| 4,9e-15; nhãn sai 0 |
+| 4. `scores`: p = baseline, `y_ge_1` / `obs_mm` = nhãn batch | max \|Δp\| 2,2e-16; nhãn sai 0 |
 | 5. `skill_rolling`: tập cửa sổ (kết thúc 1–30/9) | 990 ở cả hai phía |
-| 5. Brier, BSS, AUC (`sklearn.roc_auc_score`), n | max \|Δ\| Brier 7,2e-16, BSS 8,0e-15, AUC 2,2e-16; n sai 0 |
+| 5. Brier, BSS, AUC (`sklearn.roc_auc_score`), n | max \|Δ\| Brier 7,2e-16, BSS 8,4e-15, AUC 2,2e-16; n sai 0 |
 
 **10 PASS, 0 FAIL** (16 phút: tính lại bằng numpy từng hàng).
 
