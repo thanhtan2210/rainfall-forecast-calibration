@@ -16,7 +16,7 @@ Watermark chỉ giới hạn state của dedup, không loại dữ liệu; tính
 khóa bị chạm (bản ghi đến muộn / replay chạy chồng đều được phản ánh). `is_final` do job chốt 06:00 SGT D+1 đặt
 (chưa cài đặt trong bước này; cột luôn false).
 
-  spark-submit --master local[2] --conf spark.driver.memory=1536m --packages <delta,kafka> streaming_obs_rain.py \
+  spark-submit --master local[2] --conf spark.driver.memory=1g --packages <delta,kafka> streaming_obs_rain.py \
       [--trigger available-now|10 seconds] [--starting-offsets earliest] [--reset]
 """
 import argparse

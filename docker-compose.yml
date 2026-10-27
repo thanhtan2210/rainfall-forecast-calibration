@@ -1,5 +1,5 @@
 # Hạ tầng streaming tối thiểu (docs/streaming_setup.md): Kafka 1 broker KRaft + Spark local[2] với Delta Lake.
-# Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver 1536 MB.
+# Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver heap 1 GB.
 #
 #   docker compose up -d                     # dựng và chạy
 #   python scripts/create_topics.py          # tạo 4 topic (chạy lại được)
@@ -31,6 +31,7 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data   # mặc định của image là /tmp/kafka-logs (mất khi tạo lại container)
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:

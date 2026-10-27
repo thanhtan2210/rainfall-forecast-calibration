@@ -32,13 +32,13 @@ def main() -> None:
     if not args.describe:
         new = [NewTopic(t, num_partitions=n, replication_factor=1, config=cfg)
                for t, (n, cfg) in TOPICS.items() if t not in existing]
-        for t, f in admin.create_topics(new).items():
+        for t, f in (admin.create_topics(new) if new else {}).items():
             f.result()
             print(f"đã tạo {t}")
         inc = [ConfigResource(ConfigResource.Type.TOPIC, t, incremental_configs=[
                    ConfigEntry(k, v, incremental_operation=AlterConfigOpType.SET) for k, v in cfg.items()])
                for t, (_, cfg) in TOPICS.items() if t in existing]
-        for r, f in admin.incremental_alter_configs(inc).items():
+        for r, f in (admin.incremental_alter_configs(inc) if inc else {}).items():   # danh sách rỗng → ValueError
             f.result()
             print(f"đã cập nhật cấu hình {r.name}")
         for t, (n, _) in TOPICS.items():
