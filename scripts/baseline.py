@@ -36,6 +36,7 @@ docs/baseline_notes.md nếu có.
   .venv/Scripts/python scripts/baseline.py [--train-end 2025-09-30] [--test-start 2025-10-01] [--out docs/baseline_results.md]
 """
 import argparse
+import io
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -92,6 +93,7 @@ def load(data: Path) -> dict[str, np.ndarray]:
         LEFT JOIN read_parquet('{(g / 'obs_rain_daily').as_posix()}/month=*/part-*.parquet', hive_partitioning=true) p
           ON p.station_id = t.station_id AND p.day_sgt = t.issue_date_sgt - 1 AND p.is_final AND p.is_label_valid
         WHERE t.lead_d BETWEEN 1 AND 5
+        ORDER BY t.issue_time, t.station_id, t.lead_d   -- join song song không giữ thứ tự: cố định để fit tất định
     """)
     names = [d[0] for d in cur.description]
     raw = cur.fetchnumpy()
@@ -173,6 +175,25 @@ def features(d, idx, lead_onehot=False):
     return np.column_stack(cols)
 
 
+def fit_cal(d, y, rows_tr, rows_te, lead_onehot):
+    """cal-v1 / cal-v1-pooled: logistic cho P(≥ 1 mm) + OLS trên log1p(mưa), feature chuẩn hóa. Trả (xác suất, lượng
+    trung vị, lượng trung bình có smearing, ngưỡng F1 trên train, hệ số smearing, (scaler, logistic, ols)) cho rows_te.
+    Dùng chung cho báo cáo baseline và scripts/train_model.py (mô hình lưu ra models/)."""
+    sc = StandardScaler().fit(features(d, rows_tr, lead_onehot))
+    Xtr = sc.transform(features(d, rows_tr, lead_onehot))
+    lr = LogisticRegression(max_iter=5000).fit(Xtr, y[rows_tr])
+    ols = LinearRegression().fit(Xtr, np.log1p(d["rain_mm"][rows_tr]))
+    smear = float(np.mean(np.exp(np.log1p(d["rain_mm"][rows_tr]) - ols.predict(Xtr))))
+    X = sc.transform(features(d, rows_te, lead_onehot))
+    pl = ols.predict(X)
+    return (lr.predict_proba(X)[:, 1], np.maximum(np.expm1(pl), 0), np.maximum(np.exp(pl) * smear - 1, 0),
+            best_f1_threshold(lr.predict_proba(Xtr)[:, 1], y[rows_tr]), smear, (sc, lr, ols))
+
+
+FEATURE_NAMES = ([f"log1p_fcst_{m}" for m in MODELS] + ["sin_month", "cos_month", "log1p_obs_rain_24h",
+                 "log1p_obs_rain_72h", "log1p_obs_rain_168h", "obs_missing"])  # + lead_d_1..5 khi gộp hạn
+
+
 def best_f1_threshold(p, y):
     best, thr = -1, 0.5
     for t in np.arange(0.05, 0.96, 0.01):
@@ -244,7 +265,8 @@ def reliability(ev, y, probs: dict, outdir: Path) -> str:
 
 def main() -> None:
     global MODELS
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--train-end", default="2025-09-30")
@@ -320,15 +342,7 @@ def main() -> None:
     methods["persist"] = ((d["prev_rain_mm"] >= 1).astype(float), d["prev_rain_mm"], d["prev_rain_mm"], 0.5)
 
     def fit(rows_tr, rows_te, lead_onehot):
-        sc = StandardScaler().fit(features(d, rows_tr, lead_onehot))
-        Xtr = sc.transform(features(d, rows_tr, lead_onehot))
-        lr = LogisticRegression(max_iter=5000).fit(Xtr, y[rows_tr])
-        ols = LinearRegression().fit(Xtr, np.log1p(d["rain_mm"][rows_tr]))
-        smear = float(np.mean(np.exp(np.log1p(d["rain_mm"][rows_tr]) - ols.predict(Xtr))))
-        X = sc.transform(features(d, rows_te, lead_onehot))
-        pl = ols.predict(X)
-        return (lr.predict_proba(X)[:, 1], np.maximum(np.expm1(pl), 0), np.maximum(np.exp(pl) * smear - 1, 0),
-                best_f1_threshold(lr.predict_proba(Xtr)[:, 1], y[rows_tr]), smear)
+        return fit_cal(d, y, rows_tr, rows_te, lead_onehot)[:5]
 
     def fit_min(rows_tr, rows_te):
         x = np.log1p(mean_fc).reshape(-1, 1)

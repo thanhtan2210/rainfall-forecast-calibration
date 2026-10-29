@@ -37,6 +37,7 @@ Dùng:
   python scripts/check_openmeteo_previous_runs.py --model ecmwf_ifs025 --resolution-h 3 --start ... --end ...
 """
 import argparse
+import io
 import json
 import sys
 import time
@@ -85,7 +86,8 @@ def block_end(v: datetime, res_h: int) -> datetime:
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True)
     ap.add_argument("--start", required=True, help="YYYY-MM-DD (UTC)")

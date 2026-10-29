@@ -21,6 +21,7 @@ trạm không có bản ghi, Delta (ghi Parquet, ghi đè theo phân vùng).
   .venv/Scripts/python scripts/transform_obs_rain.py [--start YYYY-MM-DD] [--end YYYY-MM-DD]
 """
 import argparse
+import io
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -43,7 +44,8 @@ def processed_days(bronze: Path) -> list[date]:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--start", help="chỉ xử lý event_date_sgt ≥ ngày này (mặc định: tất cả)")

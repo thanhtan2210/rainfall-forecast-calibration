@@ -12,7 +12,7 @@
   .venv/Scripts/python scripts/verify_gold.py [--seed 7]
 """
 import argparse
-import importlib.util
+import io
 import json
 import random
 import sys
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import duckdb
 import pyarrow.dataset as ds
+
+from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 SGT = timezone(timedelta(hours=8))
@@ -36,10 +38,7 @@ def check(ok: bool, msg: str) -> None:
 
 
 def load_backfill_module():
-    spec = importlib.util.spec_from_file_location("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
 
 
 # ---------- đọc NEA thô -----------------------------------------------------------------------
@@ -86,7 +85,8 @@ def raw_window_sum(raw_dir: Path, station: str, end_sgt: datetime, hours: int) -
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--raw-dir", default=str(ROOT / "data/raw/nea/rainfall"))

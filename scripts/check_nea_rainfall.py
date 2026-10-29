@@ -15,6 +15,7 @@ API key (tùy chọn, tăng hạn mức): biến môi trường DATA_GOV_SG_API_
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
@@ -243,7 +244,8 @@ def build_dates(args: argparse.Namespace) -> list[date]:
 def main() -> None:
     # Console Windows mặc định cp1252, không in được tiếng Việt.
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--start", help="YYYY-MM-DD (mặc định: 13 ngày trước)")
     parser.add_argument("--end", help="YYYY-MM-DD (mặc định: hôm nay, giờ SGT)")

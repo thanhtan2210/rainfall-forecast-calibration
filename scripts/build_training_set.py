@@ -18,6 +18,7 @@ Thiết kế biến thể 'latest' (Q2) và feature toàn đảo chưa làm.
   .venv/Scripts/python scripts/build_training_set.py
 """
 import argparse
+import io
 import sys
 from pathlib import Path
 
@@ -30,7 +31,8 @@ OBS_CUTOFF_MIN = 10  # obs_cutoff = issue_time − 10 phút
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     args = ap.parse_args()

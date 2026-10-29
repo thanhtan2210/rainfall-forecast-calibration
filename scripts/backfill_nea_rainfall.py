@@ -26,6 +26,7 @@ Dùng (cần pyarrow: .venv/Scripts/python):
   python scripts/backfill_nea_rainfall.py --start 2026-10-01 --end 2026-10-03 --sleep 1.8
 """
 import argparse
+import io
 import json
 import os
 import sys
@@ -244,7 +245,8 @@ def day_done(bronze: Path, day: date) -> bool:
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8")
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start", default="2016-12-01", help="YYYY-MM-DD (mặc định 2016-12-01)")
     ap.add_argument("--end", help="YYYY-MM-DD (mặc định: hôm qua, giờ SGT)")

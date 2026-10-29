@@ -11,7 +11,7 @@ diện (ô nhiều trạm nhất), ghi số giờ khác null, lead lớn nhất 
 Kết quả: data/interim/single_runs_coverage.json (+ bảng tóm tắt in ra).
 """
 import argparse
-import importlib.util
+import io
 import json
 import statistics
 import sys
@@ -22,6 +22,8 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from script_utils import load_script
+
 ROOT = Path(__file__).resolve().parents[1]
 UTC = timezone.utc
 URL = "https://single-runs-api.open-meteo.com/v1/forecast"
@@ -29,10 +31,7 @@ NEED_LEAD_H = 196
 
 
 def load_om():
-    spec = importlib.util.spec_from_file_location("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
 
 
 def call(params: dict) -> dict:
@@ -58,7 +57,8 @@ def call(params: dict) -> dict:
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start", default="2026-04-15")
     ap.add_argument("--end", help="mặc định hôm qua (UTC)")

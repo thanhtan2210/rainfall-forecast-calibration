@@ -16,8 +16,9 @@ Theo docs/data_flows.md mục 3. Mỗi lần chạy (Task Scheduler gọi mỗi 
      Gió u/v tính từ tốc độ + hướng như backfill.
   Chạy lại không tạo dữ liệu trùng: file của (mô hình, init) đã có thì bỏ qua; ghi bằng đổi tên file tạm.
 
-Đích ghi là `ParquetSink` (nhận danh sách message {key, value} cho mỗi lần chạy). Chuyển sang Kafka sau này =
-viết `KafkaSink` có cùng hàm `has_run`/`write_run` (key = cell_id, value = JSON của bản ghi), logic phía trên không đổi.
+Đích ghi là `ParquetSink` (nhận danh sách message {key, value} cho mỗi lần chạy). Với --kafka, `MultiSink` ghi bronze
+rồi `KafkaSink` gửi cùng message vào `fcst.nwp` (key cell_id) và một bản ghi `fcst.nwp.runs` (key model); lỗi Kafka chỉ
+cảnh báo, lượt sau gửi bù (đánh dấu data/live/kafka_sent/*.ok).
 
 Trạng thái: data/live/collector_status.json (lần chạy cuối, lần chạy mới nhất mỗi mô hình) và
 data/logs/collect_openmeteo_live.log. `--status` in tóm tắt và thoát với mã 1 nếu thu thập đã dừng quá --stale-hours.
@@ -29,7 +30,7 @@ data/logs/collect_openmeteo_live.log. `--status` in tóm tắt và thoát với 
 """
 import argparse
 import http.client
-import importlib.util
+import io
 import json
 import logging
 import math
@@ -44,6 +45,8 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 UTC = timezone.utc
@@ -70,10 +73,7 @@ RUNS_SCHEMA = pa.schema([
 
 
 def load_backfill_module():
-    spec = importlib.util.spec_from_file_location("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_script("om_backfill", ROOT / "scripts/backfill_openmeteo_previous_runs.py")
 
 
 def http_json(url: str, retries: int = 4):
@@ -142,6 +142,61 @@ class ParquetSink:
         tmp = path.with_name(path.name + ".tmp")
         pq.write_table(table, tmp, compression="zstd")
         os.replace(tmp, path)
+
+
+class KafkaSink:
+    """Gửi mỗi lần chạy vào `fcst.nwp` (key cell_id) và `fcst.nwp.runs` (key model). Đánh dấu đã gửi bằng file
+    data/live/kafka_sent/<model>_<init>.ok sau khi broker xác nhận hết message; chưa có file thì lượt sau gửi lại."""
+
+    def __init__(self, state_dir: Path, bootstrap: str | None = None):
+        self.dir, self.bootstrap, self._sender = state_dir, bootstrap, None
+
+    def _marker(self, model: str, init: datetime) -> Path:
+        return self.dir / f"{model}_{init:%Y%m%dT%H}.ok"
+
+    def has_run(self, model: str, init: datetime) -> bool:
+        return self._marker(model, init).exists()
+
+    def write_run(self, model: str, init: datetime, messages: list[dict], run_info: dict) -> int:
+        if self._sender is None:
+            from kafka_common import BOOTSTRAP, KafkaSender
+            self._sender = KafkaSender(self.bootstrap or BOOTSTRAP, "collect-openmeteo-live")
+        self._sender.errors.clear()
+        for m in messages:
+            self._sender.send("fcst.nwp", m["key"], m["value"])
+        info = {k: run_info.get(k) for k in ("model", "meta_name", "init_time", "availability_time", "modification_time",
+                                              "data_end_time", "update_interval_s", "temporal_resolution_s", "detected_time")}
+        self._sender.send("fcst.nwp.runs", model, info)
+        bad = self._sender.flush(60)
+        if bad:
+            raise RuntimeError(f"{bad} message lỗi giao nhận: {self._sender.errors[:2]}")
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._marker(model, init).write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+        return len(messages)
+
+
+class MultiSink:
+    """Ghi bronze Parquet trước, rồi gửi Kafka. Lỗi Kafka KHÔNG làm hỏng lượt chạy: bronze vẫn có, lượt sau (cửa sổ bù
+    --catchup-hours) tải lại lần chạy đó và chỉ gửi phần còn thiếu."""
+
+    def __init__(self, parquet: ParquetSink, kafka: KafkaSink):
+        self.parquet, self.kafka = parquet, kafka
+        self.kafka_failed: list[str] = []
+
+    def has_run(self, model: str, init: datetime) -> bool:
+        return self.parquet.has_run(model, init) and self.kafka.has_run(model, init)
+
+    def write_run(self, model: str, init: datetime, messages: list[dict], run_info: dict) -> int:
+        n = len(messages)
+        if not self.parquet.has_run(model, init):
+            n = self.parquet.write_run(model, init, messages, run_info)
+        try:
+            self.kafka.write_run(model, init, messages, run_info)
+            log.info("%s %s: đã gửi Kafka (fcst.nwp + fcst.nwp.runs)", model, init.isoformat())
+        except Exception as e:  # noqa: BLE001
+            self.kafka_failed.append(f"{model} {init:%Y-%m-%dT%HZ}: {e}")
+            log.warning("%s %s: chưa gửi được Kafka (%s); sẽ thử lại ở lượt sau", model, init.isoformat(), e)
+        return n
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -234,7 +289,7 @@ def run_once(args, sink: ParquetSink, cells: dict) -> dict:
                     log.error("%s %s lỗi: %s", model, init.isoformat(), e)
                 continue
             is_latest = init == latest
-            run_info = {"model": model, "init_time": init, "availability_time": to_dt(meta["last_run_availability_time"]) if is_latest else None,
+            run_info = {"model": model, "meta_name": META[model], "init_time": init, "availability_time": to_dt(meta["last_run_availability_time"]) if is_latest else None,
                         "modification_time": to_dt(meta.get("last_run_modification_time")) if is_latest else None,
                         "data_end_time": to_dt(meta.get("data_end_time")) if is_latest else None,
                         "update_interval_s": int(interval.total_seconds()),
@@ -283,7 +338,7 @@ def print_status(status_file: Path, stale_hours: float) -> int:
 
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):  # pythonw (Task Scheduler) có thể không có stdout/stderr
-        if stream is not None:
+        if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
@@ -292,6 +347,8 @@ def main() -> None:
     ap.add_argument("--catchup-hours", type=int, default=48, help="bù các lần chạy lỡ trong khoảng này")
     ap.add_argument("--forecast-days", type=int, default=9, help="số ngày dự báo lưu (≥ 9 để phủ hết ngày thứ 7)")
     ap.add_argument("--sleep", type=float, default=1.0)
+    ap.add_argument("--kafka", action="store_true", help="ngoài bronze còn gửi vào fcst.nwp và fcst.nwp.runs "
+                    "(broker: biến môi trường KAFKA_BOOTSTRAP, mặc định localhost:9092)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--stale-hours", type=float, default=3.0)
@@ -325,12 +382,15 @@ def main() -> None:
     try:
         om = load_backfill_module()
         sink = ParquetSink(data / "bronze", om.SCHEMA)
+        if args.kafka:
+            sink = MultiSink(sink, KafkaSink(data / "live/kafka_sent"))
         status = run_once(args, sink, cells)
+        status["kafka_pending"] = list(getattr(sink, "kafka_failed", []))
     finally:
         lock.unlink(missing_ok=True)
     prev = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else {}
     out = {"last_finished": status["finished"], "last_success": status["finished"] if not status["errors"] else prev.get("last_success"),
-           "models": status["models"], "errors": status["errors"]}
+           "models": status["models"], "errors": status["errors"], "kafka_pending": status.get("kafka_pending", [])}
     if not args.dry_run:
         status_file.parent.mkdir(parents=True, exist_ok=True)
         status_file.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
