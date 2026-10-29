@@ -6,3 +6,4 @@ logs/
 *.zip
 models/
 .venv*/
+data/
