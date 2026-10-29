@@ -71,7 +71,7 @@ def fetch_collection_metadata(raw_dir: Path, api_key: str | None) -> None:
     if out.exists():
         return
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(http_get_json(COLLECTION_METADATA_URL, None, api_key), ensure_ascii=False, indent=1))
+    out.write_text(json.dumps(http_get_json(COLLECTION_METADATA_URL, None, api_key), ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def fetch_day(raw_dir: Path, day: date, api_key: str | None, sleep_s: float) -> str:
@@ -91,7 +91,7 @@ def fetch_day(raw_dir: Path, day: date, api_key: str | None, sleep_s: float) -> 
                 params["paginationToken"] = token
             body = http_get_json(RAINFALL_URL, params, api_key)
             page += 1
-            (day_dir / f"page-{page:04d}.json").write_text(json.dumps(body, ensure_ascii=False))
+            (day_dir / f"page-{page:04d}.json").write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
             if body.get("code") not in (0, None):
                 raise FetchError(f"API trả code={body.get('code')}: {body.get('errorMsg')}")
             token = (body.get("data") or {}).get("paginationToken")
@@ -99,13 +99,13 @@ def fetch_day(raw_dir: Path, day: date, api_key: str | None, sleep_s: float) -> 
                 break
             time.sleep(sleep_s)
     except FetchError as e:
-        (day_dir / "_error.json").write_text(json.dumps({"error": str(e), "pages_saved": page}, ensure_ascii=False))
+        (day_dir / "_error.json").write_text(json.dumps({"error": str(e), "pages_saved": page}, ensure_ascii=False), encoding="utf-8")
         return "error"
 
     (day_dir / "_error.json").unlink(missing_ok=True)
     # Ngày hôm nay (SGT) còn đang tích lũy nên không đánh dấu hoàn tất.
     if day < datetime.now(SGT).date():
-        (day_dir / "_complete").write_text(datetime.now(timezone.utc).isoformat())
+        (day_dir / "_complete").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
         return "complete"
     return "partial"
 
@@ -115,7 +115,7 @@ def parse_day(day_dir: Path) -> tuple[dict, dict]:
     stations: dict[str, dict] = {}
     readings: dict[tuple[str, str], float | None] = {}
     for page_file in sorted(day_dir.glob("page-*.json")):
-        body = json.loads(page_file.read_text())
+        body = json.loads(page_file.read_text(encoding="utf-8"))
         data = body.get("data")
         if not isinstance(data, dict) or "readings" not in data:
             raise ValueError(f"{page_file}: schema không như dự kiến, keys={list(body)}")
@@ -142,7 +142,7 @@ def analyze(raw_dir: Path) -> dict:
         day = day_dir.name.split("=", 1)[1]
         if (day_dir / "_error.json").exists():
             per_day.append({"date": day, "status": "error",
-                            "error": json.loads((day_dir / "_error.json").read_text())["error"]})
+                            "error": json.loads((day_dir / "_error.json").read_text(encoding="utf-8"))["error"]})
             continue
         stations, readings = parse_day(day_dir)
         station_meta.update(stations)
@@ -241,6 +241,9 @@ def build_dates(args: argparse.Namespace) -> list[date]:
 
 
 def main() -> None:
+    # Console Windows mặc định cp1252, không in được tiếng Việt.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--start", help="YYYY-MM-DD (mặc định: 13 ngày trước)")
     parser.add_argument("--end", help="YYYY-MM-DD (mặc định: hôm nay, giờ SGT)")
@@ -263,13 +266,13 @@ def main() -> None:
             status = fetch_day(raw_dir, day, api_key, args.sleep)
             print(f"{day}: {status}", file=sys.stderr)
             if status == "error":
-                print(f"  {json.loads((raw_dir / 'rainfall' / f'date={day}' / '_error.json').read_text())['error']}",
+                print(f"  {json.loads((raw_dir / 'rainfall' / f'date={day}' / '_error.json').read_text(encoding='utf-8'))['error']}",
                       file=sys.stderr)
             time.sleep(args.sleep)
 
     report = analyze(raw_dir)
     report_dir.mkdir(parents=True, exist_ok=True)
-    (report_dir / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    (report_dir / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print_report(report)
     if any(d["status"] == "error" for d in report["days"]):
         sys.exit(1)

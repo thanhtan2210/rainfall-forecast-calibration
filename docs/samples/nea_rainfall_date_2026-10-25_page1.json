@@ -1,0 +1,78 @@
+{
+ "code": 0,
+ "data": {
+  "stations": [
+   {
+    "id": "S218",
+    "deviceId": "S218",
+    "name": "Bukit Batok Street 34",
+    "location": {
+     "latitude": 1.36491,
+     "longitude": 103.75065
+    }
+   },
+   {
+    "id": "S80",
+    "deviceId": "S80",
+    "name": "Sembawang Meteorological Station",
+    "location": {
+     "latitude": 1.4247,
+     "longitude": 103.8201
+    }
+   },
+   {
+    "id": "S44",
+    "deviceId": "S44",
+    "name": "Nanyang Avenue",
+    "location": {
+     "latitude": 1.3458,
+     "longitude": 103.6817
+    }
+   }
+  ],
+  "readings": [
+   {
+    "timestamp": "2026-10-25T21:35:00+08:00",
+    "data": []
+   },
+   {
+    "timestamp": "2026-10-25T21:30:00+08:00",
+    "data": [
+     {
+      "stationId": "S218",
+      "value": 0.2
+     },
+     {
+      "stationId": "S80",
+      "value": 0.4
+     },
+     {
+      "stationId": "S44",
+      "value": 0.4
+     }
+    ]
+   },
+   {
+    "timestamp": "2026-10-25T21:25:00+08:00",
+    "data": [
+     {
+      "stationId": "S218",
+      "value": 0.2
+     },
+     {
+      "stationId": "S80",
+      "value": 0.4
+     },
+     {
+      "stationId": "S44",
+      "value": 0.4
+     }
+    ]
+   }
+  ],
+  "readingType": "TB1 Rainfall 5 Minute Total F",
+  "readingUnit": "mm",
+  "paginationToken": "b2Zmc2V0PTI1"
+ },
+ "errorMsg": ""
+}

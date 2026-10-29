@@ -1,0 +1,9 @@
+## Nhận xét chính
+
+*(Bản climatology ngắn 2024-01 → 2025-09; sẽ cập nhật khi NEA 2016–2023 tải xong. Mùa gió trong tập đánh giá chỉ có một năm, 2025-10 → 2026-10, nên chênh lệch giữa các mùa mang tính tham khảo.)*
+
+1. **Dự báo thô không dùng trực tiếp được, hiệu chỉnh cho lợi rõ.** BSS của mọi mô hình thô đều âm (−0,73 đến −1,32) và ROC AUC chỉ 0,59–0,62; các mô hình báo "≥ 1 mm" quá nhiều so với trạm (xác suất thô `frac-models` = 1 nhưng thực tế chỉ 50% ngày mưa, xem biểu đồ reliability). Sau hiệu chỉnh, BSS tăng lên khoảng 0,20 và AUC 0,75; MAE giảm từ 6,2–7,6 xuống 5,4 mm.
+2. **Đồng thuận giữa các mô hình có ích hơn bản thân giá trị mưa.** `frac-models` (tỷ lệ mô hình dự báo ≥ 1 mm) có AUC 0,70, cao hơn hẳn từng mô hình (0,59–0,62) và trung bình mô hình (0,60), nhưng vẫn chưa được hiệu chỉnh (BSS −0,56).
+3. **Mô hình tối giản gần bằng mô hình đầy đủ.** `mos-min` (logistic chỉ trên trung bình mô hình) đạt BSS 0,200 và AUC 0,748, so với 0,198/0,751 của `cal-v1` từng hạn và 0,202/0,755 của `cal-v1-pooled`. Tháng và mưa quan trắc gần như không thêm thông tin ở giai đoạn này; mô hình gộp hạn hơn một chút (+0,004 BSS), chênh lệch nhỏ.
+4. **Kỹ năng giảm đều theo hạn, thay đổi nhiều theo mùa.** BSS của `cal-v1` giảm từ 0,235 (hạn 1) xuống 0,165 (hạn 5). Theo mùa: Đông Bắc (12–3) cao nhất (≈ 0,31, AUC ≈ 0,78), Tây Nam (6–9) ≈ 0,22, giữa mùa 2 (10–11) ≈ 0,14, giữa mùa 1 (4–5) gần như không có kỹ năng (BSS ≈ 0,04, AUC ≈ 0,62; các mô hình thô ở đó có AUC ≈ 0,5). Yếu nhất là hạn 5 trong giữa mùa 2 (BSS 0,07).
+5. **Hiệu chỉnh tốt hơn climatology và persistence, và khá hiệu chuẩn.** Climatology ngắn gần như không có kỹ năng phân biệt (AUC ≈ 0,55) và không đơn điệu trên biểu đồ reliability (chỉ ~20 tháng dữ liệu, 16,6% mẫu dùng phương án dự phòng), persistence BSS −0,79. `cal-v1-pooled` bám đường chéo khá sát, lệch tối đa khoảng 0,08 so với đường chéo ở các khoảng xác suất có nhiều mẫu. Quy ước: MAE dùng trung vị, RMSE dùng trung bình (smearing).
