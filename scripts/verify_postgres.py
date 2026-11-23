@@ -20,7 +20,8 @@ from deltalake import DeltaTable
 from sync_postgres import ROOT, TABLES
 
 SUM_COLS = {"obs_daily": ["rain_mm", "n_readings"], "forecast": ["p_ge_1", "pred_mm", "pred_median_mm", "p_clim"],
-            "score": ["p_ge_1", "obs_mm", "brier"], "skill_rolling": ["brier", "bss", "auc", "n"]}
+            "score": ["p_ge_1", "obs_mm", "brier"], "skill_rolling": ["brier", "bss", "auc", "n"],
+            "qc": ["value", "n"]}
 
 
 def main() -> int:
@@ -37,6 +38,9 @@ def main() -> int:
 
     with psycopg.connect(os.environ["RF_PG_DSN"]) as conn:
         for name, (sub, part, _) in TABLES.items():
+            if not DeltaTable.is_deltatable(str(Path(args.data_dir) / "delta" / sub)):
+                print(f"(bỏ qua) {name}: chưa có bảng Delta")
+                continue
             dt = DeltaTable(str(Path(args.data_dir) / "delta" / sub))
             t = dt.to_pyarrow_table()
             pg_n, = conn.execute(f'SELECT count(*) FROM serving."{name}"').fetchone()

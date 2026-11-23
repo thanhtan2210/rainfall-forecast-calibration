@@ -20,6 +20,8 @@ TOPICS = {
     "ref.stations": (1, {"cleanup.policy": "compact", "min.cleanable.dirty.ratio": "0.1"}),
     "fcst.nwp": (3, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),
     "fcst.nwp.runs": (1, {"cleanup.policy": "compact", "min.cleanable.dirty.ratio": "0.1"}),
+    "obs.qc": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # cờ QC (scripts/obs_qc.py)
+    "alerts.rain": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),  # scripts/alert_heavy_rain.py
 }
 
 

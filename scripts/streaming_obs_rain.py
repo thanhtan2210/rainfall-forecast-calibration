@@ -88,6 +88,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--max-offsets-per-trigger", type=int, default=50000)
     ap.add_argument("--trigger", default="10 seconds", help="'available-now' (xử lý hết rồi thoát) hoặc chu kỳ, vd '10 seconds'")
     ap.add_argument("--reset", action="store_true", help="xóa checkpoint và bốn bảng Delta trước khi chạy")
+    ap.add_argument("--cellmap", default="/data/ref/station_cell_map", help="tọa độ trạm cho QC spatial (obs_qc.py)")
+    ap.add_argument("--qc-topic", default="obs.qc", help="topic Kafka cho cờ QC; '' = không gửi")
+    ap.add_argument("--no-qc", action="store_true", help="bỏ bước QC (silver/obs_qc)")
     return ap.parse_args(argv)
 
 
@@ -99,7 +102,11 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
             shutil.rmtree(base / sub, ignore_errors=True)
         shutil.rmtree(args.checkpoint, ignore_errors=True)
     paths = create_tables(spark, base)
-    stats = {"batches": 0, "records": 0, "finalized": 0}
+    stats = {"batches": 0, "records": 0, "finalized": 0, "qc_flags": 0}
+    qc_pairs = None
+    if not args.no_qc:
+        import obs_qc
+        qc_pairs = obs_qc.neighbor_pairs(spark, args.cellmap).cache()
 
     raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", args.bootstrap)
            .option("subscribe", args.topic).option("startingOffsets", args.starting_offsets)
@@ -195,6 +202,12 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
             n_final = gd.toDF().where(cond).count()
             if n_final:
                 gd.update(condition=cond, set={"is_final": F.lit(True), "finalized_time": F.current_timestamp()})
+        # 5. QC (chỉ gắn cờ): tính lại các ngày bị chạm từ silver 5 phút / giờ
+        n_qc = 0
+        if qc_pairs is not None:
+            days = [r[0] for r in s.select("day_sgt").distinct().collect()]
+            n_qc = obs_qc.update(spark, str(base), days, qc_pairs, args.bootstrap, args.qc_topic or None)
+            stats["qc_flags"] += n_qc
         n_s5, n_days = s.count(), daily.count()
         s.unpersist()
         batch.unpersist()
@@ -202,7 +215,7 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         stats["records"] += n_in
         stats["finalized"] += n_final
         print(f"[batch {batch_id}] {n_in:,} bản ghi → silver {n_s5:,} khóa, {n_days:,} (trạm, ngày) tính lại, "
-              f"{n_final:,} chốt, {time.time() - t0:.1f} s", flush=True)
+              f"{n_final:,} chốt, {n_qc:,} cờ QC, {time.time() - t0:.1f} s", flush=True)
 
     writer = parsed.writeStream.foreachBatch(process).option("checkpointLocation", args.checkpoint)
     if args.trigger == "available-now":

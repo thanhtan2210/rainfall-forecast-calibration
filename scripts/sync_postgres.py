@@ -38,6 +38,7 @@ TABLES = {
     "forecast": ("gold/forecast_out", "issue_month", ["station_id", "issue_time", "lead_d", "model_version", "selection"]),
     "score": ("gold/scores", "month", ["station_id", "target_day_sgt", "source", "lead_d"]),
     "skill_rolling": ("gold/skill_rolling", "month", ["window_end", "window_days", "source", "lead_d"]),
+    "qc": ("silver/obs_qc", "month", ["station_id", "check", "window_start"]),
 }
 
 
@@ -75,7 +76,7 @@ def ensure_table(cur, name: str, schema: pa.Schema, pk: list[str], part: str) ->
     have = {r[0] for r in cur.fetchall()}
     if not have:
         defs = ", ".join(f'"{f.name}" {pg_type(f.type)}' for f in schema)
-        cur.execute(f'CREATE TABLE serving."{name}" ({defs}, PRIMARY KEY ({", ".join(pk)}))')
+        cur.execute(f'CREATE TABLE serving."{name}" ({defs}, PRIMARY KEY ({", ".join(f"{chr(34)}{c}{chr(34)}" for c in pk)}))')
         cur.execute(f'CREATE INDEX ON serving."{name}" ("{part}")')
     else:
         for f in schema:
@@ -94,6 +95,8 @@ def copy_rows(cur, name: str, table: pa.Table) -> None:
 
 def sync_table(conn, delta_dir: Path, name: str, full: bool) -> dict:
     sub, part, pk = TABLES[name]
+    if not DeltaTable.is_deltatable(str(delta_dir / sub)):
+        return {"skipped": "chưa có bảng Delta"}
     dt = DeltaTable(str(delta_dir / sub))
     ver = dt.version()
     with conn.cursor() as cur:
