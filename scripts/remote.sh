@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Điều khiển Docker trên server từ máy local (Git Bash/Linux/macOS). Server là bản dữ liệu chính:
+#   ~/projects/rainfall-forecast-calibration/{data,models,.env} trên server — KHÔNG có code ở đó.
+# Code chỉ ở máy local: `build` gửi mã nguồn (bỏ data/, models/, .git, .venv) qua ssh để build image; docker-compose.yml
+# cũng được gửi qua stdin mỗi lần gọi, nên đường dẫn ./data, ./models trong compose tính theo thư mục project trên server.
+#
+#   scripts/remote.sh build                    # build rf-spark:local và rf-py:local từ code hiện tại (kể cả chưa commit)
+#   scripts/remote.sh up | down | ps | logs [svc]
+#   scripts/remote.sh py <script.py> [args]    # chạy script Python trong container py, ví dụ: py scripts/verify_gold.py
+#   scripts/remote.sh spark <cmd> [args]       # chạy trong container spark (giữ khóa chu kỳ: không chạy chồng với cron)
+#   scripts/remote.sh spark-d <cmd> [args]     # như trên nhưng chạy nền, KHÔNG giữ khóa (job chạy liên tục — tắt cron trước)
+#   scripts/remote.sh cycle                    # một chu kỳ: Spark (obs → fcst → serve) rồi đồng bộ Postgres
+#   scripts/remote.sh pg-setup                 # một lần: tạo database rainfall, role rf_writer/rf_reader, ghi .env
+#   scripts/remote.sh install-schedule | uninstall-schedule   # cron trên server (dòng có nhãn "# rainfall")
+#   scripts/remote.sh status                   # cron, chu kỳ gần nhất, producer, offset Kafka, RAM
+#   scripts/remote.sh dashboard | dashboard-stop   # Streamlit ở 127.0.0.1:8501 trên server
+#   scripts/remote.sh tunnel                   # ssh -L 9092 (Kafka) và 8501 (dashboard) về máy local
+#
+# Đổi server/thư mục: biến môi trường RF_HOST, RF_DIR (RF_DIR phải là đường dẫn tuyệt đối khi dùng install-schedule).
+set -euo pipefail
+
+HOST="${RF_HOST:-thanhtan@quantumenia}"
+DIR="${RF_DIR:-/home/thanhtan/projects/rainfall-forecast-calibration}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCK=/tmp/rf-cycle.lock                            # một JVM Spark tại một thời điểm (giới hạn container 2300 MB)
+PYRUN="docker run --rm --network host -u 1000:1000 --env-file .env -v $DIR/data:/app/data -v $DIR/models:/app/models rf-py:local"
+SPARK_CYCLE='docker exec rf-spark sh -c "SPARK_APP=/app/streaming_cycle.py /app/spark-submit-obs-rain.sh"'
+
+q() { printf '%q ' "$@"; }                         # trích dẫn đối số để đi qua ssh nguyên vẹn
+
+compose() {                                        # compose <đối số...>: chạy docker compose trên server
+  ssh "$HOST" "cd $DIR && test -d data && test -d models || { echo 'Thiếu data/ hoặc models/ trong $DIR' >&2; exit 1; }
+    docker compose -f - --project-directory . $(q "$@")" < "$REPO/docker-compose.yml"
+}
+
+build_image() {                                    # build_image <Dockerfile> <tag>
+  echo ">> build $2" >&2
+  tar -C "$REPO" --exclude=./data --exclude=./models --exclude=./.git --exclude='./.venv*' \
+      --exclude='__pycache__' --exclude='*.pyc' --exclude=./.env -cf - . \
+    | ssh "$HOST" "docker build -q -f $1 -t $2 -"
+}
+
+cycle_cmd() {                                      # lệnh shell của một chu kỳ (dùng cho `cycle` và cron)
+  echo "cd $DIR && touch .env && mkdir -p data/logs && flock -n $LOCK sh -c '$SPARK_CYCLE >> data/logs/cycle.log 2>&1 && $PYRUN python scripts/sync_postgres.py >> data/logs/sync.log 2>&1'"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  build)          build_image docker/Dockerfile.spark rf-spark:local
+                  build_image docker/Dockerfile.py rf-py:local ;;
+  up)             compose up -d "$@" ;;
+  down)           compose down "$@" ;;
+  ps)             compose ps "$@" ;;
+  logs)           compose logs --tail 100 "$@" ;;
+  py)             compose run --rm -T py python "$@" ;;
+  spark)          ssh "$HOST" "flock -w 1800 $LOCK docker exec rf-spark $(q "$@")" ;;
+  spark-d)        compose exec -d spark "$@" ;;
+  cycle)          ssh "$HOST" "$(cycle_cmd) ; rc=\$?; tail -1 $DIR/data/logs/cycle.jsonl; tail -1 $DIR/data/logs/sync.log; exit \$rc" ;;
+  pg-setup)
+    ssh "$HOST" bash -s -- "$DIR" <<'EOF'
+set -euo pipefail
+cd "$1"; touch .env; chmod 600 .env
+if grep -q '^RF_PG_DSN=' .env; then echo "đã có RF_PG_DSN trong .env — bỏ qua"; exit 0; fi
+pw() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
+W=$(pw); R=$(pw)
+psql() { docker exec -i postgres psql -U admin -v ON_ERROR_STOP=1 -q "$@"; }
+psql -d postgres <<SQL
+CREATE ROLE rf_writer LOGIN PASSWORD '$W';
+CREATE ROLE rf_reader LOGIN PASSWORD '$R';
+CREATE DATABASE rainfall OWNER rf_writer;
+SQL
+psql -d rainfall <<SQL
+REVOKE ALL ON DATABASE rainfall FROM PUBLIC;
+GRANT CONNECT ON DATABASE rainfall TO rf_writer, rf_reader;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+SQL
+{ echo "RF_PG_DSN=postgresql://rf_writer:$W@localhost:5432/rainfall"
+  echo "RF_PG_READER_DSN=postgresql://rf_reader:$R@localhost:5432/rainfall"; } >> .env
+echo "đã tạo database rainfall, role rf_writer/rf_reader; mật khẩu ghi vào $1/.env (600)"
+EOF
+    ;;
+  install-schedule)
+    lines="*/15 * * * * $(cycle_cmd) # rainfall
+7 * * * * cd $DIR && flock -n /tmp/rf-openmeteo.lock $PYRUN python scripts/collect_openmeteo_live.py --kafka >> data/logs/openmeteo.log 2>&1 # rainfall
+30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
+    ssh "$HOST" "{ crontab -l 2>/dev/null | grep -v '# rainfall\$' || true; cat; } | crontab - && crontab -l | grep '# rainfall'" <<< "$lines" ;;
+  uninstall-schedule)
+    ssh "$HOST" "crontab -l 2>/dev/null | grep -v '# rainfall\$' | crontab - ; echo 'đã gỡ các dòng # rainfall'" ;;
+  status)
+    ssh "$HOST" bash -s -- "$DIR" <<'EOF'
+cd "$1"
+echo "== cron";   crontab -l 2>/dev/null | grep '# rainfall' | cut -c1-90 || echo "(chưa cài)"
+echo "== chu kỳ gần nhất"
+python3 - data/logs/cycle.jsonl <<'PY' || echo "(chưa có)"
+import json, sys
+from datetime import datetime, timezone
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8").read().splitlines()[-3:] if l.strip()]
+for r in rows:
+    steps = " ".join("%s:%s" % (k, v.get("records", v.get("forecasts_new", v.get("error", "")))) for k, v in r["steps"].items())
+    print(r["started"], r["status"], "%ss" % r["seconds"], steps)
+age = (datetime.now(timezone.utc) - datetime.fromisoformat(rows[-1]["started"])).total_seconds() / 60
+print("chu kỳ cuối cách đây %.0f phút%s" % (age, "  ⚠ QUÁ 45 PHÚT" if age > 45 else ""))
+PY
+echo "== đồng bộ Postgres"; tail -n 1 data/logs/sync.log 2>/dev/null || echo "(chưa có)"
+echo "== producer NEA"; docker ps --filter name=rf-nea-producer --format '{{.Status}}'; docker logs --tail 2 rf-nea-producer 2>&1 | cut -c1-150
+echo "== offset Kafka"; docker exec rf-kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:19092 2>/dev/null | tr '\n' ' '; echo
+echo "== RAM"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep rf-
+EOF
+    ;;
+  dashboard)      compose run -d --rm --name rf-dashboard py streamlit run scripts/dashboard.py \
+                    --server.port 8501 --server.address 127.0.0.1 --server.headless true
+                  echo "Dashboard: scripts/remote.sh tunnel rồi mở http://localhost:8501" ;;
+  dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
+  tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
+                  ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
+  *)              sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 1 ;;
+esac

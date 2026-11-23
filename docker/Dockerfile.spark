@@ -1,0 +1,7 @@
+# Image Spark có sẵn code job streaming (scripts/ → /app). Code nằm trong image, không nằm trên đĩa server;
+# dữ liệu (/data/delta, /models, /data/ref/station_cell_map) mount từ thư mục project trên server (docker-compose.yml).
+# Build qua scripts/remote.sh build (gửi ngữ cảnh build từ máy local qua ssh).
+FROM apache/spark:3.5.3-scala2.12-java17-python3-ubuntu
+USER root
+COPY scripts/ /app/
+RUN chmod +x /app/*.sh

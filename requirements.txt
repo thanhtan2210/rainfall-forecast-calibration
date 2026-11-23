@@ -6,7 +6,7 @@
 numpy==2.5.4                # Codespace
 scikit-learn==1.9.1         # Codespace
 pyarrow==26.0.0             # Codespace
-duckdb==2.0.0               # Codespace
+duckdb==1.5.6               # Codespace dùng 2.0.0; 2.0.x cần AVX2 → crash (SIGILL) trên server quantumenia (i3-3217U)
 confluent-kafka==2.16.0     # Codespace
 deltalake==1.6.6            # Codespace
 scipy==1.18.1               # chưa đối chiếu; logistic regression (lbfgs) của scikit-learn dùng scipy
@@ -16,3 +16,5 @@ pandas==3.1.0               # chưa đối chiếu; dashboard
 matplotlib==3.11.2          # chưa đối chiếu; biểu đồ reliability
 streamlit==1.66.1           # chưa đối chiếu; dashboard
 tzdata==2026.5              # chưa đối chiếu
+psycopg==3.3.9              # lớp phục vụ Postgres (scripts/sync_postgres.py)
+psycopg-binary==3.3.9

@@ -11,7 +11,7 @@ APP="${SPARK_APP:-/app/streaming_obs_rain.py}"
 export MALLOC_ARENA_MAX=2
 exec /opt/spark/bin/spark-submit \
   --master "$MASTER" \
-  --conf spark.driver.memory=1g \
+  --conf spark.driver.memory="${SPARK_DRIVER_MEMORY:-1g}" \
   --conf "spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=160m -XX:MaxDirectMemorySize=256m" \
   --conf spark.jars.ivy=/ivy \
   --packages io.delta:delta-spark_2.12:3.2.1,org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 \
