@@ -9,11 +9,18 @@ pickle) để job Spark (không có numpy) áp được bằng biểu thức SQL
   climatology.json   clim-smooth (short) của baseline (cửa sổ ±15 ngày, ≥ 20 ngày mới dùng của trạm, ngược lại gộp
                      trạm) — tham chiếu BSS và nền cho hạn 6–7 (raw kéo về climatology, xem streaming_serve_score.py)
   CURRENT            (ở models/cal-v1-pooled/) tên phiên bản mặc định cho job áp mô hình
+  SHADOW             (--shadow) danh sách phiên bản chạy SONG SONG với CURRENT (mỗi dòng một bản, chỉ hạn 1–5): dự báo
+                     ghi thêm hàng với model_version riêng và có điểm riêng; CURRENT không đổi
+
+Đầu ra thêm (--heads, mặc định 10 25): logistic P(mưa ≥ 10 mm), P(≥ 25 mm) trên CÙNG feature đã chuẩn hóa (model.json
+`heads`); climatology.json thêm `monthly_ge` (tần suất theo tháng gộp trạm của mỗi ngưỡng — tham chiếu BSS cho 10/25 mm).
+--clim-start 2016-12-01 --clim-name "clim-smooth (long)" dùng climatology dài hạn (docs/experiment_v2.md).
 
 Phiên bản = cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số làm tròn 10 chữ số có nghĩa>. Sau khi lưu, đọc lại JSON và áp bằng numpy
 thuần trên mọi hàng train + test: phải trùng dự báo của `fit_cal` (|Δ xác suất| < 1e-9), nếu không thì thoát mã 1.
 
-  .venv/Scripts/python scripts/train_model.py [--train-end 2025-09-30] [--clim-short-start 2024-01-25]
+  .venv/Scripts/python scripts/train_model.py [--train-end 2025-09-30] [--clim-start 2024-01-25]
+  # cal-v2 chạy song song: --train-end 2026-10-31 --clim-start 2016-12-01 --clim-name "clim-smooth (long)" --shadow
 """
 import argparse
 import hashlib
@@ -53,6 +60,13 @@ def apply_json(m: dict, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarr
     return p, np.maximum(np.expm1(pl), 0), np.maximum(np.exp(pl) * m["smear"] - 1, 0)
 
 
+def apply_heads(m: dict, X: np.ndarray) -> dict:
+    """P(≥ ngưỡng) của các đầu ra thêm trong model.json (`heads`): {ngưỡng: xác suất}."""
+    Z = (X - np.array(m["scaler_mean"])) / np.array(m["scaler_scale"])
+    return {t: 1.0 / (1.0 + np.exp(-(Z @ np.array(h["logit_coef"]) + h["logit_intercept"])))
+            for t, h in m.get("heads", {}).items()}
+
+
 def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -60,7 +74,10 @@ def main() -> None:
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--train-end", default="2025-09-30")
     ap.add_argument("--test-start", default="2025-10-01")
-    ap.add_argument("--clim-short-start", default="2024-01-25")
+    ap.add_argument("--clim-start", "--clim-short-start", dest="clim_start", default="2024-01-25")
+    ap.add_argument("--clim-name", default="clim-smooth (short)")
+    ap.add_argument("--heads", type=int, nargs="*", default=[10, 25], help="ngưỡng mm cho đầu ra P(≥ ngưỡng) thêm")
+    ap.add_argument("--shadow", action="store_true", help="thêm vào SHADOW (chạy song song) thay vì ghi đè CURRENT")
     ap.add_argument("--out-dir", default=str(ROOT / "models" / METHOD))
     args = ap.parse_args()
     day_i = lambda s: (date.fromisoformat(s) - B.EPOCH).days  # noqa: E731
@@ -81,6 +98,12 @@ def main() -> None:
     params = {"scaler_mean": sc.mean_.tolist(), "scaler_scale": sc.scale_.tolist(),
               "logit_coef": lr.coef_[0].tolist(), "logit_intercept": float(lr.intercept_[0]),
               "ols_coef": ols.coef_.tolist(), "ols_intercept": float(ols.intercept_), "smear": smear}
+    Xtr = sc.transform(B.features(d, tri, True))
+    heads_lr = {str(t): B.LogisticRegression(max_iter=5000).fit(Xtr, (d["rain_mm"][tri] >= t).astype(float))
+                for t in args.heads}
+    if heads_lr:
+        params["heads"] = {t: {"logit_coef": h.coef_[0].tolist(), "logit_intercept": float(h.intercept_[0])}
+                           for t, h in heads_lr.items()}
     # Mã phiên bản chỉ băm tham số đã làm tròn 10 chữ số có nghĩa: numpy/scipy/hệ điều hành khác nhau cho hệ số lệch ~1e-13
     # (thứ tự cộng dấu phẩy động), vẫn cùng mô hình; model.json lưu hệ số ĐẦY ĐỦ. Xem docs/streaming_setup.md.
     sha = hashlib.sha256(json.dumps(round_sig(params), sort_keys=True).encode("utf-8")).hexdigest()[:8]
@@ -99,9 +122,11 @@ def main() -> None:
              "sklearn_version": sklearn.__version__, "numpy_version": np.__version__,
              "source": "scripts/baseline.py:fit_cal (lead_onehot=True), scripts/train_model.py"}
 
-    st, td, rr = B.load_clim_source(data, day_i(args.clim_short_start), tr_end)
+    st, td, rr = B.load_clim_source(data, day_i(args.clim_start), tr_end)
     c = B.Clim(st, td, rr)
-    clim = {"name": "clim-smooth (short)", "start": args.clim_short_start, "end": args.train_end,
+    cm, _ = B.days_to_md(td)
+    monthly_ge = {str(t): [float((rr[cm == m] >= t).mean()) for m in range(1, 13)] for t in args.heads}
+    clim = {"name": args.clim_name, "start": args.clim_start, "end": args.train_end, "monthly_ge": monthly_ge,
             "min_n": B.CLIM_MIN_N, "half_window": B.CLIM_HALF_WINDOW,
             "doy_index": "chỉ số 0…365 của (tháng, ngày) trong năm nhuận 2000",
             "stations": sorted(c.names, key=c.names.get),
@@ -112,17 +137,26 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "model.json").write_text(json.dumps(model, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "climatology.json").write_text(json.dumps(clim, ensure_ascii=False), encoding="utf-8")
-    (Path(args.out_dir) / "CURRENT").write_text(version + "\n", encoding="utf-8")
+    if args.shadow:
+        sf = Path(args.out_dir) / "SHADOW"
+        have = sf.read_text(encoding="utf-8").split() if sf.exists() else []
+        sf.write_text("\n".join([v for v in have if v != version] + [version]) + "\n", encoding="utf-8")
+    else:
+        (Path(args.out_dir) / "CURRENT").write_text(version + "\n", encoding="utf-8")
 
     # kiểm: JSON đọc lại, áp bằng numpy thuần == fit_cal
     m2 = json.loads((out / "model.json").read_text(encoding="utf-8"))
     p2, an2, as2 = apply_json(m2, B.features(d, tei, True))
     dp, da = float(np.max(np.abs(p2 - p))), float(np.max(np.abs(as2 - a_mean)))
+    Xte = sc.transform(B.features(d, tei, True))
+    for t, ph in apply_heads(m2, B.features(d, tei, True)).items():
+        dp = max(dp, float(np.max(np.abs(ph - heads_lr[t].predict_proba(Xte)[:, 1]))))
     te_only = test[tei]
     print(f"{version}: train {fp['rows']:,} hàng ({fp['target_day_min']} → {fp['target_day_max']}), smearing {smear:.3f}, "
           f"ngưỡng F1 {thr:.2f}; test có nhãn {int(te_only.sum()):,} hàng")
     print(f"model.json áp lại so với fit_cal (train + test): max |Δp| = {dp:.2e}, max |Δ lượng trung bình| = {da:.2e}")
-    print(f"climatology: {c.n_days:,} (trạm, ngày), {c.n_stations} trạm → {out}")
+    print(f"đầu ra thêm: {sorted(heads_lr, key=int)} mm; {'SHADOW' if args.shadow else 'CURRENT'} = {version}")
+    print(f"climatology {args.clim_name}: {c.n_days:,} (trạm, ngày), {c.n_stations} trạm → {out}")
     if dp >= 1e-9 or da >= 1e-9:
         print("FAIL: mô hình lưu không tái tạo đúng dự báo của baseline")
         sys.exit(1)

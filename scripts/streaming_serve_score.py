@@ -28,7 +28,15 @@ tách thành hai JVM):
      Kèm dự báo NEA (gold.fcst_nea_daily, scripts/streaming_fcst_nea.py): source = nea_4d (lead 1–4) / nea_24h (lead 1),
      trạm nhận dự báo của vùng gần nhất; P ∈ {0, 1}. Query thứ ba `score_nea` chấm lại khi dự báo NEA đến sau nhãn (backfill).
 
+  Mô hình chạy song song (models/cal-v1-pooled/SHADOW, scripts/train_model.py --shadow): Q1 ghi thêm hàng hạn 1–5 với
+     model_version của từng bản (p_clim theo climatology của chính bản đó); Q2 chấm như mọi nguồn khác. Tham chiếu BSS
+     (brier_clim) của MỌI nguồn vẫn là climatology của CURRENT để so được với nhau.
+  Ngưỡng 10 / 25 mm: p_ge_10, p_ge_25 từ `heads` của model.json (NULL nếu bản không có, và ở hạn 6–7); điểm brier_10/25,
+     tham chiếu = tần suất theo tháng (climatology.json `monthly_ge` của bản đầu tiên có); skill_rolling bss_10/25.
+     Nguồn raw_*: P = 1 nếu dự báo ≥ ngưỡng; NEA: NULL.
+
   spark-submit ... streaming_serve_score.py [--trigger available-now|1 minute] [--reset] [--model-version ...]
+                   [--shadow-versions v ...] [--serve-from YYYY-MM-DD]   # áp lại mọi ngày phát hành ≥ ngày (chỉ thêm hàng)
 Với available-now hai query chạy lần lượt (Q1 xong mới Q2) để Q2 thấy mọi dự báo Q1 vừa ghi.
 """
 import argparse
@@ -49,6 +57,7 @@ SHRINK_W = 0.3
 ACTIVE_DAYS = 30
 OBS_CUTOFF_MIN = 10
 ROLL_DAYS = 30
+THRESHOLDS = (10, 25)          # ngưỡng mm thêm ngoài 1 mm
 
 
 TRAIN_HINT = ("Mô hình không nằm trong git (models/ bị gitignore). Dựng lại trên host, từ gốc repo:\n"
@@ -92,9 +101,19 @@ def create_tables(spark, base: Path, models: list[str]) -> dict[str, str]:
                      ("model_version", st), ("p_ge_1", d), ("pred_mm", d), ("pred_median_mm", d), ("obs_mm", d),
                      ("y_ge_1", d), ("err", d), ("abs_err", d), ("brier", d), ("p_clim", d), ("brier_clim", d),
                      ("scored_time", ts), ("month", st)], "month")
+    def ensure_cols(path, cols):     # bảng tạo trước khi có cột mới → ALTER TABLE ADD COLUMNS
+        have = set(spark.read.format("delta").load(path).columns)
+        add = [f"{n} {t.simpleString()}" for n, t in cols if n not in have]
+        if add:
+            spark.sql(f"ALTER TABLE delta.`{path}` ADD COLUMNS ({', '.join(add)})")
+
     create(p["sk"], [("window_end", dt), ("window_days", i), ("source", st), ("lead_d", i), ("n", lg), ("n_pos", lg),
                      ("brier", d), ("brier_clim", d), ("bss", d), ("auc", d), ("mae", d), ("updated_time", ts),
                      ("month", st)], "month")
+    ensure_cols(p["fo"], [(f"p_ge_{t}", d) for t in THRESHOLDS])
+    ensure_cols(p["sc"], [(f"{c}_{t}", d) for t in THRESHOLDS for c in ("p_ge", "y_ge", "brier", "p_clim", "brier_clim")])
+    ensure_cols(p["sk"], [(f"{c}_{t}", typ) for t in THRESHOLDS
+                          for c, typ in (("n_pos", lg), ("brier", d), ("brier_clim", d), ("bss", d))])
     return p
 
 
@@ -103,6 +122,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--delta-dir", default="/data/delta")
     ap.add_argument("--model-dir", default="/models/cal-v1-pooled")
     ap.add_argument("--model-version", help="mặc định: models/cal-v1-pooled/CURRENT")
+    ap.add_argument("--shadow-versions", nargs="*", help="mặc định: các dòng của models/cal-v1-pooled/SHADOW")
+    ap.add_argument("--serve-from", help="áp lại (chỉ thêm hàng còn thiếu) mọi ngày phát hành ≥ ngày này trước khi chạy query")
     ap.add_argument("--cellmap", default="/data/ref/station_cell_map")
     ap.add_argument("--checkpoint-dir", default="/data/delta/_checkpoints")
     ap.add_argument("--trigger", default="1 minute", help="'available-now' hoặc chu kỳ, vd '1 minute'")
@@ -123,9 +144,17 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
             shutil.rmtree(c, ignore_errors=True)
     model, clim = load_model(Path(args.model_dir), args.model_version)
     MODELS, LEADS, mv = model["models"], model["leads"], model["model_version"]
-    assert model["features"] == ([f"log1p_fcst_{m}" for m in MODELS] + ["sin_month", "cos_month", "log1p_obs_rain_24h",
-                                 "log1p_obs_rain_72h", "log1p_obs_rain_168h", "obs_missing"]
-                                 + [f"lead_d_{l}" for l in LEADS]), "thứ tự feature khác bản job hỗ trợ"
+    sfile = Path(args.model_dir) / "SHADOW"
+    sv = args.shadow_versions if args.shadow_versions is not None else (
+        sfile.read_text(encoding="utf-8").split() if sfile.exists() else [])
+    shadows = [load_model(Path(args.model_dir), v) for v in sv if v != mv]
+    for m_, _ in [(model, clim)] + shadows:
+        assert m_["models"] == MODELS and m_["leads"] == LEADS, f"{m_['model_version']}: khác tập mô hình / hạn"
+        assert m_["features"] == ([f"log1p_fcst_{m}" for m in MODELS] + ["sin_month", "cos_month", "log1p_obs_rain_24h",
+                                  "log1p_obs_rain_72h", "log1p_obs_rain_168h", "obs_missing"]
+                                  + [f"lead_d_{l}" for l in LEADS]), f"{m_['model_version']}: thứ tự feature khác bản job hỗ trợ"
+    # tham chiếu BSS 10/25 mm: tần suất theo tháng của bản đầu tiên có monthly_ge
+    mge = next((c_["monthly_ge"] for _, c_ in [(model, clim)] + shadows if "monthly_ge" in c_), None)
 
     paths = create_tables(spark, base, MODELS)
     src = {"fd": f"{base}/gold/fcst_nwp_daily", "sf": f"{base}/silver/fcst_nwp_hourly", "od": f"{base}/gold/obs_rain_daily",
@@ -150,30 +179,40 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
                             (F.col("region") == F.col("st_region")) | (F.col("region") == "all"))
                 .drop("st_region"))
 
-    # climatology: (trạm, chỉ số ngày trong năm nhuận) và bản gộp trạm
-    cs = [(s, k, float(clim["win_n"][i][k]), float(clim["win_wet"][i][k]), float(clim["win_rain"][i][k]))
-          for i, s in enumerate(clim["stations"]) for k in range(366)]
-    clim_st = spark.createDataFrame(cs, "station_id string, doy int, cn double, cwet double, crain double").cache()
-    clim_pool = spark.createDataFrame([(k, float(clim["pooled_n"][k]), float(clim["pooled_wet"][k]),
-                                        float(clim["pooled_rain"][k])) for k in range(366)],
-                                      "doy int, pn double, pwet double, prain double").cache()
+    def clim_tables(c):
+        """climatology.json → (trạm, chỉ số ngày trong năm nhuận) và bản gộp trạm."""
+        cs = [(s, k, float(c["win_n"][i][k]), float(c["win_wet"][i][k]), float(c["win_rain"][i][k]))
+              for i, s in enumerate(c["stations"]) for k in range(366)]
+        return (spark.createDataFrame(cs, "station_id string, doy int, cn double, cwet double, crain double").cache(),
+                spark.createDataFrame([(k, float(c["pooled_n"][k]), float(c["pooled_wet"][k]), float(c["pooled_rain"][k]))
+                                       for k in range(366)], "doy int, pn double, pwet double, prain double").cache(),
+                c["min_n"])
 
-    def with_clim(df, day_col):
-        """Thêm p_clim, pred_clim_mm như baseline.Clim.predict('smooth')."""
+    ctabs = {mv: clim_tables(clim), **{m_["model_version"]: clim_tables(c_) for m_, c_ in shadows}}
+
+    def with_clim(df, day_col, version=mv):
+        """Thêm p_clim, pred_clim_mm như baseline.Clim.predict('smooth') (climatology của bản `version`)."""
+        clim_st, clim_pool, min_n = ctabs[version]
         df = df.withColumn("doy", F.datediff(F.make_date(F.lit(2000), F.month(day_col), F.dayofmonth(day_col)),
                                              F.lit("2000-01-01").cast("date")))
         df = df.join(F.broadcast(clim_st), ["station_id", "doy"], "left").join(F.broadcast(clim_pool), ["doy"], "left")
-        use = F.coalesce(F.col("cn"), F.lit(0.0)) >= clim["min_n"]
+        use = F.coalesce(F.col("cn"), F.lit(0.0)) >= min_n
         return (df.withColumn("p_clim", F.when(use, F.col("cwet") / F.col("cn")).otherwise(F.col("pwet") / F.col("pn")))
                 .withColumn("pred_clim_mm", F.when(use, F.col("crain") / F.col("cn")).otherwise(F.col("prain") / F.col("pn")))
                 .drop("doy", "cn", "cwet", "crain", "pn", "pwet", "prain"))
 
-    def lin(cols, coef, intercept):
+    def lin(cols, coef, intercept, m_=model):
         """Σ coef_i · (x_i − mean_i) / scale_i + intercept."""
         acc = F.lit(float(intercept))
-        for c, w, mu, sd in zip(cols, coef, model["scaler_mean"], model["scaler_scale"]):
+        for c, w, mu, sd in zip(cols, coef, m_["scaler_mean"], m_["scaler_scale"]):
             acc = acc + F.lit(float(w)) * ((c - F.lit(float(mu))) / F.lit(float(sd)))
         return acc
+
+    def heads_p(feats, m_):
+        """p_ge_10, p_ge_25 từ `heads` của model.json (NULL nếu bản không có ngưỡng đó)."""
+        h = m_.get("heads", {})
+        return {t: (1.0 / (1.0 + F.exp(-lin(feats, h[str(t)]["logit_coef"], h[str(t)]["logit_intercept"], m_)))
+                    if str(t) in h else F.lit(None).cast("double")) for t in THRESHOLDS}
 
     def max_et(path):
         return spark.read.format("delta").load(path).agg(F.max("event_time")).first()[0]
@@ -216,9 +255,9 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         obs = hw.groupBy("station_id", "issue_date_sgt").agg(*[
             F.round(F.sum(F.when(F.col("hour_start_sgt") >= F.col("last_end_sgt") - F.expr(f"INTERVAL {h} HOURS"),
                                  F.col("rain_mm"))), 3).alias(f"obs_rain_{h}h") for h in (24, 72, 168)])
-        x = (grid.join(fd, ["station_id", "issue_date_sgt", "lead_d"], "left")
-             .join(obs, ["station_id", "issue_date_sgt"], "left"))
-        x = with_clim(x, "target_day_sgt")
+        x0 = (grid.join(fd, ["station_id", "issue_date_sgt", "lead_d"], "left")
+              .join(obs, ["station_id", "issue_date_sgt"], "left")).cache()
+        x = with_clim(x0, "target_day_sgt")
         lf = [F.log1p(F.col(f"fcst_{m}_mm")) for m in MODELS]
         n_models = sum(F.when(F.col(f"fcst_{m}_mm").isNotNull(), 1).otherwise(0) for m in MODELS)
         rowmean = sum(F.coalesce(c, F.lit(0.0)) for c in lf) / n_models           # NULL khi n_models = 0 (chia 0)
@@ -235,6 +274,12 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         use_cal = (F.col("lead_d") <= max(LEADS)) & (F.col("n_models") > 0)
         shrink_p = F.when(F.col("n_models") > 0, SHRINK_W * frac + (1 - SHRINK_W) * F.col("p_clim")).otherwise(F.col("p_clim"))
         shrink_a = F.when(F.col("n_models") > 0, SHRINK_W * fmean + (1 - SHRINK_W) * F.col("pred_clim_mm")).otherwise(F.col("pred_clim_mm"))
+        hp = heads_p(feats, model)
+        cols_out = ["station_id", "station_name", "station_lat", "station_lon", "issue_time", "issue_date_sgt",
+                    "target_day_sgt", "lead_d", "selection", "model_version", "method", "p_ge_1", "pred_mm",
+                    "pred_median_mm", "p_clim", "pred_clim_mm", "confidence", "n_models", "station_active",
+                    *[f"fcst_{m}_mm" for m in MODELS], "obs_rain_24h", "obs_rain_72h", "obs_rain_168h",
+                    "created_time", "issue_month", *[f"p_ge_{t}" for t in THRESHOLDS]]
         out = (x.withColumn("n_models", n_models.cast("int"))
                .withColumn("_logit", logit).withColumn("_pl", pl)
                .withColumn("model_version", F.when(use_cal, F.lit(mv)).otherwise(F.lit(SHRINK_VERSION)))
@@ -245,12 +290,26 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
                .withColumn("pred_median_mm", F.when(use_cal, F.greatest(F.expm1("_pl"), F.lit(0.0))).otherwise(shrink_a))
                .withColumn("confidence", F.when(use_cal, F.lit("normal")).otherwise(F.lit("low")))
                .withColumn("selection", F.lit("parity")).withColumn("created_time", F.current_timestamp())
-               .withColumn("issue_month", F.date_format("issue_date_sgt", "yyyy-MM"))
-               .select("station_id", "station_name", "station_lat", "station_lon", "issue_time", "issue_date_sgt",
-                       "target_day_sgt", "lead_d", "selection", "model_version", "method", "p_ge_1", "pred_mm",
-                       "pred_median_mm", "p_clim", "pred_clim_mm", "confidence", "n_models", "station_active",
-                       *[f"fcst_{m}_mm" for m in MODELS], "obs_rain_24h", "obs_rain_72h", "obs_rain_168h",
-                       "created_time", "issue_month"))
+               .withColumn("issue_month", F.date_format("issue_date_sgt", "yyyy-MM")))
+        for t in THRESHOLDS:
+            out = out.withColumn(f"p_ge_{t}", F.when(use_cal, hp[t]))
+        out = out.select(*cols_out)
+        for m_, _ in shadows:          # bản chạy song song: chỉ hàng hiệu chỉnh được (hạn 1–5, có ≥ 1 mô hình)
+            v = m_["model_version"]
+            xs = with_clim(x0, "target_day_sgt", v).withColumn("n_models", n_models.cast("int")).where(use_cal)
+            pl_s = lin(feats, m_["ols_coef"], m_["ols_intercept"], m_)
+            hs = heads_p(feats, m_)
+            for t in THRESHOLDS:
+                xs = xs.withColumn(f"p_ge_{t}", hs[t])
+            xs = (xs.withColumn("_pl", pl_s)
+                  .withColumn("model_version", F.lit(v)).withColumn("method", F.lit(m_["method"]))
+                  .withColumn("p_ge_1", 1.0 / (1.0 + F.exp(-lin(feats, m_["logit_coef"], m_["logit_intercept"], m_))))
+                  .withColumn("pred_mm", F.greatest(F.exp("_pl") * F.lit(m_["smear"]) - 1.0, F.lit(0.0)))
+                  .withColumn("pred_median_mm", F.greatest(F.expm1("_pl"), F.lit(0.0)))
+                  .withColumn("confidence", F.lit("normal"))
+                  .withColumn("selection", F.lit("parity")).withColumn("created_time", F.current_timestamp())
+                  .withColumn("issue_month", F.date_format("issue_date_sgt", "yyyy-MM")))
+            out = out.unionByName(xs.select(*cols_out))
         before = DeltaTable.forPath(spark, paths["fo"]).history(1).select("version").first()[0]
         (DeltaTable.forPath(spark, paths["fo"]).alias("t")
          .merge(out.alias("s"), "t.station_id = s.station_id AND t.issue_time = s.issue_time AND t.lead_d = s.lead_d "
@@ -258,6 +317,7 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
          .whenNotMatchedInsertAll().execute())
         h = DeltaTable.forPath(spark, paths["fo"]).history(1).select("version", "operationMetrics").first()
         n_new = int(h["operationMetrics"].get("numTargetRowsInserted", 0)) if h["version"] != before else 0
+        x0.unpersist()
         stats["serve_batches"] += 1
         stats["forecasts_new"] += n_new
         print(f"[serve {batch_id}] {len(issues)} ngày phát hành bị chạm ({min(issues)} → {max(issues)}), "
@@ -279,21 +339,23 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         fo = (spark.read.format("delta").load(paths["fo"]).where(F.col("target_day_sgt").isin(days))
               .select("station_id", "target_day_sgt", "lead_d", "issue_date_sgt", "model_version",
                       F.concat("model_version", F.lit("_"), "selection").alias("source"), "p_ge_1", "pred_mm",
-                      "pred_median_mm"))
+                      "pred_median_mm", *[f"p_ge_{t}" for t in THRESHOLDS]))
         raw = (spark.read.format("delta").load(src["fd"])
                .where((F.col("selection") == "parity") & F.col("is_complete") & F.col("target_day_sgt").isin(days))
                .join(F.broadcast(cellmap.select("model", "cell_id", "station_id")), ["model", "cell_id"])
                .select("station_id", "target_day_sgt", "lead_d", "issue_date_sgt", F.lit(None).cast("string").alias("model_version"),
                        F.concat(F.lit("raw_"), "model", F.lit("_parity")).alias("source"),
                        F.when(F.col("rain_mm") >= 1, 1.0).otherwise(0.0).alias("p_ge_1"),
-                       F.col("rain_mm").alias("pred_mm"), F.col("rain_mm").alias("pred_median_mm")))
+                       F.col("rain_mm").alias("pred_mm"), F.col("rain_mm").alias("pred_median_mm"),
+                       *[F.when(F.col("rain_mm") >= t, 1.0).otherwise(0.0).alias(f"p_ge_{t}") for t in THRESHOLDS]))
         allf = fo.unionByName(raw)
         if has_nea:                    # dự báo NEA (scripts/streaming_fcst_nea.py): P ∈ {0, 1}, không có lượng mưa
             nea = (nea_for(spark.read.format("delta").load(nea_path).where(F.col("target_day_sgt").isin(days)))
                    .select("station_id", "target_day_sgt", "lead_d", "issue_date_sgt",
                            F.lit(None).cast("string").alias("model_version"), F.concat(F.lit("nea_"), "product").alias("source"),
                            "p_ge_1", F.lit(None).cast("double").alias("pred_mm"),
-                           F.lit(None).cast("double").alias("pred_median_mm")))
+                           F.lit(None).cast("double").alias("pred_median_mm"),
+                           *[F.lit(None).cast("double").alias(f"p_ge_{t}") for t in THRESHOLDS]))
             allf = allf.unionByName(nea)
         sc = with_clim(lab.join(allf, ["station_id", "target_day_sgt"]), "target_day_sgt")
         y = F.when(F.col("obs_mm") >= 1, 1.0).otherwise(0.0)
@@ -304,6 +366,14 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
               .withColumn("scored_time", F.current_timestamp())
               .withColumn("month", F.date_format("target_day_sgt", "yyyy-MM"))
               .drop("pred_clim_mm"))
+        for t in THRESHOLDS:
+            pc = (F.element_at(F.array(*[F.lit(float(v)) for v in mge[str(t)]]), F.month("target_day_sgt"))
+                  if mge and str(t) in mge else F.lit(None).cast("double"))
+            has = F.col(f"p_ge_{t}").isNotNull()
+            sc = (sc.withColumn(f"y_ge_{t}", F.when(F.col("obs_mm") >= t, 1.0).otherwise(0.0))
+                  .withColumn(f"brier_{t}", F.pow(F.col(f"p_ge_{t}") - F.col(f"y_ge_{t}"), 2))
+                  .withColumn(f"p_clim_{t}", pc)
+                  .withColumn(f"brier_clim_{t}", F.when(has, F.pow(F.col(f"p_clim_{t}") - F.col(f"y_ge_{t}"), 2))))
         # xóa điểm cũ của các khóa bị chạm rồi ghi lại (khóa mất nhãn hợp lệ → không còn điểm)
         (DeltaTable.forPath(spark, paths["sc"]).alias("t")
          .merge(keys.alias("k"), "t.station_id = k.station_id AND t.target_day_sgt = k.target_day_sgt")
@@ -323,11 +393,16 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         ends = spark.sql(f"SELECT explode(sequence(DATE '{dmin}', DATE '{wend}')) AS window_end")
         w = (allsc.join(F.broadcast(ends), (allsc.target_day_sgt <= F.col("window_end"))
                         & (allsc.target_day_sgt > F.date_sub("window_end", ROLL_DAYS)))
-             .select("window_end", "source", "lead_d", "p_ge_1", "y_ge_1", "brier", "brier_clim", "abs_err"))
+             .select("window_end", "source", "lead_d", "p_ge_1", "y_ge_1", "brier", "brier_clim", "abs_err",
+                     *[f"{c}_{t}" for t in THRESHOLDS for c in ("p_ge", "y_ge", "brier", "brier_clim")]))
         g = ["window_end", "source", "lead_d"]
         agg = w.groupBy(*g).agg(F.count("*").alias("n"), F.sum("y_ge_1").cast("long").alias("n_pos"),
                                 F.avg("brier").alias("brier"), F.avg("brier_clim").alias("brier_clim"),
-                                F.avg("abs_err").alias("mae"))
+                                F.avg("abs_err").alias("mae"),
+                                *[e for t in THRESHOLDS for e in (
+                                    F.sum(F.when(F.col(f"p_ge_{t}").isNotNull(), F.col(f"y_ge_{t}"))).cast("long")
+                                    .alias(f"n_pos_{t}"),
+                                    F.avg(f"brier_{t}").alias(f"brier_{t}"), F.avg(f"brier_clim_{t}").alias(f"brier_clim_{t}"))])
         ties = (w.groupBy(*g, "p_ge_1").agg(F.count("*").alias("cnt"), F.sum("y_ge_1").alias("pos"))
                 .withColumn("cum", F.sum("cnt").over(Window.partitionBy(*g).orderBy("p_ge_1")
                                                        .rowsBetween(Window.unboundedPreceding, Window.currentRow)))
@@ -339,10 +414,13 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
                                         (F.col("rank_pos") - F.col("n_pos") * (F.col("n_pos") + 1) / 2.0)
                                         / (F.col("n_pos") * F.col("n_neg"))))
               .withColumn("bss", F.when(F.col("brier_clim") > 0, 1 - F.col("brier") / F.col("brier_clim")))
+              .select("*", *[F.when(F.col(f"brier_clim_{t}") > 0, 1 - F.col(f"brier_{t}") / F.col(f"brier_clim_{t}"))
+                             .alias(f"bss_{t}") for t in THRESHOLDS])
               .withColumn("window_days", F.lit(ROLL_DAYS)).withColumn("updated_time", F.current_timestamp())
               .withColumn("month", F.date_format("window_end", "yyyy-MM"))
               .select("window_end", "window_days", "source", "lead_d", "n", "n_pos", "brier", "brier_clim", "bss", "auc",
-                      "mae", "updated_time", "month"))
+                      "mae", "updated_time", "month",
+                      *[f"{c}_{t}" for t in THRESHOLDS for c in ("n_pos", "brier", "brier_clim", "bss")]))
         (DeltaTable.forPath(spark, paths["sk"]).alias("t")
          .merge(sk.alias("s"), "t.window_end = s.window_end AND t.window_days = s.window_days AND t.source = s.source "
                                "AND t.lead_d = s.lead_d AND t.month = s.month")
@@ -365,7 +443,12 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
     q_serve_src = stream_cdf(src["fd"]).select("issue_date_sgt", "selection")
     q_score_src = (stream_cdf(src["od"]).select("station_id", F.col("day_sgt").alias("target_day_sgt"))
                    .unionByName(stream_cdf(paths["fo"]).select("station_id", "target_day_sgt")))
-    print(f"mô hình {mv}; hạn 6–7 / không có mô hình: {SHRINK_VERSION} (w = {SHRINK_W})", flush=True)
+    print(f"mô hình {mv}; song song: {[m_['model_version'] for m_, _ in shadows] or 'không'}; "
+          f"hạn 6–7 / không có mô hình: {SHRINK_VERSION} (w = {SHRINK_W})", flush=True)
+    if args.serve_from:            # áp lại các ngày phát hành cũ (vd. bản song song mới thêm); MERGE chỉ thêm hàng thiếu
+        serve(spark.read.format("delta").load(src["fd"])
+              .where((F.col("issue_date_sgt") >= F.lit(args.serve_from).cast("date")) & (F.col("selection") == "parity"))
+              .select("issue_date_sgt", "selection"), -1)
     # dự báo NEA mới/sửa (kể cả backfill cho ngày đã có nhãn) → chấm lại (trạm, ngày mục tiêu); query riêng, checkpoint riêng
     q_nea_src = (nea_for(stream_cdf(nea_path).select("target_day_sgt", "region")).select("station_id", "target_day_sgt")
                  if has_nea else None)

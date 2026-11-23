@@ -803,3 +803,31 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   chỉ đọc), rồi `scp -O` về `docs/`. Climatology dài hạn (2016-12 → 2025-09, 95 % ngày lịch) nay là mốc BSS.
 - Chưa làm: mô hình live (`models/cal-v1-pooled`) vẫn dùng climatology ngắn lưu cùng mô hình; huấn luyện lại ở 6.2.
   Lịch sử met 1 phút từ 2017 (~760 nghìn request) chưa tải: cần API key data.gov.sg (~5 ngày) hoặc ~16 ngày không key.
+
+### 12.10 Mô hình chạy song song và ngưỡng 10 / 25 mm (6.2, 2026-11-23)
+
+- Thử nghiệm ở `docs/experiment_v2.md`: huấn luyện lại cho lợi nhỏ nhưng nhất quán; các feature mới chưa đáng triển khai.
+- `train_model.py --train-end 2026-10-31 --clim-start 2016-12-01 --clim-name "clim-smooth (long)" --shadow` tạo bản
+  `cal-v1-pooled-20261031-a94a2352`. Lệnh này ghi tên bản vào `models/cal-v1-pooled/SHADOW` và **không** đổi `CURRENT`.
+  Mọi bản giờ có `heads` cho P(≥ 10 mm), P(≥ 25 mm), cùng feature và cùng scaler. `climatology.json` có thêm `monthly_ge`.
+- `streaming_serve_score.py` đọc thêm danh sách bản trong `SHADOW`.
+  - Mỗi bản ghi thêm hàng cho hạn 1–5 với `model_version` riêng, và được chấm điểm như mọi nguồn khác (`<bản>_parity`).
+  - `brier_clim` của mọi nguồn vẫn tính theo climatology của `CURRENT`, để so được với nhau.
+  - Cột mới (tự `ALTER TABLE ADD COLUMNS`, hàng cũ là NULL):
+    - `forecast_out`: `p_ge_10`, `p_ge_25`;
+    - `scores`: `y_ge_t`, `brier_t`, `p_clim_t`, `brier_clim_t`;
+    - `skill_rolling`: `n_pos_t`, `brier_t`, `brier_clim_t`, `bss_t`.
+  - Bản `CURRENT` cũ không có `heads`, nên `p_ge_10` và `p_ge_25` lấy từ bản song song. Nguồn `raw_*` dùng P = 1{dự báo ≥ t}.
+- Áp lại các ngày đã qua (MERGE chỉ thêm hàng còn thiếu):
+  ```
+  streaming_serve_score.py --trigger available-now --serve-from 2026-11-01
+  ```
+  Lần chạy này thêm 10 545 dự báo.
+- Kiểm chứng: `verify_model_versions.py --start 2026-11-01 --end 2026-11-21` cho 6/6 PASS (lệch so với numpy ≤ 3e-14);
+  `verify_postgres` toàn bộ PASS.
+  - Trên cùng khóa, BSS ≥ 1 mm theo hạn 1–5: bản cũ 0,132 / 0,149 / 0,151 / 0,077 / 0,056; bản mới 0,137 / 0,187 / 0,169 /
+    0,090 / 0,092.
+  - Mẫu mới có 3 tuần, nên **chưa đổi `CURRENT`**. Khi đủ khoảng 2–3 tháng điểm, so `skill_rolling` của hai nguồn rồi mới
+    chuyển: ghi tên bản vào `CURRENT` và bỏ nó khỏi `SHADOW`.
+  - Ngưỡng 10 / 25 mm trong 3 tuần (đầu mùa gió Đông Bắc) gần như không có kỹ năng (BSS 10 mm 0,02–0,05, 25 mm ≈ 0). Cần
+    thêm dữ liệu trước khi dùng cho cảnh báo.
