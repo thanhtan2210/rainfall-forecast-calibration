@@ -647,3 +647,63 @@ python scripts/tools/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --
 5,43 gộp hạn); `docker_stats.py peak` trên log lần chạy mục 11.3 ra lại Spark 1 829 MiB / Kafka 539 MiB; `merge_bronze.py`
 trên zip thử kiểu Windows nhận đúng 1 file mới, 1 file giống, 1 file sửa 5 giá trị (lệch 0,5), chạy lại không chép thêm, zip
 có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `docs/figures/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
+
+## 12. Chạy trên server `quantumenia` (từ 2026-11-22)
+
+Server (Linux, i3-3217U 4 luồng, 5,8 GB RAM, dùng chung với dự án khác) là **bản dữ liệu chính**; trên đó chỉ có
+`~/projects/rainfall-forecast-calibration/{data,models,.env}`, không có code. Code ở máy local, đóng vào image khi build.
+
+### 12.1 Điều khiển: `scripts/remote.sh` (Git Bash, từ máy local)
+
+| Lệnh | Việc |
+|---|---|
+| `build` | gửi mã nguồn qua ssh (bỏ `data/`, `models/`, `.git`, `.venv`) → image `rf-spark:local` (`docker/Dockerfile.spark`), `rf-py:local` (`docker/Dockerfile.py`, Python 3.12). Sửa code xong phải build lại |
+| `up` / `down` / `ps` / `logs` | `docker-compose.yml` gửi qua stdin, đường dẫn `./data` tính theo thư mục project trên server |
+| `py <script> …` | chạy script Python trong container `py` (thay cho `.venv` local) |
+| `spark <cmd> …` | chạy trong `rf-spark`, giữ khóa `/tmp/rf-cycle.lock` (không chạy chồng với chu kỳ cron) |
+| `cycle` | một chu kỳ: `streaming_cycle.py` rồi `sync_postgres.py` |
+| `pg-setup` | một lần: database `rainfall`, role `rf_writer` / `rf_reader`, mật khẩu vào `.env` (600) |
+| `install-schedule` / `uninstall-schedule` | crontab của `thanhtan`, các dòng có nhãn `# rainfall` |
+| `status` | cron, 3 chu kỳ gần nhất (cảnh báo nếu > 45 phút), đồng bộ, producer, offset Kafka, RAM |
+| `dashboard`, `tunnel` | Streamlit ở `127.0.0.1:8501` của server, xem qua `ssh -L` |
+
+Không chạy script bằng `.venv` local: chúng đọc/ghi `data/` local (bản cũ).
+
+**CPU không có AVX2**: `duckdb` 2.0.x crash (SIGILL) → ghim `duckdb==1.5.6` (kết quả `verify_gold`, `verify_streaming_vs_gold`,
+`verify_serving` vẫn 100 % PASS).
+
+### 12.2 Chạy live theo chu kỳ thay vì job liên tục
+
+| Thành phần | Cách chạy | RAM đo được |
+|---|---|---|
+| Kafka (`rf-kafka`) | luôn bật, heap 256 MB, `mem_limit` 640 MB | 250–320 MB |
+| Producer NEA (`rf-nea-producer`) | luôn bật, 60 s/lần, `mem_limit` 160 MB | |
+| Open-Meteo | cron `7 * * * *`, `collect_openmeteo_live.py --kafka` | tạm thời |
+| Spark | cron `*/15`: `streaming_cycle.py` = obs → fcst → serve, mỗi bước `available-now`, **một JVM**, rồi thoát | 0 khi rảnh; chu kỳ rỗng ~0,8 GB / 56 s; replay 3 ngày ~1,6 GB / 284 s |
+| Đồng bộ Postgres | ngay sau Spark trong cùng dòng cron | tạm thời, < 1 s khi không đổi |
+
+`streaming_cycle.py` gọi `run()` của chính ba job (đã tách `parse_args` / `run`, cấu hình SparkSession chung ở
+`scripts/spark_common.py`), nên kết quả giống hệt chạy riêng; kiểm 2026-11-23: replay 29/9–1/10 qua một chu kỳ →
+`verify_streaming_vs_gold` 13/13, `verify_serving` 10/10 PASS. Mỗi chu kỳ ghi một dòng `data/logs/cycle.jsonl`; log đầy đủ ở
+`data/logs/{cycle,sync,openmeteo}.log` (cắt còn 20 000 dòng mỗi Chủ nhật). Bước lỗi → thoát mã 1, chu kỳ sau chạy tiếp từ
+checkpoint; Kafka giữ bản ghi 7 ngày (`obs.rain`) / 30 ngày (`fcst.nwp`). `SPARK_DRIVER_MEMORY` (mặc định `1g`) đổi heap driver.
+
+### 12.3 Lớp phục vụ Postgres
+
+Postgres 16 có sẵn trên server (stack `databases`, `127.0.0.1:5432`), database riêng `rainfall`. Delta vẫn là bản chính;
+`scripts/sync_postgres.py` đẩy các bảng nhỏ sang schema `serving` (schema `web` để dành cho web):
+
+| Bảng | Nguồn | Khóa chính |
+|---|---|---|
+| `obs_daily` | `gold/obs_rain_daily` | `station_id, day_sgt` |
+| `forecast` | `gold/forecast_out` | `station_id, issue_time, lead_d, model_version, selection` |
+| `score` | `gold/scores` | `station_id, target_day_sgt, source, lead_d` |
+| `skill_rolling` | `gold/skill_rolling` | `window_end, window_days, source, lead_d` |
+| `dim_station` | `data/gold/station_cell_map` | `station_id` |
+| `pipeline_run` | `cycle.jsonl` + mỗi lần đồng bộ | `kind, started` |
+| `sync_state` | phiên bản Delta đã đồng bộ | `table_name` |
+
+Đồng bộ = thay nguyên partition tháng có file thêm/bớt giữa phiên bản đã đồng bộ và phiên bản hiện tại (DELETE + COPY trong một
+transaction): đúng cả khi job xóa dòng (`gold.scores`), không cần Change Data Feed, chạy lại không trùng. Bảng tạo theo schema
+Delta; cột mới → `ALTER TABLE ADD COLUMN`. `rf_reader` chỉ `SELECT` (cho web). Kiểm: `remote.sh py scripts/verify_postgres.py`
+(số dòng, số dòng theo tháng, tổng các cột số, `sync_state`, quyền `rf_reader`) — 2026-11-23: 26/26 PASS.
