@@ -80,7 +80,7 @@ def days_to_md(tday: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return m, MD_TABLE[m, dom]
 
 
-def load(data: Path) -> dict[str, np.ndarray]:
+def load(data: Path, lead_max: int = 5) -> dict[str, np.ndarray]:
     con = duckdb.connect()
     con.execute("SET TimeZone='UTC'")
     g = data / "gold"
@@ -92,7 +92,7 @@ def load(data: Path) -> dict[str, np.ndarray]:
         FROM read_parquet('{(g / 'training_set').as_posix()}/issue_month=*/part-*.parquet') t
         LEFT JOIN read_parquet('{(g / 'obs_rain_daily').as_posix()}/month=*/part-*.parquet', hive_partitioning=true) p
           ON p.station_id = t.station_id AND p.day_sgt = t.issue_date_sgt - 1 AND p.is_final AND p.is_label_valid
-        WHERE t.lead_d BETWEEN 1 AND 5
+        WHERE t.lead_d BETWEEN 1 AND {lead_max}
         ORDER BY t.issue_time, t.station_id, t.lead_d   -- join song song không giữ thứ tự: cố định để fit tất định
     """)
     names = [d[0] for d in cur.description]

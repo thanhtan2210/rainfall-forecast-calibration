@@ -82,7 +82,7 @@ def compare_fcst(data: Path, start: str, end: str) -> None:
     con.execute(f"CREATE VIEW fss AS SELECT * FROM fsd_arrow WHERE target_day_sgt {rng}")
     con.execute(f"""CREATE VIEW fsb AS SELECT * FROM read_parquet('{(data / 'silver/fcst_nwp_hourly').as_posix()}/model=*/event_month=*/part-*.parquet',
                     hive_partitioning=true) WHERE {tday} {rng}""")
-    con.execute(f"CREATE VIEW fgs AS SELECT * FROM fgd_arrow WHERE target_day_sgt {rng}")
+    con.execute(f"CREATE VIEW fgs AS SELECT * FROM fgd_arrow WHERE selection = 'parity' AND target_day_sgt {rng}")
     con.execute(f"""CREATE VIEW fgb AS SELECT * FROM read_parquet('{(data / 'gold/fcst_nwp_daily').as_posix()}/model=*/issue_month=*/part-*.parquet',
                     hive_partitioning=true) WHERE target_day_sgt {rng}""")
 

@@ -48,3 +48,15 @@ CREATE TABLE IF NOT EXISTS serving.alert (
     PRIMARY KEY (station_id, level, episode_start)
 );
 CREATE INDEX IF NOT EXISTS alert_event_time ON serving.alert (event_time);
+
+-- Cụm trạm theo chế độ mưa (scripts/station_clusters.py → data/gold/station_cluster); thay toàn bộ mỗi lần đồng bộ.
+CREATE TABLE IF NOT EXISTS serving.station_cluster (
+    station_id   text PRIMARY KEY,
+    cluster      integer NOT NULL,
+    k            integer NOT NULL,
+    silhouette   double precision,
+    n_days       bigint,
+    wet_freq     double precision,
+    mean_rain_mm double precision,
+    method       text
+);

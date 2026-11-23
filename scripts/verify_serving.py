@@ -108,7 +108,8 @@ def main() -> None:
     ep = lambda c: f"CAST({c} - DATE '1970-01-01' AS INTEGER)"  # noqa: E731
     fo = con.execute(f"""SELECT station_id, {ep('issue_date_sgt')}, lead_d, {ep('target_day_sgt')}, model_version, p_ge_1, pred_mm,
                                 pred_median_mm, p_clim, confidence, n_models
-                         FROM fo WHERE {ep('target_day_sgt')} BETWEEN {s0} AND {d1}""").fetchall()
+                         FROM fo WHERE {ep('target_day_sgt')} BETWEEN {s0} AND {d1}
+                           AND selection = 'parity' AND model_version IN ('{version}', '{SHRINK_VERSION}')""").fetchall()
     cj = json.loads((mdir / version / "climatology.json").read_text(encoding="utf-8"))
     st_c, td_c, rr_c = B.load_clim_source(data, day_i(cj["start"]), day_i(cj["end"]))
     clim = B.Clim(st_c, td_c, rr_c)
@@ -172,7 +173,9 @@ def main() -> None:
                 exp_sc[(s, t, f"raw_{m}_parity", l)] = 1.0 if v >= 1 else 0.0
     sc = {(s, t, src, l): (p, yv, ob, pcl) for s, t, src, l, p, yv, ob, pcl in con.execute(
         f"""SELECT station_id, {ep('target_day_sgt')}, source, lead_d, p_ge_1, y_ge_1, obs_mm, p_clim FROM sc
-            WHERE {ep('target_day_sgt')} BETWEEN {s0} AND {d1}""").fetchall()}
+            WHERE {ep('target_day_sgt')} BETWEEN {s0} AND {d1}
+                AND source IN ('{version}_parity', '{SHRINK_VERSION}_parity') OR (source LIKE 'raw_%_parity'
+                AND {ep('target_day_sgt')} BETWEEN {s0} AND {d1})""").fetchall()}
     only_s, only_e = set(sc) - set(exp_sc), set(exp_sc) - set(sc)
     check("scores: cùng tập khóa (trạm, ngày, source, hạn)", not only_s and not only_e and len(sc) > 0,
           f"streaming {len(sc):,}, kỳ vọng {len(exp_sc):,}; chỉ ở streaming {len(only_s)}, thiếu {len(only_e)}"
@@ -187,7 +190,8 @@ def main() -> None:
 
     # ---- 5. skill_rolling -----------------------------------------------------------------------------------------
     sk = con.execute(f"""SELECT {ep('window_end')}, source, lead_d, n, brier, bss, auc FROM sk
-                         WHERE {ep('window_end')} BETWEEN {d0} AND {d1}""").fetchall()
+                         WHERE {ep('window_end')} BETWEEN {d0} AND {d1}
+                           AND (source IN ('{version}_parity', '{SHRINK_VERSION}_parity') OR source LIKE 'raw_%_parity')""").fetchall()
     by = {}
     for (s, t, src, l), p in exp_sc.items():
         by.setdefault((src, l), []).append((t, p, 1.0 if lab[(s, t)] >= 1 else 0.0,

@@ -16,8 +16,12 @@ Theo docs/data_flows.md mục 2.3–2.7, 6.2 (Q1, Q2, Q5), cùng logic với scr
 
 Ngày mục tiêu của giờ V = ngày SGT của (V − interval_s): V ∈ (D 00:00, D+1 00:00] SGT thuộc ngày D (mục 0.1).
 Không có dedup stateful theo watermark (xem scripts/streaming_obs_rain.py): MERGE idempotent và tính lại toàn bộ khóa bị
-chạm nên replay chạy lại, chạy chồng, hay đến muộn đều cho cùng kết quả. selection = 'latest' và cờ prev_runs_visible cho
-bản ghi live (cần các lần chạy đã về silver) chưa làm: bản ghi live vào silver với prev_runs_visible = false.
+chạm nên replay chạy lại, chạy chồng, hay đến muộn đều cho cùng kết quả.
+
+Hai biến thể (Q2, cột selection): 'parity' chỉ dùng bản ghi prev_runs_visible (giống lịch sử Previous Runs mà mô hình được
+huấn luyện); 'latest' dùng MỌI bản ghi silver, kể cả Single Runs live (lần chạy mới nhất có trước giờ phát hành) — chỉ để
+so sánh kỹ năng. Bản ghi live có từ 2026-10-24 (bronze fcst_nwp_live; replay: replay_to_kafka.py --source fcst-live).
+--recompute-from D: trước khi đọc Kafka, tính lại gold cho mọi (mô hình, ô, ngày mục tiêu ≥ D) đang có trong silver.
 
   spark-submit ... streaming_fcst_nwp.py [--trigger available-now|10 seconds] [--starting-offsets earliest] [--reset]
 """
@@ -94,6 +98,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--max-offsets-per-trigger", type=int, default=100000)
     ap.add_argument("--trigger", default="10 seconds", help="'available-now' (xử lý hết rồi thoát) hoặc chu kỳ, vd '10 seconds'")
     ap.add_argument("--reset", action="store_true", help="xóa checkpoint và ba bảng Delta trước khi chạy")
+    ap.add_argument("--recompute-from", help="tính lại gold (cả hai selection) cho ngày mục tiêu ≥ ngày này từ silver")
     return ap.parse_args(argv)
 
 
@@ -121,6 +126,61 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
               .withColumn("interval_s", F.coalesce("interval_s", F.lit(3600))))
 
     leads = spark.range(1, MAX_LEAD_D + 1).select(F.col("id").cast("int").alias("lead_d"))
+
+    def recompute_gold(touched) -> None:
+        """Tính lại gold.fcst_nwp_daily (parity và latest) cho các (model, cell_id, target_day_sgt) trong `touched`."""
+        # giờ của ngày D nằm trong event_month của D hoặc của D − 1 ngày (00:00–08:00 SGT = 16Z hôm trước)
+        months = sorted({m for r in touched.select(
+            F.date_format("target_day_sgt", "yyyy-MM"), F.date_format(F.date_sub("target_day_sgt", 1), "yyyy-MM")
+        ).distinct().collect() for m in r})
+        models = [r[0] for r in touched.select("model").distinct().collect()]
+        sil_all = (spark.read.format("delta").load(paths["silver"])
+                   .where(F.col("model").isin(models) & F.col("event_month").isin(months)
+                          & (F.col("variable") == "precipitation"))
+                   .join(F.broadcast(touched), ["model", "cell_id", "target_day_sgt"]))
+        golds = []
+        for selection, sil in (("parity", sil_all.where(F.col("prev_runs_visible"))), ("latest", sil_all)):
+            cand = (sil.crossJoin(F.broadcast(leads))
+                    .withColumn("issue_date_sgt", F.expr("date_sub(target_day_sgt, lead_d)"))
+                    .withColumn("issue_ts", F.to_timestamp("issue_date_sgt"))          # 00:00Z = 08:00 SGT
+                    .where(F.col("issue_time") <= F.col("issue_ts")))
+            pick = (cand.withColumn("_rn", F.row_number().over(
+                        Window.partitionBy("model", "cell_id", "event_time", "lead_d").orderBy(F.col("init_time").desc())))
+                    .where("_rn = 1"))
+            golds.append(pick.groupBy("model", "cell_id", "issue_ts", "issue_date_sgt", "lead_d", "target_day_sgt")
+                         .agg(F.count("*").alias("n_hours"), F.sum("value").alias("_sum"),
+                              F.min("init_time").alias("min_init_time"), F.max("init_time").alias("max_init_time"),
+                              F.max("issue_time").alias("max_issue_time"), F.countDistinct("init_time").alias("n_inits"))
+                         .select("model", "cell_id", F.col("issue_ts").alias("issue_time"), "issue_date_sgt", "lead_d",
+                                 "target_day_sgt", F.lit(selection).alias("selection"),
+                                 F.when(F.col("n_hours") == 24, F.round("_sum", 3)).alias("rain_mm"), "n_hours",
+                                 (F.col("n_hours") == 24).alias("is_complete"), "min_init_time", "max_init_time",
+                                 "max_issue_time", "n_inits", F.lit(0).alias("revision_count"),
+                                 F.current_timestamp().alias("last_update_time"),
+                                 F.date_format("issue_date_sgt", "yyyy-MM").alias("issue_month")))
+        gold = golds[0].unionByName(golds[1])
+        gkey = ["model", "cell_id", "issue_time", "target_day_sgt", "selection", "issue_month"]
+        (DeltaTable.forPath(spark, paths["gold"]).alias("t")
+         .merge(gold.alias("s"), " AND ".join(f"t.{c} = s.{c}" for c in gkey))
+         .whenMatchedUpdate(condition="NOT (t.rain_mm <=> s.rain_mm) OR t.n_hours <> s.n_hours "
+                                      "OR NOT (t.max_init_time <=> s.max_init_time) OR t.n_inits <> s.n_inits",
+                            set={**{c: f"s.{c}" for c in ("rain_mm", "n_hours", "is_complete", "min_init_time",
+                                                          "max_init_time", "max_issue_time", "n_inits",
+                                                          "last_update_time")},
+                                 "revision_count": "t.revision_count + CASE WHEN NOT (t.rain_mm <=> s.rain_mm) "
+                                                   "OR t.n_hours <> s.n_hours THEN 1 ELSE 0 END"})
+         .whenNotMatchedInsertAll().execute())
+
+    if args.recompute_from:
+        t0 = time.time()
+        touched = (spark.read.format("delta").load(paths["silver"])
+                   .where((F.col("variable") == "precipitation")
+                          & (F.col("target_day_sgt") >= F.lit(args.recompute_from).cast("date")))
+                   .select("model", "cell_id", "target_day_sgt").distinct().cache())
+        n = touched.count()
+        recompute_gold(touched)
+        touched.unpersist()
+        print(f"[recompute] {n:,} (mô hình, ô, ngày mục tiêu) ≥ {args.recompute_from}, {time.time() - t0:.1f} s", flush=True)
 
     def process(batch, batch_id: int) -> None:
         t0 = time.time()
@@ -167,42 +227,7 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
         if touched.isEmpty():
             n_s, n_g = s.count(), 0
         else:
-            # giờ của ngày D nằm trong event_month của D hoặc của D − 1 ngày (00:00–08:00 SGT = 16Z hôm trước)
-            months = sorted({m for r in touched.select(
-                F.date_format("target_day_sgt", "yyyy-MM"), F.date_format(F.date_sub("target_day_sgt", 1), "yyyy-MM")
-            ).distinct().collect() for m in r})
-            models = [r[0] for r in touched.select("model").distinct().collect()]
-            sil = (spark.read.format("delta").load(paths["silver"])
-                   .where(F.col("model").isin(models) & F.col("event_month").isin(months)
-                          & (F.col("variable") == "precipitation") & F.col("prev_runs_visible"))
-                   .join(F.broadcast(touched), ["model", "cell_id", "target_day_sgt"]))
-            cand = (sil.crossJoin(F.broadcast(leads))
-                    .withColumn("issue_date_sgt", F.expr("date_sub(target_day_sgt, lead_d)"))
-                    .withColumn("issue_ts", F.to_timestamp("issue_date_sgt"))          # 00:00Z = 08:00 SGT
-                    .where(F.col("issue_time") <= F.col("issue_ts")))
-            pick = (cand.withColumn("_rn", F.row_number().over(
-                        Window.partitionBy("model", "cell_id", "event_time", "lead_d").orderBy(F.col("init_time").desc())))
-                    .where("_rn = 1"))
-            gold = (pick.groupBy("model", "cell_id", "issue_ts", "issue_date_sgt", "lead_d", "target_day_sgt")
-                    .agg(F.count("*").alias("n_hours"), F.sum("value").alias("_sum"),
-                         F.min("init_time").alias("min_init_time"), F.max("init_time").alias("max_init_time"),
-                         F.max("issue_time").alias("max_issue_time"), F.countDistinct("init_time").alias("n_inits"))
-                    .select("model", "cell_id", F.col("issue_ts").alias("issue_time"), "issue_date_sgt", "lead_d",
-                            "target_day_sgt", F.lit("parity").alias("selection"),
-                            F.when(F.col("n_hours") == 24, F.round("_sum", 3)).alias("rain_mm"), "n_hours",
-                            (F.col("n_hours") == 24).alias("is_complete"), "min_init_time", "max_init_time",
-                            "max_issue_time", "n_inits", F.lit(0).alias("revision_count"),
-                            F.current_timestamp().alias("last_update_time"),
-                            F.date_format("issue_date_sgt", "yyyy-MM").alias("issue_month")))
-            gkey = ["model", "cell_id", "issue_time", "target_day_sgt", "selection", "issue_month"]
-            (DeltaTable.forPath(spark, paths["gold"]).alias("t")
-             .merge(gold.alias("s"), " AND ".join(f"t.{c} = s.{c}" for c in gkey))
-             .whenMatchedUpdate(set={
-                 **{c: f"s.{c}" for c in ("rain_mm", "n_hours", "is_complete", "min_init_time", "max_init_time",
-                                          "max_issue_time", "n_inits", "last_update_time")},
-                 "revision_count": "t.revision_count + CASE WHEN NOT (t.rain_mm <=> s.rain_mm) OR t.n_hours <> s.n_hours "
-                                   "THEN 1 ELSE 0 END"})
-             .whenNotMatchedInsertAll().execute())
+            recompute_gold(touched)
             n_s, n_g = s.count(), touched.count()
         s.unpersist()
         batch.unpersist()

@@ -11,6 +11,7 @@ Change Data Feed; chạy lại không tạo dòng trùng; lỗi giữa chừng t
   serving.score          gold/scores               month          station_id, target_day_sgt, source, lead_d
   serving.skill_rolling  gold/skill_rolling        month          window_end, window_days, source, lead_d
   serving.dim_station    data/gold/station_cell_map (Parquet)     thay toàn bộ mỗi lần
+  serving.station_cluster data/gold/station_cluster (Parquet)     thay toàn bộ mỗi lần (scripts/station_clusters.py)
   serving.pipeline_run   data/logs/cycle.jsonl                    thêm dòng mới
 
 Bảng tạo tự động theo schema Delta (kiểu Arrow → kiểu Postgres); cột mới ở Delta → ALTER TABLE ADD COLUMN.
@@ -143,6 +144,19 @@ def sync_stations(conn, cellmap: Path) -> int:
     return len(rows)
 
 
+def sync_clusters(conn, path: Path) -> int:
+    if not path.exists():
+        return 0
+    cols = ["station_id", "cluster", "k", "silhouette", "n_days", "wet_freq", "mean_rain_mm", "method"]
+    rows = pq.read_table(path, columns=cols).to_pylist()
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM serving.station_cluster")
+        with cur.copy(f"COPY serving.station_cluster ({', '.join(cols)}) FROM STDIN") as cp:
+            for r in rows:
+                cp.write_row([r[c] for c in cols])
+    return len(rows)
+
+
 def sync_runs(conn, log: Path) -> int:
     if not log.exists():
         return 0
@@ -182,6 +196,7 @@ def main() -> int:
                 print(f"{name}: {detail[name]}", flush=True)
             with conn.transaction():
                 detail["dim_station"] = sync_stations(conn, data / "gold/station_cell_map")
+                detail["station_cluster"] = sync_clusters(conn, data / "gold/station_cluster")
                 detail["pipeline_run_new"] = sync_runs(conn, data / "logs/cycle.jsonl")
         except Exception as e:
             status, detail["error"] = "error", f"{type(e).__name__}: {e}"
