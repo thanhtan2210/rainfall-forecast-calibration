@@ -102,6 +102,24 @@ services:
     volumes:
       - ./data:/app/data
 
+  # Cảnh báo mưa lớn gần thời gian thực: obs.rain → alerts.rain + serving.alert (scripts/alert_heavy_rain.py).
+  alert:
+    image: rf-py:local
+    container_name: rf-alert
+    restart: unless-stopped
+    mem_limit: 128m
+    network_mode: host
+    user: "1000:1000"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["python", "scripts/alert_heavy_rain.py"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+
 volumes:
   kafka-data:
   spark-ivy:

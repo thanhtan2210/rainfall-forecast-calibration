@@ -33,3 +33,18 @@ CREATE TABLE IF NOT EXISTS serving.pipeline_run (
     detail   jsonb,
     PRIMARY KEY (kind, started)
 );
+
+-- Cảnh báo mưa lớn (scripts/alert_heavy_rain.py ghi trực tiếp, không qua Delta). Một dòng cho mỗi (trạm, mức, đợt mưa).
+CREATE TABLE IF NOT EXISTS serving.alert (
+    station_id    text NOT NULL,
+    level         text NOT NULL,
+    episode_start timestamptz NOT NULL,
+    event_time    timestamptz NOT NULL,          -- mốc 5 phút vượt ngưỡng
+    window_min    integer NOT NULL,
+    rain_mm       double precision NOT NULL,
+    threshold_mm  double precision NOT NULL,
+    detected_time timestamptz NOT NULL,          -- detected_time − event_time = độ trễ phát hiện
+    status        text NOT NULL,                 -- 'live' | 'late'
+    PRIMARY KEY (station_id, level, episode_start)
+);
+CREATE INDEX IF NOT EXISTS alert_event_time ON serving.alert (event_time);
