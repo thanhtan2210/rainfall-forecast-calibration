@@ -42,7 +42,8 @@ build_image() {                                    # build_image <Dockerfile> <t
 }
 
 cycle_cmd() {                                      # lệnh shell của một chu kỳ (dùng cho `cycle` và cron)
-  echo "cd $DIR && touch .env && mkdir -p data/logs && flock -n $LOCK sh -c '$SPARK_CYCLE >> data/logs/cycle.log 2>&1 && $PYRUN python scripts/sync_postgres.py >> data/logs/sync.log 2>&1'"
+  echo "cd $DIR && touch .env && mkdir -p data/logs && flock -n $LOCK sh -c '$SPARK_CYCLE >> data/logs/cycle.log 2>&1 && $PYRUN python scripts/sync_postgres.py >> data/logs/sync.log 2>&1 && { U=\$(sed -n s/^RF_KUMA_PUSH_URL=//p .env); [ -z \"\$U\" ] || curl -fsS -m 10 -o /dev/null \"\$U\" || echo kuma-push-loi >&2; }'"
+  # Uptime Kuma (monitor Push): chỉ gọi khi Spark VÀ đồng bộ đều ok; URL đọc từ .env lúc chạy (không nằm trong crontab)
 }
 
 cmd="${1:-}"; shift || true
