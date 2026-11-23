@@ -11,7 +11,7 @@ Script kiểm tra NEA rainfall: `scripts/check_nea_rainfall.py` (chỉ dùng th�
 | Nguồn | Vai trò | Host | Trạng thái |
 |---|---|---|---|
 | NEA rainfall (data.gov.sg) | Ground truth mưa, 5 phút, theo trạm | `api-open.data.gov.sg` | **Đã kiểm tra 2026-10-25** — dùng được |
-| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | Chưa kiểm tra |
+| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | **Đã kiểm tra 2026-11-23** — dùng được từ 2017 (`scripts/check_nea_met.py`) |
 | NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | Chưa kiểm tra |
 | Open-Meteo Previous Runs | Dự báo quá khứ theo hạn 1–7 ngày | `previous-runs-api.open-meteo.com` | **Đã kiểm tra 2026-10-25** — dùng được từ 01/2024 |
 | Open-Meteo Forecast | Dự báo live | `api.open-meteo.com` | Chưa kiểm tra |
@@ -193,3 +193,14 @@ AIFS: 379 giờ đầu chuỗi (2025-02-01 → 2025-02-16 18Z; dữ liệu thậ
 IFS: 214 giờ đầu chuỗi (2024-01-25 → 2024-02-02 21Z) và một khoảng trống 243 giờ (2024-02-19 22Z → 2024-03-01 00Z) ở N=0.
 Các khoảng trống của GEM (≤ 0.49%) và JMA (1.32%) chưa định vị. Tỷ lệ thiếu cao hơn ở N lớn của AIFS/IFS
 cho thấy phần lớn thiếu là dữ liệu chưa tồn tại ở đầu chuỗi chứ không phải lỗi tải.
+
+
+## NEA gió / nhiệt / ẩm 1 phút (kiểm tra 2026-11-23, `scripts/check_nea_met.py`)
+
+- Endpoint `v2/real-time/api/{air-temperature, relative-humidity, wind-speed, wind-direction}`; cùng định dạng rainfall,
+  `?date=` phân trang 25 phút/trang (mới nhất trước) → ~58 trang/biến/ngày.
+- 17 trạm, **trùng mã và vị trí với trạm mưa** (17/17 nhiệt/ẩm, 16/17 gió) → ghép trực tiếp theo station_id.
+- Đầy đủ 20–22/11/2026: phủ phút trung vị 99,8 % (gió hướng 99,4 %), không trùng, không null, không giá trị ngoài miền.
+- Gió: `Wind Speed AVG(S)10M M1M` (trung bình 10 phút, cập nhật mỗi phút), **knot**; hướng là hướng gió thổi TỪ, độ.
+- Độ trễ endpoint latest: gió ~3,7 phút, ẩm ~4,7 phút, nhiệt ~5,8 phút (max ~8 phút) → trang 1 (25 phút) đủ cho poll 60 s.
+- Lịch sử (01/06 mỗi năm): 11–17 trạm, nhịp 60 s từ 2017; 2016 chỉ có nhiệt độ và mốc lệch giây (:59 → làm tròn về phút).

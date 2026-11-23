@@ -1,4 +1,4 @@
-"""Một chu kỳ live trong MỘT JVM: obs.rain → fcst.nwp → áp mô hình + chấm điểm, mỗi bước `available-now` rồi thoát.
+"""Một chu kỳ live trong MỘT JVM: obs.rain → obs.met → fcst.nwp → áp mô hình + chấm điểm, mỗi bước `available-now` rồi thoát.
 
 Thay cho việc để ba job streaming chạy liên tục (mỗi job giữ ~1,8 GB, và hai JVM không vừa giới hạn 2300 MB của container):
 cron trên server gọi chu kỳ này mỗi 15 phút, ngoài lúc chạy Spark không tốn RAM. Logic xử lý là của chính ba job
@@ -19,11 +19,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import streaming_fcst_nwp
+import streaming_obs_met
 import streaming_obs_rain
 import streaming_serve_score
 from spark_common import spark_session
 
-STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "serve": streaming_serve_score}
+STEPS = {"obs": streaming_obs_rain, "met": streaming_obs_met, "fcst": streaming_fcst_nwp, "serve": streaming_serve_score}
 
 
 def now() -> str:

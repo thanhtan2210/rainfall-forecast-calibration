@@ -754,3 +754,16 @@ khóa `trạm|mốc|giá trị`; "chưa thấy" → chắc chắn mới, gửi k
 Kiểm thử `scripts/remote.sh py scripts/test_bloom.py` (5/5 PASS): không âm tính giả; dương tính giả đo 0,0985 % (thiết kế
 0,1 %); 24 giờ poll mô phỏng gửi giống hệt bản chỉ cache, kể cả Bloom cố tình quá nhỏ (23 090 dương tính giả). Log mỗi poll
 in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM producer không đổi (~35 MB).
+
+### 12.7 Gió / nhiệt / ẩm 1 phút: `obs.met` (2026-11-23)
+
+- Producer NEA poll thêm 4 endpoint mỗi phút (5 request/phút) → topic `obs.met` (3 partition, 7 ngày), Dedup + Bloom
+  riêng cho mỗi biến; message mang lat/lon của trạm. RAM producer không đổi (~35 MB).
+- `scripts/streaming_obs_met.py` là bước `met` của chu kỳ (sau `obs`): bronze/obs_met → silver/obs_met_1min (dạng dài,
+  MERGE theo trạm, biến, phút) → gold/obs_met_hourly, gold/obs_met_daily (nhiệt mean/min/max, ẩm mean/min, gió m/s
+  mean/max, gió vector u/v → hướng độ + 8 cung + độ ổn định, số phút mỗi biến, is_complete ≥ 90 %, chốt 06:00 D+1).
+  Live: ~1 600 bản ghi/chu kỳ, ~30 s. Đồng bộ Postgres: `serving.met_hourly`, `serving.met_daily`.
+- Replay từ response thô: `replay_to_kafka.py --source met-raw --start D1 --end D2` (đọc data/raw/nea/met).
+- Kiểm chứng `scripts/remote.sh py scripts/verify_met.py --raw-dir data/raw/nea/met`: 10/10 PASS cho 20–23/11
+  (294 342 khóa silver; gold giờ 1 403, ngày 92 khớp từng cột; silver khớp response thô API ở 292 729 điểm).
+- Chưa đưa vào mô hình: feature met (gió ngày, ẩm, nhiệt) để dành cho 6.2 khi có đủ lịch sử (backfill met 2017+).

@@ -85,11 +85,11 @@ class Throttle:
         time.sleep(max(0.0, start - now))
 
 
-def http_get_json(params: dict, api_key: str | None, throttle: Throttle) -> dict:
+def http_get_json(params: dict, api_key: str | None, throttle: Throttle, url: str = URL) -> dict:
     headers = {"User-Agent": "rainfall-forecast-calibration/0.1", "Accept": "application/json"}
     if api_key:
         headers["x-api-key"] = api_key
-    url = f"{URL}?{urllib.parse.urlencode(params)}"
+    url = f"{url}?{urllib.parse.urlencode(params)}"
     last = ""
     for attempt in range(8):
         throttle.acquire()
@@ -126,7 +126,7 @@ def http_get_json(params: dict, api_key: str | None, throttle: Throttle) -> dict
     raise FetchError(f"hết lượt thử: {last}")
 
 
-def fetch_day(raw_dir: Path, day: date, api_key: str | None, throttle: Throttle) -> tuple[str, str]:
+def fetch_day(raw_dir: Path, day: date, api_key: str | None, throttle: Throttle, url: str = URL) -> tuple[str, str]:
     """Tải thô một ngày. Trả (status, ingest_time ISO UTC). status ∈ {reused, fetched, empty}."""
     day_dir = raw_dir / f"date={day}"
     complete, empty = day_dir / "_complete", day_dir / "_empty"
@@ -144,7 +144,7 @@ def fetch_day(raw_dir: Path, day: date, api_key: str | None, throttle: Throttle)
             params = {"date": day.isoformat()}
             if token:
                 params["paginationToken"] = token
-            body = http_get_json(params, api_key, throttle)
+            body = http_get_json(params, api_key, throttle, url)
             page += 1
             if body.get("code") not in (0, None):
                 raise FetchError(f"API trả code={body.get('code')}: {body.get('errorMsg')}")

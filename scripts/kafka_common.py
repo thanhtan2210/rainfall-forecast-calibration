@@ -1,7 +1,7 @@
 """Dùng chung cho các producer Kafka (docs/data_flows.md mục 0.2, 8): định nghĩa topic, serialize bản ghi,
 producer có kiểm tra giao nhận, và hàm chuẩn hóa NEA dùng chung cho live và replay.
 
-Khóa message: obs.rain = station_id, ref.stations = station_id, fcst.nwp = cell_id, fcst.nwp.runs = model.
+Khóa message: obs.rain = station_id, obs.met = station_id, ref.stations = station_id, fcst.nwp = cell_id, fcst.nwp.runs = model.
 Không đặt timestamp của message theo event_time: retention của Kafka tính theo timestamp message, nên bản ghi
 lịch sử gửi lại (replay) phải mang timestamp lúc gửi, nếu không broker sẽ xóa ngay khi quá hạn lưu.
 """
@@ -21,6 +21,7 @@ TOPICS = {
     "fcst.nwp": (3, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),
     "fcst.nwp.runs": (1, {"cleanup.policy": "compact", "min.cleanable.dirty.ratio": "0.1"}),
     "obs.qc": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # cờ QC (scripts/obs_qc.py)
+    "obs.met": (3, {"cleanup.policy": "delete", "retention.ms": str(7 * DAY_MS)}),       # gió/nhiệt/ẩm 1 phút
     "alerts.rain": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),  # scripts/alert_heavy_rain.py
 }
 
@@ -110,3 +111,34 @@ def normalize_nea_page(body: dict, fetch_id: str, ingest: datetime, mode: str):
             seen.add(key)
             out.append(nea_obs_message(d["stationId"], et, d.get("value"), rtype, ingest, mode, fetch_id))
     return out, data.get("stations", [])
+
+
+# NEA gió / nhiệt / ẩm 1 phút (scripts/check_nea_met.py): endpoint → tên biến trong obs.met
+MET_VARS = {"air-temperature": "air_temperature", "relative-humidity": "relative_humidity",
+            "wind-speed": "wind_speed", "wind-direction": "wind_direction"}
+
+
+def normalize_nea_met_page(body: dict, endpoint: str, fetch_id: str, ingest: datetime, mode: str) -> list[dict]:
+    """Một trang response NEA met → list message obs.met. Mốc làm tròn về phút (bản ghi cũ có giây = 59);
+    khóa (station_id, event_time) trùng trong trang chỉ giữ bản đầu (trang mới nhất trước)."""
+    data = body.get("data")
+    if not isinstance(data, dict) or "readings" not in data:
+        raise ValueError(f"response NEA met không như dự kiến, keys={list(body)}")
+    var, unit, rtype = MET_VARS[endpoint], data.get("readingUnit"), data.get("readingType")
+    loc = {s["id"]: (s.get("location") or {}) for s in data.get("stations", [])}   # trạm met: tọa độ đi kèm bản ghi
+    seen, out = set(), []
+    for r in data["readings"]:
+        et = datetime.fromisoformat(r["timestamp"]).astimezone(UTC).replace(second=0, microsecond=0)
+        for d in r["data"]:
+            key = (d["stationId"], et)
+            if key in seen:
+                continue
+            seen.add(key)
+            v = d.get("value")
+            out.append({"schema_version": 1, "source": "nea_met", "variable": var, "station_id": d["stationId"],
+                        "event_time": iso_sgt(et), "interval_s": 60, "value": None if v is None else float(v),
+                        "unit": unit, "reading_type": rtype,
+                        "lat": loc.get(d["stationId"], {}).get("latitude"), "lon": loc.get(d["stationId"], {}).get("longitude"),
+                        "ingest_time": iso_z(ingest), "producer_mode": mode,
+                        "fetch_id": fetch_id})
+    return out

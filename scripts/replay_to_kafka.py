@@ -9,6 +9,8 @@ Nguồn (--source, nhiều giá trị được; mặc định obs):
   fcst       bronze/fcst_nwp          → fcst.nwp       (key cell_id; Previous Runs; lọc theo ngày UTC của event_time)
   fcst-live  bronze/fcst_nwp_live     → fcst.nwp       (key cell_id; lọc theo ngày UTC của event_time)
   runs       bronze/fcst_nwp_runs     → fcst.nwp.runs  (key model; lọc theo ngày UTC của init_time)
+  met-raw    raw/nea/met/<biến>/date=D → obs.met       (key station_id; response thô của check_nea_met.py hoặc
+             backfill met, chuẩn hóa bằng normalize_nea_met_page như producer live; ingest_time = lúc tải)
 
 Khoảng ngày --start/--end (bao gồm cả hai đầu). Với obs là event_date_sgt: phân vùng ngày D chứa các mốc 00:00 … 23:55 SGT
 của D; mốc 24:00 của D nằm ở phân vùng D+1, nên muốn tổng ngày SGT của D đủ thì --end phải là D+1.
@@ -27,7 +29,7 @@ from pathlib import Path
 
 import duckdb
 
-from kafka_common import BOOTSTRAP, KafkaSender, UTC, nea_obs_message, TOPICS
+from kafka_common import BOOTSTRAP, MET_VARS, KafkaSender, UTC, nea_obs_message, normalize_nea_met_page, TOPICS
 
 ROOT = Path(__file__).resolve().parents[1]
 CHUNK = 20000
@@ -81,7 +83,7 @@ def main() -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", nargs="+", default=["obs"], choices=["ref", "obs", "fcst", "fcst-live", "runs"])
+    ap.add_argument("--source", nargs="+", default=["obs"], choices=["ref", "obs", "fcst", "fcst-live", "runs", "met-raw"])
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)
     ap.add_argument("--speed", type=float)
@@ -129,6 +131,23 @@ def main() -> None:
                 m = nea_obs_message(r["station_id"], et, r["value_mm"], r["reading_type"], utc(r["ingest_time"]),
                                     "replay", r["fetch_id"])
                 emit("obs.rain", r["station_id"], m, et)
+        elif src == "met-raw":
+            import json
+            from datetime import timedelta
+            msgs = []
+            for ep in MET_VARS:
+                d = start
+                while d <= end:
+                    day_dir = Path(args.data_dir) / "raw/nea/met" / ep / f"date={d}"
+                    if (day_dir / "_complete").exists():
+                        ingest = datetime.fromisoformat((day_dir / "_complete").read_text(encoding="utf-8").strip())
+                        for pg in sorted(day_dir.glob("page-*.json")):
+                            body = json.loads(pg.read_text(encoding="utf-8"))
+                            msgs += normalize_nea_met_page(body, ep, f"nea-{ep}-{d}-{pg.stem}", ingest, "replay")
+                    d += timedelta(days=1)
+            msgs.sort(key=lambda m: (m["event_time"], m["variable"], m["station_id"]))
+            for m in msgs:
+                emit("obs.met", m["station_id"], m, datetime.fromisoformat(m["event_time"]).astimezone(UTC))
         else:
             sub, topic, tcol = {"fcst": ("fcst_nwp/model=*/event_month=*/cell=*.parquet", "fcst.nwp", "event_time"),
                                 "fcst-live": ("fcst_nwp_live/model=*/init_date=*/init=*.parquet", "fcst.nwp", "event_time"),
