@@ -118,6 +118,9 @@ EOF
                     --server.port 8501 --server.address 127.0.0.1 --server.headless true
                   echo "Dashboard: scripts/remote.sh tunnel rồi mở http://localhost:8501" ;;
   dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
+  met-backfill)   # lịch sử met 1 phút chạy nền nhiều ngày (scripts/backfill_nea_met.py); chạy lại = tiếp tục chỗ dừng
+                  ssh "$HOST" "cd $DIR && mkdir -p data/logs && docker rm -f rf-met-backfill >/dev/null 2>&1; docker run -d --name rf-met-backfill --memory 128m --network host -u 1000:1000 --env-file .env -v $DIR/data:/app/data rf-py:local sh -c 'python scripts/backfill_nea_met.py $* >> data/logs/met_backfill.log 2>&1'" ;;
+  met-backfill-stop) ssh "$HOST" "docker stop rf-met-backfill" ;;
   tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
                   ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
   *)              sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 1 ;;
