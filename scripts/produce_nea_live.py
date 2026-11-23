@@ -24,11 +24,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kafka_common import BOOTSTRAP, KafkaSender, UTC, iso_z, nea_station_message, normalize_nea_page
+from bloom import RotatingBloom
 from script_utils import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 SGT = timezone(timedelta(hours=8))
 CACHE_WINDOW = timedelta(hours=2, minutes=30)
+# Bloom: ~65 trạm × 30 mốc ≈ 2 000 khóa phân biệt mỗi cửa sổ, lấy dư 2,5 lần; p = 0,1 % → m ≈ 72 000 bit (9 KB), k = 10
+BLOOM_N, BLOOM_P = 5000, 0.001
 log = logging.getLogger("produce_nea_live")
 
 
@@ -37,15 +40,38 @@ def load_backfill():
 
 
 class Dedup:
-    """Cache của 2 giờ gần nhất: chỉ cho qua bản ghi mới hoặc đổi giá trị."""
+    """Hai tầng: Bloom filter xoay vòng (scripts/bloom.py) rồi cache 2 giờ gần nhất (station_id, event_time) → value.
 
-    def __init__(self):
+    Khóa Bloom = trạm|mốc|giá trị. Bloom trả "chưa thấy" → chắc chắn mới (không âm tính giả), gửi luôn không cần tra cache.
+    Bloom trả "có thể đã thấy" → tra cache: trùng giá trị thì bỏ; không trùng là dương tính giả của Bloom (đếm `bloom_fp`).
+    Bloom xoay mỗi CACHE_WINDOW nên nhớ mỗi khóa ≥ CACHE_WINDOW kể từ lúc thêm ≥ thời gian cache giữ khóa đó
+    → kết quả giống hệt chỉ dùng cache (kiểm ở scripts/test_bloom.py); cache vẫn giữ để phát hiện bản ghi đổi giá trị.
+    """
+
+    def __init__(self, bloom: bool = True):
         self.vals: dict[tuple[str, str], object] = {}
         self.stations: dict[str, tuple] = {}
         self.station_day: dict[str, str] = {}
+        self.bloom = RotatingBloom(BLOOM_N, BLOOM_P) if bloom else None
+        self.rotated_at: datetime | None = None
+        self.stats = {"bloom_new": 0, "bloom_maybe": 0, "bloom_fp": 0}
 
     def is_new(self, msg: dict) -> bool:
         key = (msg["station_id"], msg["event_time"])
+        if self.bloom is not None:
+            bk = f"{key[0]}|{key[1]}|{msg['value_mm']}"
+            if bk not in self.bloom:
+                self.stats["bloom_new"] += 1
+                self.bloom.add(bk)
+                self.vals[key] = msg["value_mm"]
+                return True
+            self.stats["bloom_maybe"] += 1
+            if not (key in self.vals and self.vals[key] == msg["value_mm"]):
+                self.stats["bloom_fp"] += 1
+                self.bloom.add(bk)                   # thêm vào filter hiện tại, nếu không sẽ bị quên sau khi xoay
+                self.vals[key] = msg["value_mm"]
+                return True
+            return False
         if key in self.vals and self.vals[key] == msg["value_mm"]:
             return False
         self.vals[key] = msg["value_mm"]
@@ -61,6 +87,12 @@ class Dedup:
     def evict(self, now: datetime) -> None:
         cut = (now - CACHE_WINDOW).astimezone(SGT).strftime("%Y-%m-%dT%H:%M:%S")
         self.vals = {k: v for k, v in self.vals.items() if k[1][:19] >= cut}
+        if self.bloom is not None:
+            if self.rotated_at is None:
+                self.rotated_at = now
+            elif now - self.rotated_at >= CACHE_WINDOW:
+                self.bloom.rotate()
+                self.rotated_at = now
 
 
 def poll_once(nb, throttle, api_key, sender, dedup: Dedup, days: list[str], mode: str, raw_dir: Path | None,
@@ -128,8 +160,10 @@ def main() -> None:
             days.append((sgt.date() - timedelta(days=1)).isoformat())
         st = poll_once(nb, throttle, api_key, sender, dedup, days, args.mode, raw_dir, args.dry_run)
         dedup.evict(now)
-        log.info("poll %s: gọi %d, bản ghi mới %d, trạm %d, lỗi %d", ",".join(days), st["fetched"], st["sent_obs"],
-                 st["sent_stations"], len(st["errors"]))
+        b = dedup.stats
+        log.info("poll %s: gọi %d, bản ghi mới %d, trạm %d, lỗi %d | bloom mới %d, có-thể %d, dương tính giả hoặc hết hạn %d (%.3f%%)",
+                 ",".join(days), st["fetched"], st["sent_obs"], st["sent_stations"], len(st["errors"]), b["bloom_new"],
+                 b["bloom_maybe"], b["bloom_fp"], 100 * b["bloom_fp"] / max(1, b["bloom_maybe"]))
         if args.once:
             sys.exit(1 if st["errors"] else 0)
         time.sleep(max(1.0, args.interval - (time.monotonic() - t0)))

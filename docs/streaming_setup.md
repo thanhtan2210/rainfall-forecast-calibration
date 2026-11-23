@@ -743,3 +743,14 @@ Kiểm: `scripts/verify_alerts.py --check-db` — engine (đường `--from-bron
 `serving.alert` của consumer ⊆ engine. 2026-08-31 → 2026-11-23: heavy 361, very_heavy 72, 5/5 PASS.
 
 RAM lúc rảnh sau 12.4–12.5 (2026-11-23): Kafka ~270 MB, producer ~37 MB, `rf-alert` ~58 MB, Spark ~0 → **~365 MB**.
+
+### 12.6 Bloom filter khử trùng lặp ở producer NEA (2026-11-23)
+
+`scripts/bloom.py` (Bloom filter + bản xoay vòng 2 thế hệ) là tầng lọc đầu của `Dedup` trong `scripts/produce_nea_live.py`:
+khóa `trạm|mốc|giá trị`; "chưa thấy" → chắc chắn mới, gửi không cần tra cache; "có thể đã thấy" → tra cache 2,5 giờ
+(giữ để phát hiện bản ghi NEA sửa giá trị). Kích thước n = 5 000, p = 0,1 % → m = 71 888 bit (~9 KB), k = 10; xoay mỗi
+2,5 giờ (= cửa sổ cache) nên Bloom không bao giờ quên một khóa cache còn giữ → kết quả gửi giống hệt chỉ dùng cache.
+
+Kiểm thử `scripts/remote.sh py scripts/test_bloom.py` (5/5 PASS): không âm tính giả; dương tính giả đo 0,0985 % (thiết kế
+0,1 %); 24 giờ poll mô phỏng gửi giống hệt bản chỉ cache, kể cả Bloom cố tình quá nhỏ (23 090 dương tính giả). Log mỗi poll
+in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM producer không đổi (~35 MB).
