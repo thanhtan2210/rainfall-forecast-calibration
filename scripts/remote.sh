@@ -4,7 +4,8 @@
 # Code chỉ ở máy local: `build` gửi mã nguồn (bỏ data/, models/, .git, .venv) qua ssh để build image; docker-compose.yml
 # cũng được gửi qua stdin mỗi lần gọi, nên đường dẫn ./data, ./models trong compose tính theo thư mục project trên server.
 #
-#   scripts/remote.sh build                    # build rf-spark:local và rf-py:local từ code hiện tại (kể cả chưa commit)
+#   scripts/remote.sh build                    # build rf-spark:local và rf-py:local từ code hiện tại (kể cả chưa commit),
+#                                              # rồi tạo lại container spark, nea-producer để chạy code mới
 #   scripts/remote.sh up | down | ps | logs [svc]
 #   scripts/remote.sh py <script.py> [args]    # chạy script Python trong container py, ví dụ: py scripts/verify_gold.py
 #   scripts/remote.sh spark <cmd> [args]       # chạy trong container spark (giữ khóa chu kỳ: không chạy chồng với cron)
@@ -47,7 +48,11 @@ cycle_cmd() {                                      # lệnh shell của một ch
 cmd="${1:-}"; shift || true
 case "$cmd" in
   build)          build_image docker/Dockerfile.spark rf-spark:local
-                  build_image docker/Dockerfile.py rf-py:local ;;
+                  build_image docker/Dockerfile.py rf-py:local
+                  # container thường trực dùng image lúc được tạo → tạo lại để chạy code mới; giữ khóa để không cắt ngang chu kỳ cron
+                  echo ">> tạo lại spark, nea-producer với image mới (chờ chu kỳ đang chạy nếu có)" >&2
+                  ssh "$HOST" "cd $DIR && flock -w 1800 $LOCK docker compose -f - --project-directory . up -d --no-deps spark nea-producer" \
+                    < "$REPO/docker-compose.yml" 2>&1 | grep -v '^ *Container .* Running' || true ;;
   up)             compose up -d "$@" ;;
   down)           compose down "$@" ;;
   ps)             compose ps "$@" ;;

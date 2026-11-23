@@ -707,3 +707,39 @@ Postgres 16 có sẵn trên server (stack `databases`, `127.0.0.1:5432`), databa
 transaction): đúng cả khi job xóa dòng (`gold.scores`), không cần Change Data Feed, chạy lại không trùng. Bảng tạo theo schema
 Delta; cột mới → `ALTER TABLE ADD COLUMN`. `rf_reader` chỉ `SELECT` (cho web). Kiểm: `remote.sh py scripts/verify_postgres.py`
 (số dòng, số dòng theo tháng, tổng các cột số, `sync_state`, quyền `rf_reader`) — 2026-11-23: 26/26 PASS.
+
+### 12.4 QC trực tuyến (`scripts/obs_qc.py`, từ 2026-11-23)
+
+Chạy trong job `streaming_obs_rain.py` sau mỗi micro-batch (không tốn RAM thường trực; ~+5 s/lô), **chỉ gắn cờ**, không đổi
+silver/gold/nhãn. Ngưỡng ở `scripts/qc_rules.py`. Ghi Delta `silver/obs_qc` (khóa `station_id, check, window_start`), topic
+`obs.qc`, Postgres `serving.qc`.
+
+| check | điều kiện |
+|---|---|
+| `stuck` | ≥ 12 mốc 5 phút liên tiếp cùng giá trị > 0 |
+| `spike` | > 50 mm / 5 phút |
+| `gap` | theo từng ngày D: trạm có mốc trong D − 1..D + 1 thiếu > 12 mốc liên tiếp trên lưới 288 mốc của D (tới mốc lớn nhất đã có), trong lúc ≥ 80 % trạm khác vẫn báo. Khoảng trống nhiều ngày → một cờ mỗi ngày; trạm đang im lặng được gắn cờ ngay |
+| `spatial` | ≥ 20 mm / giờ trong khi ≥ 2 trạm trong bán kính 5 km có số liệu và đều 0 mm |
+
+Mỗi lô tính lại các ngày bị chạm cộng ngày liền trước, trên dữ liệu ± 1 ngày, rồi xóa + ghi lại (idempotent, tất định).
+Bản đầu định nghĩa `gap` theo hai mốc liên tiếp → bỏ sót khoảng trống > 1 ngày (ngày bắt đầu không nằm trong ngày bị chạm khi
+trạm báo lại); đã đổi sang định nghĩa theo ngày. Tính lại sau khi đổi quy tắc, không cần replay:
+`remote.sh spark sh -c 'SPARK_APP=/app/obs_qc.py /app/spark-submit-obs-rain.sh --start … --end …'`.
+Kiểm: `scripts/verify_qc.py` (DuckDB trên silver batch, độc lập với Spark) — 2026-09-02 → 2026-11-21: stuck 8, spike 0,
+gap 82, spatial 1, 8/8 PASS.
+
+### 12.5 Cảnh báo mưa lớn (`scripts/alert_heavy_rain.py`, service `rf-alert`)
+
+Consumer Python thường trực đọc `obs.rain` → topic `alerts.rain` + `serving.alert` (ghi trực tiếp, `ON CONFLICT DO NOTHING`).
+Quy tắc ở `config/alerts.json`: `heavy` = tổng 60 phút ≥ 30 mm, `very_heavy` = tổng 180 phút ≥ 70 mm; một cảnh báo cho mỗi
+(trạm, mức, đợt mưa), đợt mới sau > 60 phút khô; `status = late` khi event time cũ hơn 3 giờ lúc phát hiện. Logic ở
+`AlertEngine` (không I/O); luồng nhảy lùi > 3 giờ (đợt replay mới trong topic) → dựng lại trạng thái trạm. Khởi động: đọc
+lại 3 giờ gần nhất theo timestamp Kafka.
+
+RAM: mặc định librdkafka tải trước `queued.min.messages` = 100 000 message/partition → ~150 MB, chạm `mem_limit` 128m khi
+đọc lại một đợt replay; với `queued.min.messages` 1000, `queued.max.messages.kbytes` 1024, fetch 1 MB, lô 100 → ~58 MB.
+
+Kiểm: `scripts/verify_alerts.py --check-db` — engine (đường `--from-bronze`) = SQL độc lập (DuckDB, window function) và
+`serving.alert` của consumer ⊆ engine. 2026-08-31 → 2026-11-23: heavy 361, very_heavy 72, 5/5 PASS.
+
+RAM lúc rảnh sau 12.4–12.5 (2026-11-23): Kafka ~270 MB, producer ~37 MB, `rf-alert` ~58 MB, Spark ~0 → **~365 MB**.

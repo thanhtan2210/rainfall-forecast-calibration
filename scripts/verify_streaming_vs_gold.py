@@ -19,6 +19,11 @@ Cần replay đủ phân vùng bronze: ngày SGT D cần mốc 24:00 nằm ở p
 (scripts/replay_to_kafka.py). Bản ghi dư ở hai đầu (ngày --start − 1 chỉ có mốc 24:00, ngày --end + 1 chỉ có vài mốc) nằm
 ngoài khoảng so sánh.
 
+Phần dự báo chỉ so được những ngày mục tiêu CHƯA có bản ghi live (collect_openmeteo_live.py, init_time_method = single_run):
+batch (transform_fcst_nwp.py) chỉ đọc Previous Runs, còn silver streaming nhận thêm single run và xếp hạng nó cao hơn
+(mục 2.6), nên silver lệch có chủ đích từ khi collector live chạy (trên server: ngày mục tiêu ≥ 2026-11-20). gold parity
+không bị ảnh hưởng (prev_runs_visible = false cho bản ghi live).
+
   .venv/Scripts/python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
   .venv/Scripts/python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30 --skip-obs  # chỉ dự báo
   .venv/Scripts/python scripts/verify_streaming_vs_gold.py --check-normalize 2026-09-15   # normalize live == replay
