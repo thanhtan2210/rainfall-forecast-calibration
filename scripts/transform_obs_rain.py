@@ -22,11 +22,14 @@ trạm không có bản ghi, Delta (ghi Parquet, ghi đè theo phân vùng).
 """
 import argparse
 import io
+import shutil
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
+
+from script_utils import swap_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 SLOTS_PER_DAY = 288
@@ -79,6 +82,9 @@ def main() -> None:
         SELECT * FROM read_parquet('{bronze.as_posix()}/obs_rain/event_date_sgt=*/part-0000.parquet', hive_partitioning=true)
     """)
     out5 = silver / "obs_rain_5min"
+    for (d,) in con.execute(f"SELECT DISTINCT event_date_sgt FROM bronze {wsql}").fetchall():
+        for f in (out5 / f"event_date_sgt={d}").glob("part-*.parquet"):   # xóa bản cũ của phân vùng sắp ghi
+            f.unlink()
     con.execute(f"""
         COPY (
           SELECT station_id, event_time, interval_s, value_mm, reading_type, ingest_time,
@@ -99,6 +105,8 @@ def main() -> None:
         SELECT * FROM read_parquet('{out5.as_posix()}/event_date_sgt=*/part-*.parquet', hive_partitioning=true)
     """)
     outh = silver / "obs_rain_hourly"
+    outh_tmp = silver / "obs_rain_hourly.tmp"
+    shutil.rmtree(outh_tmp, ignore_errors=True)
     con.execute(f"""
         COPY (
           SELECT station_id, hour_start_sgt, CAST(hour_start_sgt AS DATE) AS hour_date_sgt,
@@ -108,12 +116,15 @@ def main() -> None:
           FROM silver5
           GROUP BY station_id, hour_start_sgt
           ORDER BY hour_date_sgt, station_id, hour_start_sgt
-        ) TO '{outh.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (hour_date_sgt),
-                                  OVERWRITE_OR_IGNORE, FILENAME_PATTERN 'part-{{i}}')
+        ) TO '{outh_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (hour_date_sgt),
+                                      FILENAME_PATTERN 'part-{{i}}')
     """)
+    swap_dir(outh_tmp, outh)
 
     # ---- gold.obs_rain_daily ---------------------------------------------------------------
     outd = gold / "obs_rain_daily"
+    outd_tmp = gold / "obs_rain_daily.tmp"
+    shutil.rmtree(outd_tmp, ignore_errors=True)
     prev_glob = list(outd.glob("month=*/part-*.parquet"))
     if prev_glob:
         con.execute(f"""
@@ -153,9 +164,11 @@ def main() -> None:
                  strftime(daily.day_sgt, '%Y-%m') AS month
           FROM daily LEFT JOIN prev USING (station_id, day_sgt)
           ORDER BY day_sgt, station_id
-        ) TO '{outd.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (month),
-                                  OVERWRITE_OR_IGNORE, FILENAME_PATTERN 'part-{{i}}')
+        ) TO '{outd_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (month),
+                                      FILENAME_PATTERN 'part-{{i}}')
     """)
+    con.execute("DROP TABLE prev")
+    swap_dir(outd_tmp, outd)
 
     n5 = con.execute("SELECT count(*), min(day_sgt), max(day_sgt) FROM silver5").fetchone()
     nh = con.execute(f"SELECT count(*) FROM read_parquet('{outh.as_posix()}/hour_date_sgt=*/part-*.parquet')").fetchone()[0]

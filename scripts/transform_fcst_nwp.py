@@ -24,10 +24,13 @@ Chỉ cộng mưa (precipitation). Gió u/v chưa gộp theo ngày.
 """
 import argparse
 import io
+import shutil
 import sys
 from pathlib import Path
 
 import duckdb
+
+from script_utils import fresh_dir, swap_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
@@ -52,6 +55,7 @@ def main() -> None:
 
     # ---- silver: khử trùng lặp, thêm lead_h / cờ -----------------------------------------------
     for m in ([] if args.skip_silver else args.models):
+        tmp = fresh_dir(silver)
         con.execute(f"""
             COPY (
               SELECT * EXCLUDE (rn) FROM (
@@ -63,9 +67,11 @@ def main() -> None:
                                           ORDER BY previous_day) AS rn
                 FROM read_parquet('{bronze.as_posix()}/model={m}/event_month=*/cell=*.parquet')
               ) WHERE rn = 1
-            ) TO '{silver.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (model, event_month),
-                                        OVERWRITE_OR_IGNORE, FILENAME_PATTERN 'part-{{i}}')
+            ) TO '{tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (model, event_month),
+                                     FILENAME_PATTERN 'part-{{i}}')
         """)
+        swap_dir(tmp / f"model={m}", silver / f"model={m}")
+        shutil.rmtree(tmp, ignore_errors=True)
         print(f"silver {m}: xong", flush=True)
 
     # ---- gold.fcst_nwp_daily -----------------------------------------------------------------
@@ -102,11 +108,14 @@ def main() -> None:
             FROM pick WHERE rn = 1
             GROUP BY cell_id, issue_ts, issue_date_sgt, lead_d, target_day_sgt
         """)
+        tmp = fresh_dir(gold)
         con.execute(f"""
             COPY (SELECT * FROM g ORDER BY issue_time, cell_id, lead_d)
-            TO '{gold.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (model, issue_month),
-                                    OVERWRITE_OR_IGNORE, FILENAME_PATTERN 'part-{{i}}')
+            TO '{tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (model, issue_month),
+                                   FILENAME_PATTERN 'part-{{i}}')
         """)
+        swap_dir(tmp / f"model={m}", gold / f"model={m}")
+        shutil.rmtree(tmp, ignore_errors=True)
         n, c = con.execute("SELECT count(*), count_if(is_complete) FROM g").fetchone()
         print(f"gold {m}: {n:,} dòng, đủ 24 giờ {c:,}", flush=True)
 

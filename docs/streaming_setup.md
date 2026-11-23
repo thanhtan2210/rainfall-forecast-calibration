@@ -789,3 +789,17 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   Tỉ lệ ngày mưa ≥ 1 mm tại trạm là 33 %. NEA dự báo cho cả vùng/đảo ("có thể mưa giông ở đâu đó") nên báo mưa quá nhiều
   so với một trạm cụ thể; Brier của dự báo 0/1 kém hơn climatology. So sánh công bằng hơn (hiệu chỉnh mã NEA thành xác suất
   theo trạm) để dành cho 6.2.
+
+### 12.9 Lịch sử NEA 2016–2026 cho lớp batch (6.1, 2026-11-23)
+
+- Bronze NEA trên server đã đủ 2016-12-01 → 2026-11-22 (thiếu duy nhất 2019-03-12, đã tải bù; 28 ngày NEA không có dữ liệu,
+  đánh dấu `_EMPTY`). Lớp batch gold trước đó chỉ có 2016-12 → 2017-04 và 2024-01 → nay; đã chạy `transform_obs_rain.py`
+  theo từng năm (mỗi năm < 1 phút) → gold.obs_rain_daily 222 197 (trạm, ngày), 207 127 có nhãn hợp lệ.
+- Sửa lỗi ghi Parquet của các script batch (`transform_obs_rain`, `transform_fcst_nwp`, `build_training_set`): DuckDB
+  `COPY ... OVERWRITE_OR_IGNORE` chỉ ghi đè file cùng tên, nên file `part-{i}` thừa từ lần ghi trước (số luồng khác) còn lại
+  và nhân đôi dòng — `verify_gold` bắt được 73 613 khóa giờ trùng. Nay ghi ra `<bảng>.tmp` rồi thay cả thư mục
+  (`script_utils.swap_dir`); bảng 5 phút xóa file cũ của phân vùng trước khi ghi. `verify_gold` 49/49 PASS.
+- `baseline.py --out data/reports/baseline_results.md --fig-dir data/reports/figures` trên server (`/app/docs` trong image
+  chỉ đọc), rồi `scp -O` về `docs/`. Climatology dài hạn (2016-12 → 2025-09, 95 % ngày lịch) nay là mốc BSS.
+- Chưa làm: mô hình live (`models/cal-v1-pooled`) vẫn dùng climatology ngắn lưu cùng mô hình; huấn luyện lại ở 6.2.
+  Lịch sử met 1 phút từ 2017 (~760 nghìn request) chưa tải: cần API key data.gov.sg (~5 ngày) hoặc ~16 ngày không key.

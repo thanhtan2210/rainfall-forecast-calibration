@@ -24,6 +24,8 @@ from pathlib import Path
 
 import duckdb
 
+from script_utils import fresh_dir, swap_dir
+
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
 MAX_LEAD_D = 7
@@ -111,11 +113,13 @@ def main() -> None:
                strftime(j.issue_date_sgt, '%Y-%m') AS issue_month
         FROM j LEFT JOIN feat USING (station_id, issue_date_sgt)
     """)
+    tmp = fresh_dir(out)
     con.execute(f"""
         COPY (SELECT * FROM training ORDER BY issue_time, station_id, lead_d)
-        TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (issue_month),
-                               OVERWRITE_OR_IGNORE, FILENAME_PATTERN 'part-{{i}}')
+        TO '{tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd, PARTITION_BY (issue_month),
+                               FILENAME_PATTERN 'part-{{i}}')
     """)
+    swap_dir(tmp, out)
     n, st, d0, d1 = con.execute("SELECT count(*), count(DISTINCT station_id), CAST(min(issue_date_sgt) AS VARCHAR), "
                                 "CAST(max(issue_date_sgt) AS VARCHAR) FROM training").fetchone()
     print(f"gold.training_set: {n:,} dòng, {st} trạm, ngày phát hành {d0} → {d1}")

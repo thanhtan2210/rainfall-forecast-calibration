@@ -276,6 +276,8 @@ def main() -> None:
     ap.add_argument("--bss-ref", help="climatology làm tham chiếu cho BSS (mặc định clim-smooth (long) nếu có, "
                                       "ngược lại clim-smooth (short))")
     ap.add_argument("--out", default=str(ROOT / "docs/baseline_results.md"))
+    ap.add_argument("--fig-dir", default=str(ROOT / "docs/figures"),
+                    help="thư mục hình (trên server: data/reports/figures, vì /app/docs trong image chỉ đọc)")
     ap.add_argument("--models", nargs="*", default=MODELS,
                     help="mô hình dùng làm feature/baseline và bắt buộc có trong tập đánh giá (mặc định cả 5; "
                          "AIFS chỉ có từ 2025-02, nên chạy thử giai đoạn 2024 phải bỏ AIFS)")
@@ -454,7 +456,7 @@ def main() -> None:
                                        for cp in climP.values()) + " |")
     w("")
 
-    fig_rel = reliability(ev, y, {cal2: p2, "frac-models": frac, ref_name: p_ref}, ROOT / "docs/figures")
+    fig_rel = reliability(ev, y, {cal2: p2, "frac-models": frac, ref_name: p_ref}, Path(args.fig_dir))
     w("## Biểu đồ reliability (hạn 1–5, mọi mùa, tập đánh giá)\n")
     w(f"![reliability]({fig_rel})\n")
     w("Hình dưới là số mẫu mỗi khoảng xác suất (thang log). Đường chéo = hiệu chỉnh hoàn hảo.\n")
