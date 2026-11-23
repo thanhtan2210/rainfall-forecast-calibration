@@ -25,6 +25,8 @@ tách thành hai JVM):
      lệ thì mất điểm). Rồi tính lại gold.skill_rolling (window_end, source, lead_d): Brier, BSS so với climatology,
      ROC AUC (Mann–Whitney, hạng trung bình khi trùng — như sklearn) trên 30 ngày mục tiêu kết thúc ở window_end, cho mọi
      window_end ∈ [D, D + 29] bị chạm.
+     Kèm dự báo NEA (gold.fcst_nea_daily, scripts/streaming_fcst_nea.py): source = nea_4d (lead 1–4) / nea_24h (lead 1),
+     trạm nhận dự báo của vùng gần nhất; P ∈ {0, 1}. Query thứ ba `score_nea` chấm lại khi dự báo NEA đến sau nhãn (backfill).
 
   spark-submit ... streaming_serve_score.py [--trigger available-now|1 minute] [--reset] [--model-version ...]
 Với available-now hai query chạy lần lượt (Q1 xong mới Q2) để Q2 thấy mọi dự báo Q1 vừa ghi.
@@ -112,7 +114,8 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
     """Áp mô hình + chấm điểm. Trả về thống kê để streaming_cycle.py ghi log."""
     stats = {"serve_batches": 0, "forecasts_new": 0, "score_batches": 0, "score_keys": 0}
     base = Path(args.delta_dir)
-    ck = {"serve": f"{args.checkpoint_dir}/serve", "score": f"{args.checkpoint_dir}/score"}
+    ck = {"serve": f"{args.checkpoint_dir}/serve", "score": f"{args.checkpoint_dir}/score",
+          "score_nea": f"{args.checkpoint_dir}/score_nea"}
     if args.reset:
         for sub in ("gold/forecast_out", "gold/scores", "gold/skill_rolling"):
             shutil.rmtree(base / sub, ignore_errors=True)
@@ -131,6 +134,21 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
     stations = (cellmap.groupBy("station_id")
                 .agg(F.first("station_name").alias("station_name"), F.first("station_lat").alias("station_lat"),
                      F.first("station_lon").alias("station_lon")).cache())
+    # trạm → vùng dự báo NEA 24 giờ (tâm vùng gần nhất); 'all' (dự báo 4 ngày toàn đảo) khớp mọi trạm
+    import nea_forecast
+    st_reg = spark.createDataFrame(
+        [(r[0], min(nea_forecast.REGION_CENTROIDS, key=lambda g: (nea_forecast.REGION_CENTROIDS[g][0] - r[1]) ** 2
+                    + (nea_forecast.REGION_CENTROIDS[g][1] - r[2]) ** 2))
+         for r in stations.select("station_id", "station_lat", "station_lon").collect()],
+        "station_id string, region string").cache()
+    nea_path = f"{base}/gold/fcst_nea_daily"
+    has_nea = DeltaTable.isDeltaTable(spark, nea_path)
+
+    def nea_for(df_reg):
+        """dòng gold.fcst_nea_daily (có cột region) → theo trạm."""
+        return (df_reg.join(F.broadcast(st_reg.withColumnRenamed("region", "st_region")),
+                            (F.col("region") == F.col("st_region")) | (F.col("region") == "all"))
+                .drop("st_region"))
 
     # climatology: (trạm, chỉ số ngày trong năm nhuận) và bản gộp trạm
     cs = [(s, k, float(clim["win_n"][i][k]), float(clim["win_wet"][i][k]), float(clim["win_rain"][i][k]))
@@ -269,7 +287,15 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
                        F.concat(F.lit("raw_"), "model", F.lit("_parity")).alias("source"),
                        F.when(F.col("rain_mm") >= 1, 1.0).otherwise(0.0).alias("p_ge_1"),
                        F.col("rain_mm").alias("pred_mm"), F.col("rain_mm").alias("pred_median_mm")))
-        sc = with_clim(lab.join(fo.unionByName(raw), ["station_id", "target_day_sgt"]), "target_day_sgt")
+        allf = fo.unionByName(raw)
+        if has_nea:                    # dự báo NEA (scripts/streaming_fcst_nea.py): P ∈ {0, 1}, không có lượng mưa
+            nea = (nea_for(spark.read.format("delta").load(nea_path).where(F.col("target_day_sgt").isin(days)))
+                   .select("station_id", "target_day_sgt", "lead_d", "issue_date_sgt",
+                           F.lit(None).cast("string").alias("model_version"), F.concat(F.lit("nea_"), "product").alias("source"),
+                           "p_ge_1", F.lit(None).cast("double").alias("pred_mm"),
+                           F.lit(None).cast("double").alias("pred_median_mm")))
+            allf = allf.unionByName(nea)
+        sc = with_clim(lab.join(allf, ["station_id", "target_day_sgt"]), "target_day_sgt")
         y = F.when(F.col("obs_mm") >= 1, 1.0).otherwise(0.0)
         sc = (sc.withColumn("y_ge_1", y).withColumn("err", F.col("pred_mm") - F.col("obs_mm"))
               .withColumn("abs_err", F.abs(F.col("pred_median_mm") - F.col("obs_mm")))
@@ -340,12 +366,19 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
     q_score_src = (stream_cdf(src["od"]).select("station_id", F.col("day_sgt").alias("target_day_sgt"))
                    .unionByName(stream_cdf(paths["fo"]).select("station_id", "target_day_sgt")))
     print(f"mô hình {mv}; hạn 6–7 / không có mô hình: {SHRINK_VERSION} (w = {SHRINK_W})", flush=True)
+    # dự báo NEA mới/sửa (kể cả backfill cho ngày đã có nhãn) → chấm lại (trạm, ngày mục tiêu); query riêng, checkpoint riêng
+    q_nea_src = (nea_for(stream_cdf(nea_path).select("target_day_sgt", "region")).select("station_id", "target_day_sgt")
+                 if has_nea else None)
     if args.trigger == "available-now":
         start(q_serve_src, serve, "serve").awaitTermination()
         start(q_score_src, score, "score").awaitTermination()
+        if q_nea_src is not None:
+            start(q_nea_src, score, "score_nea").awaitTermination()
     else:
         start(q_serve_src, serve, "serve")
         start(q_score_src, score, "score")
+        if q_nea_src is not None:
+            start(q_nea_src, score, "score_nea")
         spark.streams.awaitAnyTermination()
     cellmap.unpersist()
     print("job kết thúc", flush=True)

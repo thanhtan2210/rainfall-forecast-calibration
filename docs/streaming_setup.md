@@ -767,3 +767,25 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
 - Kiểm chứng `scripts/remote.sh py scripts/verify_met.py --raw-dir data/raw/nea/met`: 10/10 PASS cho 20–23/11
   (294 342 khóa silver; gold giờ 1 403, ngày 92 khớp từng cột; silver khớp response thô API ở 292 729 điểm).
 - Chưa đưa vào mô hình: feature met (gió ngày, ẩm, nhiệt) để dành cho 6.2 khi có đủ lịch sử (backfill met 2017+).
+
+### 12.8 Dự báo NEA 24 giờ / 4 ngày làm nguồn so sánh (2026-11-23)
+
+- `scripts/collect_nea_forecast.py --kafka` (cron phút 12 mỗi giờ; ngày hôm qua và hôm nay) → topic `fcst.nea`; backfill
+  `--start/--end` (đã chạy 2026-08-25 → 11-23). Chuẩn hóa ở `scripts/nea_forecast.py`.
+- Bước `nea` của chu kỳ (`scripts/streaming_fcst_nea.py`): bronze → silver → gold/fcst_nea_daily: lần phát hành muộn nhất
+  trước 08:00 SGT (4 ngày, cùng mốc với cal-v1) hoặc 18:00 SGT (24h cho ngày mai — NEA có thêm ~10 giờ thông tin), ngày mục
+  tiêu phủ ≥ 12 giờ, p_ge_1 ∈ {0, 1}. Chấm điểm trong `streaming_serve_score.py` (source `nea_4d`, `nea_24h`; trạm nhận
+  vùng gần nhất); query `score_nea` chấm lại khi dự báo NEA đến sau nhãn. Postgres: `serving.nea_forecast`, điểm trong
+  `serving.score`/`skill_rolling`.
+- Kiểm chứng `scripts/remote.sh py scripts/verify_nea.py --start 2026-08-25 --end 2026-11-22`: 6/6 PASS (gold 450 + 360 khóa,
+  37 839 điểm khớp bản tính lại từ JSON thô). Kỹ năng 26/8–22/11 trên cùng khóa:
+
+  | nguồn | hạn | NEA báo mưa | NEA đúng | Brier NEA | BSS NEA | Brier cal-v1 | BSS cal-v1 |
+  |---|---|---|---|---|---|---|---|
+  | nea_24h | 1 | 61 % | 62 % | 0,375 | −0,66 | 0,172 | 0,24 |
+  | nea_4d | 1 | 77 % | 54 % | 0,461 | −1,04 | 0,172 | 0,24 |
+  | nea_4d | 4 | 80 % | 52 % | 0,484 | −1,14 | 0,192 | 0,15 |
+
+  Tỉ lệ ngày mưa ≥ 1 mm tại trạm là 33 %. NEA dự báo cho cả vùng/đảo ("có thể mưa giông ở đâu đó") nên báo mưa quá nhiều
+  so với một trạm cụ thể; Brier của dự báo 0/1 kém hơn climatology. So sánh công bằng hơn (hiệu chỉnh mã NEA thành xác suất
+  theo trạm) để dành cho 6.2.

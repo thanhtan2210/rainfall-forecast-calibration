@@ -12,7 +12,7 @@ Script kiểm tra NEA rainfall: `scripts/check_nea_rainfall.py` (chỉ dùng th�
 |---|---|---|---|
 | NEA rainfall (data.gov.sg) | Ground truth mưa, 5 phút, theo trạm | `api-open.data.gov.sg` | **Đã kiểm tra 2026-10-25** — dùng được |
 | NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | **Đã kiểm tra 2026-11-23** — dùng được từ 2017 (`scripts/check_nea_met.py`) |
-| NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | Chưa kiểm tra |
+| NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | 24h, 4 ngày: **đã kiểm tra 2026-11-23** — dùng được từ 2017 (`scripts/check_nea_forecast.py`); 2h nowcast chưa |
 | Open-Meteo Previous Runs | Dự báo quá khứ theo hạn 1–7 ngày | `previous-runs-api.open-meteo.com` | **Đã kiểm tra 2026-10-25** — dùng được từ 01/2024 |
 | Open-Meteo Forecast | Dự báo live | `api.open-meteo.com` | Chưa kiểm tra |
 | Himawari-9 (NOAA trên AWS, SNS→SQS) | Push stream, mức 3 | `noaa-himawari9.s3.amazonaws.com` | Chưa kiểm tra |
@@ -204,3 +204,13 @@ cho thấy phần lớn thiếu là dữ liệu chưa tồn tại ở đầu chu
 - Gió: `Wind Speed AVG(S)10M M1M` (trung bình 10 phút, cập nhật mỗi phút), **knot**; hướng là hướng gió thổi TỪ, độ.
 - Độ trễ endpoint latest: gió ~3,7 phút, ẩm ~4,7 phút, nhiệt ~5,8 phút (max ~8 phút) → trang 1 (25 phút) đủ cho poll 60 s.
 - Lịch sử (01/06 mỗi năm): 11–17 trạm, nhịp 60 s từ 2017; 2016 chỉ có nhiệt độ và mốc lệch giây (:59 → làm tròn về phút).
+
+
+## NEA dự báo 24 giờ / 4 ngày (kiểm tra 2026-11-23, `scripts/check_nea_forecast.py`)
+
+- `twenty-four-hr-forecast`, `four-day-outlook`; `?date=D` trả mọi lần phát hành trong ngày D (một trang).
+- Dự báo là MÃ thời tiết (TL, SH, LR, RA, PS, CL, PC…), không có xác suất. 24h: 3–4 khoảng × 5 vùng + phần chung;
+  4 ngày: một mã toàn đảo cho mỗi ngày D+1..D+4, kèm nhiệt/ẩm/gió.
+- Mẫu 94 ngày 2017–2026: 24h thiếu 3, 4 ngày thiếu 4. Phát hành 24h ~6–12 lần/ngày (05:30, 11:30, 17:30, 23:30 là chính),
+  4 ngày 2 lần (~05:00, ~17:00). Công bố sau giờ phát hành ~9 phút (p90 12).
+- Luôn có bản 4 ngày trước 08:00 SGT và bản 24h trước 18:00 SGT. Bản 4 ngày báo mưa ở 91 % số ngày.

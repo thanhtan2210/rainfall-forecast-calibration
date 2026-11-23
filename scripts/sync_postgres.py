@@ -41,6 +41,7 @@ TABLES = {
     "qc": ("silver/obs_qc", "month", ["station_id", "check", "window_start"]),
     "met_hourly": ("gold/obs_met_hourly", "event_month", ["station_id", "hour_start_sgt"]),
     "met_daily": ("gold/obs_met_daily", "month", ["station_id", "day_sgt"]),
+    "nea_forecast": ("gold/fcst_nea_daily", "month", ["product", "issue_date_sgt", "target_day_sgt", "region"]),
 }
 
 

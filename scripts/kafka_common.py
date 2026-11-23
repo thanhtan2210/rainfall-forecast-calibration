@@ -22,6 +22,7 @@ TOPICS = {
     "fcst.nwp.runs": (1, {"cleanup.policy": "compact", "min.cleanable.dirty.ratio": "0.1"}),
     "obs.qc": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # cờ QC (scripts/obs_qc.py)
     "obs.met": (3, {"cleanup.policy": "delete", "retention.ms": str(7 * DAY_MS)}),       # gió/nhiệt/ẩm 1 phút
+    "fcst.nea": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # dự báo NEA 24h/4 ngày
     "alerts.rain": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),  # scripts/alert_heavy_rain.py
 }
 
