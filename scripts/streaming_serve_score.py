@@ -96,7 +96,7 @@ def create_tables(spark, base: Path, models: list[str]) -> dict[str, str]:
     return p
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--delta-dir", default="/data/delta")
     ap.add_argument("--model-dir", default="/models/cal-v1-pooled")
@@ -105,7 +105,12 @@ def main() -> None:
     ap.add_argument("--checkpoint-dir", default="/data/delta/_checkpoints")
     ap.add_argument("--trigger", default="1 minute", help="'available-now' hoặc chu kỳ, vd '1 minute'")
     ap.add_argument("--reset", action="store_true", help="xóa checkpoint và ba bảng forecast_out/scores/skill_rolling")
-    args = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def run(spark: SparkSession, args: argparse.Namespace) -> dict:
+    """Áp mô hình + chấm điểm. Trả về thống kê để streaming_cycle.py ghi log."""
+    stats = {"serve_batches": 0, "forecasts_new": 0, "score_batches": 0, "score_keys": 0}
     base = Path(args.delta_dir)
     ck = {"serve": f"{args.checkpoint_dir}/serve", "score": f"{args.checkpoint_dir}/score"}
     if args.reset:
@@ -119,15 +124,6 @@ def main() -> None:
                                  "log1p_obs_rain_72h", "log1p_obs_rain_168h", "obs_missing"]
                                  + [f"lead_d_{l}" for l in LEADS]), "thứ tự feature khác bản job hỗ trợ"
 
-    spark = (SparkSession.builder.appName("serve_score")
-             .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-             .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
-             .config("spark.sql.session.timeZone", "UTC")
-             .config("spark.sql.shuffle.partitions", "4")
-             .config("spark.ui.enabled", "false")
-             .config("spark.databricks.delta.snapshotPartitions", "2")
-             .getOrCreate())
-    spark.sparkContext.setLogLevel("WARN")
     paths = create_tables(spark, base, MODELS)
     src = {"fd": f"{base}/gold/fcst_nwp_daily", "sf": f"{base}/silver/fcst_nwp_hourly", "od": f"{base}/gold/obs_rain_daily",
            "s5": f"{base}/silver/obs_rain_5min", "sh": f"{base}/silver/obs_rain_hourly"}
@@ -244,6 +240,8 @@ def main() -> None:
          .whenNotMatchedInsertAll().execute())
         h = DeltaTable.forPath(spark, paths["fo"]).history(1).select("version", "operationMetrics").first()
         n_new = int(h["operationMetrics"].get("numTargetRowsInserted", 0)) if h["version"] != before else 0
+        stats["serve_batches"] += 1
+        stats["forecasts_new"] += n_new
         print(f"[serve {batch_id}] {len(issues)} ngày phát hành bị chạm ({min(issues)} → {max(issues)}), "
               f"{n_new:,} dự báo mới, {time.time() - t0:.1f} s", flush=True)
 
@@ -324,6 +322,8 @@ def main() -> None:
                                "AND t.lead_d = s.lead_d AND t.month = s.month")
          .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
         keys.unpersist()
+        stats["score_batches"] += 1
+        stats["score_keys"] += n_keys
         print(f"[score {batch_id}] {n_keys:,} (trạm, ngày) bị chạm, {n_sc:,} điểm trên {len(days)} ngày, "
               f"skill_rolling {dmin} → {wend}, {time.time() - t0:.1f} s", flush=True)
 
@@ -347,7 +347,14 @@ def main() -> None:
         start(q_serve_src, serve, "serve")
         start(q_score_src, score, "score")
         spark.streams.awaitAnyTermination()
+    cellmap.unpersist()
     print("job kết thúc", flush=True)
+    return stats
+
+
+def main(argv: list[str] | None = None) -> None:
+    from spark_common import spark_session
+    run(spark_session("serve_score"), parse_args(argv))
 
 
 if __name__ == "__main__":

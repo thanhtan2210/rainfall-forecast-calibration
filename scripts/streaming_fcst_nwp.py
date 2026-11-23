@@ -84,7 +84,7 @@ def create_tables(spark, base: Path) -> dict[str, str]:
     return p
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bootstrap", default="kafka:19092")
     ap.add_argument("--topic", default="fcst.nwp")
@@ -94,23 +94,18 @@ def main() -> None:
     ap.add_argument("--max-offsets-per-trigger", type=int, default=100000)
     ap.add_argument("--trigger", default="10 seconds", help="'available-now' (xử lý hết rồi thoát) hoặc chu kỳ, vd '10 seconds'")
     ap.add_argument("--reset", action="store_true", help="xóa checkpoint và ba bảng Delta trước khi chạy")
-    args = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def run(spark: SparkSession, args: argparse.Namespace) -> dict:
+    """Chạy query tới khi xong (available-now) hoặc mãi (chu kỳ). Trả về thống kê để streaming_cycle.py ghi log."""
     base = Path(args.delta_dir)
     if args.reset:
         for sub in ("bronze/fcst_nwp", "silver/fcst_nwp_hourly", "gold/fcst_nwp_daily"):
             shutil.rmtree(base / sub, ignore_errors=True)
         shutil.rmtree(args.checkpoint, ignore_errors=True)
-
-    spark = (SparkSession.builder.appName("fcst_nwp_streaming")
-             .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-             .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
-             .config("spark.sql.session.timeZone", "UTC")
-             .config("spark.sql.shuffle.partitions", "4")
-             .config("spark.ui.enabled", "false")
-             .config("spark.databricks.delta.snapshotPartitions", "2")
-             .getOrCreate())
-    spark.sparkContext.setLogLevel("WARN")
     paths = create_tables(spark, base)
+    stats = {"batches": 0, "records": 0, "gold_keys": 0}
 
     raw = (spark.readStream.format("kafka").option("kafka.bootstrap.servers", args.bootstrap)
            .option("subscribe", args.topic).option("startingOffsets", args.starting_offsets)
@@ -211,6 +206,9 @@ def main() -> None:
             n_s, n_g = s.count(), touched.count()
         s.unpersist()
         batch.unpersist()
+        stats["batches"] += 1
+        stats["records"] += n_in
+        stats["gold_keys"] += n_g
         print(f"[batch {batch_id}] {n_in:,} bản ghi → silver {n_s:,} khóa, {n_g:,} (mô hình, ô, ngày mục tiêu) tính lại, "
               f"{time.time() - t0:.1f} s", flush=True)
 
@@ -222,6 +220,12 @@ def main() -> None:
     q = writer.start()
     q.awaitTermination()
     print("job kết thúc", flush=True)
+    return stats
+
+
+def main(argv: list[str] | None = None) -> None:
+    from spark_common import spark_session
+    run(spark_session("fcst_nwp_streaming"), parse_args(argv))
 
 
 if __name__ == "__main__":
