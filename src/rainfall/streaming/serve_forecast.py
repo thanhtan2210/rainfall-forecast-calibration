@@ -87,6 +87,15 @@ def make_serve(ctx):
         shrink_p = F.when(F.col("n_models") > 0, SHRINK_W * frac + (1 - SHRINK_W) * F.col("p_clim")).otherwise(F.col("p_clim"))
         shrink_a = F.when(F.col("n_models") > 0, SHRINK_W * fmean + (1 - SHRINK_W) * F.col("pred_clim_mm")).otherwise(F.col("pred_clim_mm"))
         hp = heads_p(feats, model)
+        # hạn 6–7 của CURRENT: logistic hạn xa (`far` trong model.json) khi có ≥ 1 mô hình; không có `far` → shrink như cũ
+        pcc = F.least(F.greatest(F.col("p_clim"), F.lit(0.01)), F.lit(0.99))
+        far_feats = ([F.log(pcc / (1 - pcc)), rowmean, frac, F.sin(mo), F.cos(mo)]
+                     + [F.log1p(F.coalesce(F.col(f"obs_rain_{h}h"), F.lit(0.0))) for h in (24, 72, 168)] + [miss])
+        if "far" in model:
+            use_far = (F.col("lead_d") > max(LEADS)) & (F.col("n_models") > 0)
+            p_far = 1.0 / (1.0 + F.exp(-lin(far_feats, model["far"]["logit_coef"], model["far"]["logit_intercept"], model["far"])))
+        else:
+            use_far, p_far = F.lit(False), F.lit(None).cast("double")
         cols_out = ["station_id", "station_name", "station_lat", "station_lon", "issue_time", "issue_date_sgt",
                     "target_day_sgt", "lead_d", "selection", "model_version", "method", "p_ge_1", "pred_mm",
                     "pred_median_mm", "p_clim", "pred_clim_mm", "confidence", "n_models", "station_active",
@@ -94,9 +103,11 @@ def make_serve(ctx):
                     "created_time", "issue_month", *[f"p_ge_{t}" for t in THRESHOLDS]]
         out = (x.withColumn("n_models", n_models.cast("int"))
                .withColumn("_logit", logit).withColumn("_pl", pl)
-               .withColumn("model_version", F.when(use_cal, F.lit(mv)).otherwise(F.lit(SHRINK_VERSION)))
-               .withColumn("method", F.when(use_cal, F.lit(model["method"])).otherwise(F.lit("raw-clim-shrink")))
-               .withColumn("p_ge_1", F.when(use_cal, 1.0 / (1.0 + F.exp(-F.col("_logit")))).otherwise(shrink_p))
+               .withColumn("model_version", F.when(use_cal | use_far, F.lit(mv)).otherwise(F.lit(SHRINK_VERSION)))
+               .withColumn("method", F.when(use_cal, F.lit(model["method"])).when(use_far, F.lit("cal-far"))
+                           .otherwise(F.lit("raw-clim-shrink")))
+               .withColumn("p_ge_1", F.when(use_cal, 1.0 / (1.0 + F.exp(-F.col("_logit")))).when(use_far, p_far)
+                           .otherwise(shrink_p))
                .withColumn("pred_mm", F.when(use_cal, F.greatest(F.exp("_pl") * F.lit(model["smear"]) - 1.0, F.lit(0.0)))
                            .otherwise(shrink_a))
                .withColumn("pred_median_mm", F.when(use_cal, F.greatest(F.expm1("_pl"), F.lit(0.0))).otherwise(shrink_a))
@@ -126,9 +137,7 @@ def make_serve(ctx):
                 fm = m_["far"]
                 xf = (with_clim(x0, "target_day_sgt", v).withColumn("n_models", n_models.cast("int"))
                       .where((F.col("lead_d") > max(LEADS)) & (F.col("n_models") > 0)))
-                pcc = F.least(F.greatest(F.col("p_clim"), F.lit(0.01)), F.lit(0.99))
-                ff = ([F.log(pcc / (1 - pcc)), rowmean, frac, F.sin(mo), F.cos(mo)]
-                      + [F.log1p(F.coalesce(F.col(f"obs_rain_{h}h"), F.lit(0.0))) for h in (24, 72, 168)] + [miss])
+                ff = far_feats
                 xf = (xf.withColumn("model_version", F.lit(v)).withColumn("method", F.lit("cal-far"))
                       .withColumn("p_ge_1", 1.0 / (1.0 + F.exp(-lin(ff, fm["logit_coef"], fm["logit_intercept"], fm))))
                       .withColumn("pred_mm", shrink_a).withColumn("pred_median_mm", shrink_a)

@@ -175,3 +175,16 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - `ruff --fix` (luật UP017) đổi `timezone.utc` thành `datetime.UTC`, nhưng `datetime.UTC` chỉ có từ Python 3.11, còn image Spark chạy Python 3.10. Kết quả là chu kỳ Spark lỗi ngay khi import.
   - Đã đổi lại thành `timezone.utc` và đặt `target-version = "py310"` cho ruff. Mất một chu kỳ, không mất dữ liệu.
   - Bài học: sau mỗi lần build phải chạy thử một chu kỳ thật. Chu kỳ rỗng (không có lô mới) vẫn import đủ mọi module.
+
+## 13 Đổi bản chính sang cal-v1-pooled-20261031-a94a2352 (2026-11-24)
+
+- **Đổi bản.** `CURRENT` = bản huấn luyện tới 2026-10 với climatology dài hạn. Bản này có `heads` 10/25 mm và `far` cho hạn 6–7. `SHADOW` = bản cũ `cal-v1-pooled-20250930-9349ec3e`. File cũ được lưu lại thành `*.bak-20261124`.
+- **Thay đổi ở `serve_forecast`.** CURRENT giờ cũng dùng `far` cho hạn 6–7 khi có ít nhất 1 mô hình, `method = cal-far`. Shrink chỉ còn dùng khi không có mô hình nào.
+- **Tham chiếu BSS.** Từ thời điểm đổi, tham chiếu BSS (`brier_clim`) của các điểm mới tính theo climatology dài hạn của bản mới. Các điểm đã chấm giữ nguyên tham chiếu cũ cho đến khi được chấm lại.
+- **Áp lại từ 2026-10-24.** Thêm 24 753 dự báo `latest` của CURRENT. `verify_model_versions` 9/9 PASS: CURRENT hạn 1–5 và hạn 6–7 khớp numpy, lệch 2e-16.
+- **So sánh trên cùng khóa (11/2026):**
+
+  | Hạn | 1 | 2 | 3 | 4 | 5 |
+  |---|---|---|---|---|---|
+  | BSS CURRENT | 0,116 | 0,151 | 0,114 | 0,057 | 0,073 |
+  | BSS bản cũ | 0,105 | 0,127 | 0,096 | 0,049 | 0,052 |

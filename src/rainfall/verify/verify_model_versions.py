@@ -45,6 +45,9 @@ def main() -> int:
     shadows = [v for v in ((mdir / "SHADOW").read_text(encoding="utf-8").split() if (mdir / "SHADOW").exists() else [])
                if v != current]
     check(bool(shadows), "có bản chạy song song", f"SHADOW = {shadows}")
+    # kiểm mọi bản (CURRENT và SHADOW) có đầu ra thêm (`heads`) — từ 2026-11-24 bản chính cũng có heads / far
+    extended = [v for v in [current, *shadows]
+                if "heads" in json.loads((mdir / v / "model.json").read_text(encoding="utf-8"))]
     i0, i1 = ((date.fromisoformat(x) - B.EPOCH).days for x in (args.start, args.end))
     d = B.load(data)
     issue = d["tday"] - d["lead_d"]
@@ -57,7 +60,7 @@ def main() -> int:
     con.register("sc", DeltaTable(str(data / "delta/gold/scores")).to_pyarrow_table(
         filters=[("target_day_sgt", ">=", date.fromisoformat(args.start))]))
 
-    for v in shadows:
+    for v in extended:
         m = json.loads((mdir / v / "model.json").read_text(encoding="utf-8"))
         c = json.loads((mdir / v / "climatology.json").read_text(encoding="utf-8"))
         p, _, _ = apply_json(m, X)
@@ -115,7 +118,7 @@ def main() -> int:
 
     # 2b. hạn 6–7 (far): tính lại p từ CHÍNH đầu vào lưu trong hàng forecast_out (fcst_*, obs_*, p_clim của bản).
     # Không so với training_set: forecast_out chỉ ghi một lần, gold dự báo có thể được sửa sau đó (revision_count).
-    for v in shadows:
+    for v in extended:
         m = json.loads((mdir / v / "model.json").read_text(encoding="utf-8"))
         if "far" not in m:
             continue
@@ -170,13 +173,15 @@ def main() -> int:
     for v in shadows:
         r = con.execute("""
           SELECT a.lead_d, count(*), avg(a.brier), avg(b.brier), 1 - avg(a.brier) / avg(a.brier_clim),
-                 1 - avg(b.brier) / avg(b.brier_clim), 1 - avg(b.brier_10) / avg(b.brier_clim_10),
-                 1 - avg(b.brier_25) / avg(b.brier_clim_25)
+                 1 - avg(b.brier) / avg(b.brier_clim), 1 - avg(a.brier_10) / avg(a.brier_clim_10),
+                 1 - avg(a.brier_25) / avg(a.brier_clim_25)
           FROM sc a JOIN sc b USING (station_id, target_day_sgt, lead_d)
           WHERE a.source = ? AND b.source = ? GROUP BY 1 ORDER BY 1""", [current + "_parity", v + "_parity"]).fetchall()
-        print(f"  {'hạn':>3s} {'n':>6s} {'Brier cũ':>9s} {'Brier mới':>9s} {'BSS cũ':>7s} {'BSS mới':>7s} {'BSS10':>7s} {'BSS25':>7s}")
+        print(f"  CURRENT = {current}, SHADOW = {v}; BSS10/25 của CURRENT")
+        print(f"  {'hạn':>3s} {'n':>6s} {'Brier CUR':>9s} {'Brier SHA':>9s} {'BSS CUR':>7s} {'BSS SHA':>7s} {'BSS10':>7s} {'BSS25':>7s}")
+        fmt = lambda x, w: f"{x:>{w}.3f}" if x is not None else f"{'—':>{w}s}"  # noqa: E731
         for row in r:
-            print(f"  {row[0]:3d} {row[1]:6,d} " + " ".join(f"{x:>9.3f}" if k < 2 else f"{x:>7.3f}" for k, x in enumerate(row[2:])))
+            print(f"  {row[0]:3d} {row[1]:6,d} " + " ".join(fmt(x, 9 if k < 2 else 7) for k, x in enumerate(row[2:])))
     return check.summary()
 
 
