@@ -15,17 +15,17 @@ import argparse
 import io
 import json
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import numpy as np
 from deltalake import DeltaTable
 
+from rainfall.common.paths import ROOT
 from rainfall.model import baseline as B  # noqa: E402
 from rainfall.model.train_model import apply_heads, apply_json, far_features  # noqa: E402
-
-from rainfall.common.paths import ROOT
+from rainfall.verify._check import Checker
 
 
 def main() -> int:
@@ -39,12 +39,7 @@ def main() -> int:
     ap.add_argument("--tol", type=float, default=1e-6)
     args = ap.parse_args()
     data, mdir = Path(args.data_dir), Path(args.model_dir)
-    fails = 0
-
-    def check(ok, what, info):
-        nonlocal fails
-        fails += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}")
+    check = Checker()
 
     current = (mdir / "CURRENT").read_text(encoding="utf-8").strip()
     shadows = [v for v in ((mdir / "SHADOW").read_text(encoding="utf-8").split() if (mdir / "SHADOW").exists() else [])
@@ -76,7 +71,7 @@ def main() -> int:
         check(not miss, f"{v}: mọi hàng training_set đều có trong forecast_out",
               f"training_set {len(keys):,}, forecast_out {len(got):,}, thiếu {miss[:2]}")
         ok = [j for j, k in enumerate(keys) if k in got]
-        dif = lambda a, col: max((abs(a[j] - got[keys[j]][col]) for j in ok), default=0.0)  # noqa: E731
+        dif = lambda a, col: max((abs(a[j] - got[keys[j]][col]) for j in ok), default=0.0)  # noqa: E731, B023
         check(max(dif(p, 0), dif(amt, 1), dif(hp["10"], 2), dif(hp["25"], 3)) < args.tol,
               f"{v}: p_ge_1, lượng kỳ vọng, p_ge_10, p_ge_25 khớp numpy",
               f"max |Δ| = {dif(p, 0):.1e}, {dif(amt, 1):.1e}, {dif(hp['10'], 2):.1e}, {dif(hp['25'], 3):.1e}")
@@ -137,7 +132,7 @@ def main() -> int:
     best = {}
     for mo_, ce, et, val, it, iss_t, td in rows:
         for lead in range(1, 8):
-            cut = datetime.combine(td - timedelta(days=lead), datetime.min.time(), timezone.utc).timestamp()
+            cut = datetime.combine(td - timedelta(days=lead), datetime.min.time(), UTC).timestamp()
             if iss_t <= cut:
                 k = (mo_, ce, td, lead, et)
                 if k not in best or it > best[k][0]:
@@ -170,8 +165,7 @@ def main() -> int:
         print(f"  {'hạn':>3s} {'n':>6s} {'Brier cũ':>9s} {'Brier mới':>9s} {'BSS cũ':>7s} {'BSS mới':>7s} {'BSS10':>7s} {'BSS25':>7s}")
         for row in r:
             print(f"  {row[0]:3d} {row[1]:6,d} " + " ".join(f"{x:>9.3f}" if k < 2 else f"{x:>7.3f}" for k, x in enumerate(row[2:])))
-    print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
-    return 1 if fails else 0
+    return check.summary()
 
 
 if __name__ == "__main__":

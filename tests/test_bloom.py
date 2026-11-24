@@ -11,15 +11,14 @@
 import json
 import random
 import sys
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 
+from rainfall.common.bloom import BloomFilter  # noqa: E402
+from rainfall.common.kafka_common import nea_obs_message, normalize_nea_page  # noqa: E402
 from rainfall.common.paths import ROOT
 from rainfall.ingest import produce_nea_live as pnl  # noqa: E402
-from rainfall.common.bloom import BloomFilter  # noqa: E402
-from rainfall.common.kafka_common import iso_sgt, nea_obs_message, normalize_nea_page  # noqa: E402
 
-UTC = timezone.utc
+UTC = UTC
 fails = 0
 
 

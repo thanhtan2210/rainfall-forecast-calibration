@@ -32,10 +32,13 @@ import time
 from pathlib import Path
 
 from delta.tables import DeltaTable
-from pyspark.sql import SparkSession, Window, functions as F, types as T
+from pyspark.sql import SparkSession, Window
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
 MAX_LEAD_D = 7
-SGT = "Asia/Singapore"
+from rainfall.common.config import SGT_ZONE as SGT
+
 PREV_RUNS = "open_meteo_previous_runs"
 
 MSG_SCHEMA = T.StructType([

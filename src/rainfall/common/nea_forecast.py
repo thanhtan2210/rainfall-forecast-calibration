@@ -9,10 +9,10 @@ Chuẩn hóa: mỗi (sản phẩm, lần phát hành, ngày mục tiêu SGT, vù
 Chọn lần phát hành và chấm điểm: rainfall.streaming.streaming_fcst_nea, rainfall.streaming.streaming_serve_score.
 """
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
-SGT = timezone(timedelta(hours=8))
-UTC = timezone.utc
+from rainfall.common.config import SGT, UTC
+
 BASE = "https://api-open.data.gov.sg/v2/real-time/api/"
 PRODUCTS = {"24h": "twenty-four-hr-forecast", "4d": "four-day-outlook"}
 REGIONS = ("north", "south", "east", "west", "central")

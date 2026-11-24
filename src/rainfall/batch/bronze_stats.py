@@ -27,6 +27,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from rainfall.common.paths import ROOT
+
 LABEL_MIN = 274  # ≥ 95% của 288
 
 
@@ -72,7 +73,7 @@ def nea(bronze: Path, raw: Path) -> None:
     rows = exp = valid = sd = 0
     by_slots, per_year = Counter(), defaultdict(lambda: [0, 0, 0, 0])  # năm: [trạm-ngày, hợp lệ, dòng, kỳ vọng]
     stations_all, low_stations = set(), defaultdict(lambda: [0, 0])
-    nonzero = vmax = 0
+    vmax = 0
     for d in have:
         t = pq.read_table(done_dirs[d] / "part-0000.parquet", columns=["station_id", "event_time", "value_mm"])
         n_st = len(pc.unique(t["station_id"]))

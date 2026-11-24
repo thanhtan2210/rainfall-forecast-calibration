@@ -38,21 +38,23 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
-UTC = timezone.utc
+from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
+
 START = date(2024, 1, 25)  # mốc chung hạn 1–7 của nhiều mô hình (docs/data_sources.md)
 LAG_H = 12  # L, quyết định Q1
 GRID_H = 6  # lưới chu kỳ bảo thủ, quyết định Q5
 # Tháng bắt đầu có dữ liệu của mô hình (AIFS từ 2025-02-18, docs/data_sources.md).
 FIRST_MONTH = {"ecmwf_aifs025_single": date(2025, 2, 1)}
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
+from rainfall.common.config import MODELS
+
 BASES = {"precipitation": "mm", "wind_speed_10m": "m/s", "wind_direction_10m": "°"}
 DERIVED_UNIT = "m/s"
 

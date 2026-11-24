@@ -10,7 +10,6 @@ diện (ô nhiều trạm nhất), ghi số giờ khác null, lead lớn nhất 
   python -m rainfall.ingest.check_single_runs_coverage --start 2026-04-15 --end 2026-10-25
 Kết quả: data/interim/single_runs_coverage.json (+ bảng tóm tắt in ra).
 """
-import importlib
 import argparse
 import io
 import json
@@ -20,18 +19,19 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-
+from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
-UTC = timezone.utc
+from rainfall.ingest import backfill_openmeteo_previous_runs
+
 URL = "https://single-runs-api.open-meteo.com/v1/forecast"
 NEED_LEAD_H = 196
 
 
 def load_om():
-    return importlib.import_module("rainfall.ingest.backfill_openmeteo_previous_runs")
+    return backfill_openmeteo_previous_runs
 
 
 def call(params: dict) -> dict:

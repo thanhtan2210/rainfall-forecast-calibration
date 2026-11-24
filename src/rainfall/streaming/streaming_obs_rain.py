@@ -32,12 +32,14 @@ import time
 from pathlib import Path
 
 from delta.tables import DeltaTable
-from pyspark.sql import SparkSession, functions as F, types as T
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
 SLOTS_PER_DAY = 288
 LABEL_MIN_READINGS = 274
 SPIKE_MM = 50.0
-SGT = "Asia/Singapore"
+from rainfall.common.config import SGT_ZONE as SGT
 
 MSG_SCHEMA = T.StructType([
     T.StructField("schema_version", T.IntegerType()), T.StructField("source", T.StringType()),

@@ -24,14 +24,14 @@ import argparse
 import io
 import shutil
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import duckdb
 
+from rainfall.common.paths import ROOT
 from rainfall.common.script_utils import swap_dir
 
-from rainfall.common.paths import ROOT
 SLOTS_PER_DAY = 288
 LABEL_MIN_READINGS = 274
 SPIKE_MM_PER_5MIN = 50.0

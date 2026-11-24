@@ -7,10 +7,10 @@ lịch sử gửi lại (replay) phải mang timestamp lúc gửi, nếu không 
 """
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
-SGT = timezone(timedelta(hours=8))
-UTC = timezone.utc
+from rainfall.common.config import SGT, UTC
+
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
 DAY_MS = 24 * 3600 * 1000
 

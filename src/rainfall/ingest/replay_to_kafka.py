@@ -27,9 +27,9 @@ from pathlib import Path
 
 import duckdb
 
-from rainfall.common.kafka_common import BOOTSTRAP, KafkaSender, UTC, nea_obs_message, TOPICS
-
+from rainfall.common.kafka_common import BOOTSTRAP, UTC, KafkaSender, nea_obs_message
 from rainfall.common.paths import ROOT
+
 CHUNK = 20000
 
 

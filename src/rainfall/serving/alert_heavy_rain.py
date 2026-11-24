@@ -24,11 +24,12 @@ import signal
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
+from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
-UTC = timezone.utc
+
 RESET_BACK = timedelta(hours=3)
 
 

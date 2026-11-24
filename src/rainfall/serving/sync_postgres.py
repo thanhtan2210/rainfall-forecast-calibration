@@ -24,7 +24,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -34,6 +34,7 @@ import pyarrow.parquet as pq
 from deltalake import DeltaTable
 
 from rainfall.common.paths import ROOT
+
 TABLES = {
     "obs_daily": ("gold/obs_rain_daily", "month", ["station_id", "day_sgt"]),
     "forecast": ("gold/forecast_out", "issue_month", ["station_id", "issue_time", "lead_d", "model_version", "selection"]),
@@ -181,7 +182,7 @@ def main() -> int:
     if not args.dsn:
         sys.exit("LỖI: thiếu RF_PG_DSN (file .env trên server; ops/remote.sh pg-setup)")
     data = Path(args.data_dir)
-    t0, started = time.time(), datetime.now(timezone.utc)
+    t0, started = time.time(), datetime.now(UTC)
     detail, status = {}, "ok"
     with psycopg.connect(args.dsn) as conn:
         conn.execute("SET TIME ZONE 'UTC'")

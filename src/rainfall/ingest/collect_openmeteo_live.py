@@ -28,7 +28,6 @@ data/logs/collect_openmeteo_live.log. `--status` in tóm tắt và thoát với 
   python -m rainfall.ingest.collect_openmeteo_live --dry-run    # chỉ in kế hoạch
   python -m rainfall.ingest.collect_openmeteo_live --write-cells-config   # sinh lại config/openmeteo_cells.json
 """
-import importlib
 import argparse
 import http.client
 import io
@@ -41,15 +40,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-
+from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
-UTC = timezone.utc
+from rainfall.ingest import backfill_openmeteo_previous_runs
+
 META_URL = "https://api.open-meteo.com/data/{meta}/static/meta.json"
 SINGLE_URL = "https://single-runs-api.open-meteo.com/v1/forecast"
 UA = {"User-Agent": "rainfall-forecast-calibration/0.1"}
@@ -73,7 +73,7 @@ RUNS_SCHEMA = pa.schema([
 
 
 def load_backfill_module():
-    return importlib.import_module("rainfall.ingest.backfill_openmeteo_previous_runs")
+    return backfill_openmeteo_previous_runs
 
 
 def http_json(url: str, retries: int = 4):

@@ -24,10 +24,10 @@ from pathlib import Path
 
 import duckdb
 
+from rainfall.common.config import MODELS
+from rainfall.common.paths import ROOT
 from rainfall.common.script_utils import fresh_dir, swap_dir
 
-from rainfall.common.paths import ROOT
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
 MAX_LEAD_D = 7
 OBS_CUTOFF_MIN = 10  # obs_cutoff = issue_time − 10 phút
 

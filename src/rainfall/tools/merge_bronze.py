@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 import duckdb
 
 from rainfall.common.paths import ROOT
+
 KEYS = {"fcst_nwp": ["model", "cell_id", "variable", "event_time", "previous_day"],
         "obs_rain": ["station_id", "event_time"]}
 META_COLS = {"ingest_time", "fetch_id", "producer_mode"}

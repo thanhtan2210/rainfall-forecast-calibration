@@ -15,20 +15,17 @@ import json
 import sys
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from rainfall.streaming import streaming_fcst_nea
-from rainfall.streaming import streaming_fcst_nwp
-from rainfall.streaming import streaming_obs_rain
-from rainfall.streaming import streaming_serve_score
 from rainfall.common.spark_common import spark_session
+from rainfall.streaming import streaming_fcst_nea, streaming_fcst_nwp, streaming_obs_rain, streaming_serve_score
 
 STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "nea": streaming_fcst_nea, "serve": streaming_serve_score}
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def main() -> int:

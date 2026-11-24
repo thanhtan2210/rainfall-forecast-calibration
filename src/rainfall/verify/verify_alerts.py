@@ -14,15 +14,15 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
 
+from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
 from rainfall.serving.alert_heavy_rain import AlertEngine  # noqa: E402
-
-UTC = timezone.utc
+from rainfall.verify._check import Checker
 
 
 def main() -> int:
@@ -69,12 +69,7 @@ def main() -> int:
         for st, ep, t, tot in rows:
             exp[(st, lv["level"], ep)] = (t, tot)
 
-    fails = 0
-
-    def check(ok, what, info):
-        nonlocal fails
-        fails += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}")
+    check = Checker()
 
     for level in [lv["level"] for lv in cfg["levels"]]:
         e = {k: v for k, v in exp.items() if k[1] == level}
@@ -93,8 +88,7 @@ def main() -> int:
                 (datetime.fromisoformat(args.start), args.end)).fetchall()}
         extra = sorted(live.keys() - got.keys())
         check(not extra, "serving.alert (consumer) ⊆ engine trên bronze", f"{len(live)} cảnh báo trong DB; ngoài engine: {extra[:3]}")
-    print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
-    return 1 if fails else 0
+    return check.summary()
 
 
 if __name__ == "__main__":

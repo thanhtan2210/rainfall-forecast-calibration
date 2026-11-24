@@ -23,14 +23,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from rainfall.common.paths import ROOT
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+
+from rainfall.common.paths import ROOT
 
 RAINFALL_URL = "https://api-open.data.gov.sg/v2/real-time/api/rainfall"
 COLLECTION_METADATA_URL = "https://api-production.data.gov.sg/v2/public/api/collections/1459/metadata"
-SGT = timezone(timedelta(hours=8))
+from rainfall.common.config import SGT
+
 SLOTS_PER_DAY = 24 * 12  # 5 phút
 MAX_PLAUSIBLE_5MIN_MM = 50.0  # ngưỡng đánh dấu nghi vấn, không phải ngưỡng loại bỏ
 
@@ -107,7 +109,7 @@ def fetch_day(raw_dir: Path, day: date, api_key: str | None, sleep_s: float) -> 
     (day_dir / "_error.json").unlink(missing_ok=True)
     # Ngày hôm nay (SGT) còn đang tích lũy nên không đánh dấu hoàn tất.
     if day < datetime.now(SGT).date():
-        (day_dir / "_complete").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+        (day_dir / "_complete").write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
         return "complete"
     return "partial"
 
@@ -193,7 +195,7 @@ def analyze(raw_dir: Path) -> dict:
         }
         for sid, meta in sorted(station_meta.items())
     }
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return {
         "generated_at": now.isoformat(),
         "source": RAINFALL_URL,

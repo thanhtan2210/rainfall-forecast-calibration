@@ -252,7 +252,7 @@ def main() -> None:
             pct = 100 * d["diff"] / d["total"] if d["total"] else 0
             print(f"grid_diff {n} {d['total']:5d} {d['diff']:5d} {pct:5.1f}% {d['max_shift_h']:4d} {d['cross']:5d}")
     for n, t, v, rule, rv, matches in violations[:args.show]:
-        lead = lambda r: int((datetime.fromisoformat(t) - r).total_seconds() // 3600)
+        lead = lambda r: int((datetime.fromisoformat(t) - r).total_seconds() // 3600)  # noqa: B023
         print(f"  vi phạm N={n} V={t}Z giá trị={v}: theo quy tắc run {rule:%m-%dT%HZ} "
               f"(lead {lead(rule)}) = {rv}; khớp: "
               + (", ".join(f"{r:%m-%dT%HZ}(lead {lead(r)})" for r in matches) or "không run nào"))

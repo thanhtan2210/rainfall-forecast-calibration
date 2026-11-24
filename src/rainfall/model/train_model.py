@@ -32,15 +32,15 @@ import hashlib
 import io
 import json
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
 import sklearn
 
+from rainfall.common.paths import ROOT
 from rainfall.model import baseline as B  # noqa: E402
 
-from rainfall.common.paths import ROOT
 METHOD = "cal-v1-pooled"
 HASH_DIGITS = 10   # số chữ số có nghĩa khi tính mã phiên bản
 
@@ -73,7 +73,7 @@ def apply_heads(m: dict, X: np.ndarray) -> dict:
 
 FAR_FEATURES = ["logit_p_clim", "log1p_fcst_mean", "frac_ge_1", "sin_month", "cos_month", "log1p_obs_rain_24h",
                 "log1p_obs_rain_72h", "log1p_obs_rain_168h", "obs_missing"]
-SHRINK_W = 0.3   # như streaming_serve_score.py
+from rainfall.common.config import SHRINK_W
 
 
 def far_features(d, idx, p_clim):
@@ -168,7 +168,7 @@ def main() -> None:
                  "log1p_obs_rain_<h>": "log(1 + tổng mưa silver.obs_rain_hourly h giờ kết thúc 07:00 SGT ngày phát hành); NULL → 0",
                  "obs_missing": "1 nếu một trong ba tổng obs là NULL", "lead_d_<l>": "one-hot hạn"},
              **params, "threshold_f1": float(thr), "train_end": args.train_end, "train_fingerprint": fp,
-             "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
              "sklearn_version": sklearn.__version__, "numpy_version": np.__version__,
              "source": "rainfall.model.baseline:fit_cal (lead_onehot=True), rainfall.model.train_model"}
 

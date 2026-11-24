@@ -20,11 +20,12 @@ from datetime import date, timedelta
 from math import asin, cos, radians, sin, sqrt
 
 from delta.tables import DeltaTable
-from pyspark.sql import Window, functions as F, types as T
+from pyspark.sql import Window
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
+from rainfall.common.config import SGT_ZONE as SGT
 from rainfall.common.qc_rules import GAP_COVERAGE, GAP_S, SPATIAL_KM, SPATIAL_MIN_NB, SPATIAL_MM, SPIKE_MM, STUCK_SLOTS
-
-SGT = "Asia/Singapore"
 
 QC_COLS = [("station_id", T.StringType()), ("check", T.StringType()), ("window_start", T.TimestampType()),
            ("window_end", T.TimestampType()), ("value", T.DoubleType()), ("n", T.LongType()),

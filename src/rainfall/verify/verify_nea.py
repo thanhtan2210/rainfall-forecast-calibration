@@ -18,10 +18,10 @@ from pathlib import Path
 import duckdb
 from deltalake import DeltaTable
 
-from rainfall.common.paths import ROOT
 from rainfall.common import nea_forecast as nf  # noqa: E402
-
-CUTOFF_H = {"4d": 8, "24h": 18}
+from rainfall.common.config import NEA_CUTOFF_H as CUTOFF_H
+from rainfall.common.paths import ROOT
+from rainfall.verify._check import Checker
 
 
 def expected_gold(raw: Path, d0: date, d1: date) -> dict:
@@ -61,12 +61,7 @@ def main() -> int:
     args = ap.parse_args()
     data = Path(args.data_dir)
     d0, d1 = date.fromisoformat(args.start), date.fromisoformat(args.end)
-    fails = 0
-
-    def check(ok, what, info):
-        nonlocal fails
-        fails += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}")
+    check = Checker()
 
     exp = expected_gold(data / "raw/nea/forecast", d0, d1)
     g = DeltaTable(str(data / "delta/gold/fcst_nea_daily")).to_pyarrow_table().to_pylist()
@@ -125,8 +120,7 @@ def main() -> int:
           f"{'Brier cal':>9s} {'BSS cal':>8s}")
     for src, lead, n, wet, says, acc, nb_, nbss, cb, cbss in rows:
         print(f"  {src:8s} {lead:3d} {n:6,d} {wet:5.2f} {says:7.2f} {acc:8.2f} {nb_:9.3f} {nbss:8.3f} {cb:9.3f} {cbss:8.3f}")
-    print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
-    return 1 if fails else 0
+    return check.summary()
 
 
 if __name__ == "__main__":

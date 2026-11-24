@@ -17,10 +17,13 @@ import time
 from pathlib import Path
 
 from delta.tables import DeltaTable
-from pyspark.sql import SparkSession, Window, functions as F, types as T
+from pyspark.sql import SparkSession, Window
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
-SGT = "Asia/Singapore"
-CUTOFF_H = {"4d": 8, "24h": 18}
+from rainfall.common.config import NEA_CUTOFF_H as CUTOFF_H
+from rainfall.common.config import SGT_ZONE as SGT
+
 MIN_HOURS = 12.0
 
 MSG_SCHEMA = T.StructType([T.StructField(n, t) for n, t in [

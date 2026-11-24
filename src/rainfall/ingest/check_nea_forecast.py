@@ -7,7 +7,6 @@ Dữ liệu thô: data/raw/nea/forecast/<sản phẩm>/date=D.json (dùng chung 
 
   python -m rainfall.ingest.check_nea_forecast [--start-year 2017] [--recent 14]
 """
-import importlib
 import argparse
 import io
 import json
@@ -17,10 +16,10 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from rainfall.common.paths import ROOT
 from rainfall.common import nea_forecast as nf  # noqa: E402
-
-CUTOFF_H = {"4d": 8, "24h": 18}
+from rainfall.common.config import NEA_CUTOFF_H as CUTOFF_H
+from rainfall.common.paths import ROOT
+from rainfall.ingest import backfill_nea_rainfall
 
 
 def get(nb, throttle, key, raw: Path, product: str, d: date):
@@ -44,7 +43,7 @@ def main() -> None:
     ap.add_argument("--recent", type=int, default=14)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     args = ap.parse_args()
-    nb = importlib.import_module("rainfall.ingest.backfill_nea_rainfall")
+    nb = backfill_nea_rainfall
     key = os.environ.get("DATA_GOV_SG_API_KEY") or None
     throttle = nb.Throttle(base=1.8 if not key else 0.6, floor=1.8 if not key else 0.6)
     raw = Path(args.data_dir) / "raw/nea/forecast"

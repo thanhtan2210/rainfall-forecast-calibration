@@ -26,8 +26,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from rainfall.common.paths import ROOT
+
 URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
+from rainfall.common.config import MODELS
+
 CHUNK = 50
 
 

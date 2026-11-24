@@ -18,8 +18,8 @@ import duckdb
 from deltalake import DeltaTable
 
 from rainfall.common.paths import ROOT
-from rainfall.common.qc_rules import (GAP_COVERAGE, GAP_S, SPATIAL_KM, SPATIAL_MIN_NB, SPATIAL_MM, SPIKE_MM,  # noqa: E402
-                      STUCK_SLOTS)
+from rainfall.common.qc_rules import GAP_COVERAGE, GAP_S, SPATIAL_KM, SPATIAL_MIN_NB, SPATIAL_MM, SPIKE_MM, STUCK_SLOTS  # noqa: E402
+from rainfall.verify._check import Checker
 
 
 def main() -> int:
@@ -101,12 +101,7 @@ def main() -> int:
     got = {(r["station_id"], r["check"], r["window_start"].replace(tzinfo=None)):
            (r["window_end"].replace(tzinfo=None), r["value"], r["n"]) for r in tbl.to_pylist()}
     exp = {(s, c, ws): (we, v, n) for s, c, ws, we, v, n in expected}
-    fails = 0
-
-    def check(ok, what, info):
-        nonlocal fails
-        fails += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}")
+    check = Checker()
 
     for c in ("stuck", "spike", "gap", "spatial"):
         e = {k: v for k, v in exp.items() if k[1] == c}
@@ -117,8 +112,7 @@ def main() -> int:
         diff = [k for k in e.keys() & g.keys()
                 if e[k][0] != g[k][0] or abs((e[k][1] or 0) - (g[k][1] or 0)) > 1e-6 or e[k][2] != g[k][2]]
         check(not diff, f"{c}: window_end, value, n khớp", f"lệch {len(diff)}: {[(k, e[k], g[k]) for k in diff[:2]]}")
-    print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
-    return 1 if fails else 0
+    return check.summary()
 
 
 if __name__ == "__main__":

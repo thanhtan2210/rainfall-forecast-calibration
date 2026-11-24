@@ -51,9 +51,9 @@ from sklearn.preprocessing import StandardScaler
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+from rainfall.common.config import LEADS, MODELS
 from rainfall.common.paths import ROOT
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
-LEADS = [1, 2, 3, 4, 5]
+
 SEASONS = {"Đông Bắc (12–3)": (12, 1, 2, 3), "Giữa mùa 1 (4–5)": (4, 5), "Tây Nam (6–9)": (6, 7, 8, 9),
            "Giữa mùa 2 (10–11)": (10, 11)}
 CLIM_MIN_N = 20

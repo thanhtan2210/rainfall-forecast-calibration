@@ -33,17 +33,14 @@ import numpy as np
 from deltalake import DeltaTable
 from sklearn.metrics import roc_auc_score
 
+from rainfall.common.config import ROLL_DAYS, SHRINK_VERSION, SHRINK_W
+from rainfall.common.paths import ROOT
 from rainfall.model import baseline as B  # noqa: E402
 from rainfall.model.train_model import apply_json  # noqa: E402
+from rainfall.verify._check import Checker
 
-from rainfall.common.paths import ROOT
-SHRINK_VERSION, SHRINK_W, ROLL_DAYS = "raw-clim-shrink-v1", 0.3, 30
-results: list[tuple[str, bool, str]] = []
-
-
-def check(name: str, ok: bool, detail: str = "") -> None:
-    results.append((name, bool(ok), detail))
-    print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  — {detail}" if detail else ""), flush=True)
+CHECK = Checker()
+check = CHECK.named
 
 
 def delta_rows(con, name: str, path: Path) -> None:
@@ -239,8 +236,7 @@ def main() -> None:
             bss = 1 - np.mean((a[:, 1] - a[:, 2]) ** 2) / np.mean((a[:, 3] - a[:, 2]) ** 2)
             cells.append(f"d{l} {bss:+.3f}/{roc_auc_score(a[:, 2], a[:, 1]):.3f} (n {len(a)})")
         print(f"  {src}: " + "; ".join(cells))
-    print(f"\nTổng: {sum(r[1] for r in results)} PASS, {sum(not r[1] for r in results)} FAIL")
-    sys.exit(0 if all(r[1] for r in results) else 1)
+    sys.exit(CHECK.summary())
 
 
 if __name__ == "__main__":

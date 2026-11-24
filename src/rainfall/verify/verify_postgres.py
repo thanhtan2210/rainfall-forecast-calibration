@@ -18,6 +18,7 @@ import pyarrow.compute as pc
 from deltalake import DeltaTable
 
 from rainfall.serving.sync_postgres import ROOT, TABLES
+from rainfall.verify._check import Checker
 
 SUM_COLS = {"obs_daily": ["rain_mm", "n_readings"], "forecast": ["p_ge_1", "pred_mm", "pred_median_mm", "p_clim"],
             "score": ["p_ge_1", "obs_mm", "brier"], "skill_rolling": ["brier", "bss", "auc", "n"],
@@ -30,12 +31,7 @@ def main() -> int:
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     ap.add_argument("--tol", type=float, default=1e-6)
     args = ap.parse_args()
-    fails = 0
-
-    def check(ok: bool, what: str, info: str) -> None:
-        nonlocal fails
-        fails += not ok
-        print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}", flush=True)
+    check = Checker()
 
     with psycopg.connect(os.environ["RF_PG_DSN"]) as conn:
         for name, (sub, part, _) in TABLES.items():
@@ -68,8 +64,7 @@ def main() -> int:
             except psycopg.errors.InsufficientPrivilege:
                 denied = True
             check(n > 0 and denied, "rf_reader: đọc được, không ghi được", f"đọc {n:,} dòng, ghi bị từ chối: {denied}")
-    print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
-    return 1 if fails else 0
+    return check.summary()
 
 
 if __name__ == "__main__":

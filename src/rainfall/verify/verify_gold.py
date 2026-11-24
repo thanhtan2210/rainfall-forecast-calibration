@@ -11,34 +11,27 @@
 
   python -m rainfall.verify.verify_gold [--seed 7]
 """
-import importlib
 import argparse
 import io
 import json
 import random
 import sys
-from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import pyarrow.dataset as ds
 
-
+from rainfall.common.config import MODELS, SGT, UTC
 from rainfall.common.paths import ROOT
-SGT = timezone(timedelta(hours=8))
-UTC = timezone.utc
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "gem_global", "jma_seamless", "ecmwf_aifs025_single"]
-results: list[tuple[bool, str]] = []
+from rainfall.ingest import backfill_openmeteo_previous_runs
+from rainfall.verify._check import Checker
 
-
-def check(ok: bool, msg: str) -> None:
-    results.append((ok, msg))
-    print(("PASS " if ok else "FAIL ") + msg, flush=True)
+check = Checker()
 
 
 def load_backfill_module():
-    return importlib.import_module("rainfall.ingest.backfill_openmeteo_previous_runs")
+    return backfill_openmeteo_previous_runs
 
 
 # ---------- đọc NEA thô -----------------------------------------------------------------------
@@ -231,9 +224,7 @@ def main() -> None:
                                        GROUP BY lead_d""")}
         print(f"{m:22s}" + "".join(f" {row.get(d, 0.0):5.1f}" for d in range(1, 8)))
 
-    failed = [m for ok, m in results if not ok]
-    print(f"\nTổng: {len(results) - len(failed)} PASS, {len(failed)} FAIL")
-    sys.exit(1 if failed else 0)
+    sys.exit(check.summary())
 
 
 if __name__ == "__main__":

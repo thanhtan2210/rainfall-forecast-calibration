@@ -29,40 +29,37 @@ không bị ảnh hưởng (prev_runs_visible = false cho bản ghi live).
   python -m rainfall.verify.verify_streaming_vs_gold --check-normalize 2026-09-15   # normalize live == replay
 Thoát với mã 1 nếu có FAIL.
 """
-import importlib
 import argparse
 import io
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
 from deltalake import DeltaTable
 
-
 from rainfall.common.paths import ROOT
-results: list[tuple[str, bool, str]] = []
+from rainfall.ingest import backfill_nea_rainfall
+from rainfall.verify._check import Checker
 
-
-def check(name: str, ok: bool, detail: str = "") -> None:
-    results.append((name, bool(ok), detail))
-    print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  — {detail}" if detail else ""), flush=True)
+CHECK = Checker()
+check = CHECK.named
 
 
 def check_normalize(day: str) -> None:
     """normalize_nea_page (live) và normalize_day (replay) phải cho cùng bản ghi từ cùng response thô."""
     from rainfall.common.kafka_common import normalize_nea_page
-    nb = importlib.import_module("rainfall.ingest.backfill_nea_rainfall")
+    nb = backfill_nea_rainfall
     day_dir = ROOT / f"data/raw/nea/rainfall/date={day}"
-    ingest = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    ingest = datetime(2026, 1, 1, tzinfo=UTC)
     obs, _, _ = nb.normalize_day(day_dir, ingest.isoformat())
     batch = {(r["station_id"], r["event_time"], r["value_mm"]) for r in obs.to_pylist()}
     live = set()
     for pf in sorted(day_dir.glob("page-*.json")):
         msgs, _ = normalize_nea_page(json.loads(pf.read_text(encoding="utf-8")), pf.stem, ingest, "live")
         for m in msgs:
-            live.add((m["station_id"], datetime.fromisoformat(m["event_time"]).astimezone(timezone.utc), m["value_mm"]))
+            live.add((m["station_id"], datetime.fromisoformat(m["event_time"]).astimezone(UTC), m["value_mm"]))
     check(f"normalize live == replay ({day})", live == batch, f"{len(live):,} và {len(batch):,} bản ghi, "
           f"chỉ ở live {len(live - batch)}, chỉ ở batch {len(batch - live)}")
 
@@ -139,7 +136,7 @@ def main() -> None:
     args = ap.parse_args()
     if args.check_normalize:
         check_normalize(args.check_normalize)
-        sys.exit(0 if all(ok for _, ok, _ in results) else 1)
+        sys.exit(CHECK.summary())
     if not (args.start and args.end):
         ap.error("cần --start và --end")
     data = Path(args.data_dir)
@@ -202,14 +199,13 @@ def main() -> None:
               f"{con.execute('SELECT count_if(revision_count > 0) FROM s5').fetchone()[0]}")
     if not args.skip_fcst:
         compare_fcst(data, args.start, args.end)
-    ok = all(r[1] for r in results)
-    print(f"\nTổng: {sum(r[1] for r in results)} PASS, {sum(not r[1] for r in results)} FAIL")
+    rc = CHECK.summary()
     out = data / "interim/streaming_verify.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"range": [args.start, args.end], "tol": args.tol, "keys_stream": n_s, "keys_batch": n_b,
-                               "checks": [{"name": n, "pass": k, "detail": d} for n, k, d in results]},
+                               "checks": [{"name": n, "pass": k, "detail": d} for n, k, d in CHECK.results]},
                               ensure_ascii=False, indent=1), encoding="utf-8")
-    sys.exit(0 if ok else 1)
+    sys.exit(rc)
 
 
 if __name__ == "__main__":

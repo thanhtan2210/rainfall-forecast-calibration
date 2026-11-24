@@ -10,9 +10,9 @@ import argparse
 import io
 import json
 import sys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Callable
 
 import numpy as np
 from sklearn.metrics import roc_auc_score

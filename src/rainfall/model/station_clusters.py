@@ -27,9 +27,9 @@ import pyarrow.parquet as pq
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_samples, silhouette_score
 
+from rainfall.common.paths import ROOT
 from rainfall.common.script_utils import swap_dir  # noqa: E402
 
-from rainfall.common.paths import ROOT
 METHOD = "kmeans-clim12x2-corrpca-v1"
 
 

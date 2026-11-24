@@ -13,7 +13,6 @@ Lưu response thô vào data/raw/nea/live/date=D/<fetch_id>.json (tùy chọn --
 Biến môi trường: DATA_GOV_SG_API_KEY (tùy chọn), KAFKA_BOOTSTRAP (mặc định localhost:9092).
 Chú ý: cùng một giới hạn tần suất data.gov.sg với backfill NEA; 1 request/phút là rất nhỏ so với giới hạn.
 """
-import importlib
 import argparse
 import io
 import json
@@ -21,15 +20,15 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from rainfall.common.kafka_common import (BOOTSTRAP, KafkaSender, UTC, iso_z, nea_station_message,
-                          normalize_nea_page)
 from rainfall.common.bloom import RotatingBloom
-
+from rainfall.common.config import SGT
+from rainfall.common.kafka_common import BOOTSTRAP, UTC, KafkaSender, nea_station_message, normalize_nea_page
 from rainfall.common.paths import ROOT
-SGT = timezone(timedelta(hours=8))
+from rainfall.ingest import backfill_nea_rainfall
+
 CACHE_WINDOW = timedelta(hours=2, minutes=30)
 # Bloom: ~65 trạm × 30 mốc ≈ 2 000 khóa phân biệt mỗi cửa sổ, lấy dư 2,5 lần; p = 0,1 % → m ≈ 72 000 bit (9 KB), k = 10
 BLOOM_N, BLOOM_P = 5000, 0.001
@@ -37,7 +36,7 @@ log = logging.getLogger("produce_nea_live")
 
 
 def load_backfill():
-    return importlib.import_module("rainfall.ingest.backfill_nea_rainfall")
+    return backfill_nea_rainfall
 
 
 class Dedup:

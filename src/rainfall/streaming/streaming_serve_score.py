@@ -52,15 +52,15 @@ from datetime import timedelta
 from pathlib import Path
 
 from delta.tables import DeltaTable
-from pyspark.sql import SparkSession, Window, functions as F, types as T
+from pyspark.sql import SparkSession, Window
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
 
-SGT = "Asia/Singapore"
-SHRINK_VERSION = "raw-clim-shrink-v1"
-SHRINK_W = 0.3
+from rainfall.common.config import ROLL_DAYS, SHRINK_VERSION, SHRINK_W, THRESHOLDS
+from rainfall.common.config import SGT_ZONE as SGT
+
 ACTIVE_DAYS = 30
 OBS_CUTOFF_MIN = 10
-ROLL_DAYS = 30
-THRESHOLDS = (10, 25)          # ngưỡng mm thêm ngoài 1 mm
 
 
 TRAIN_HINT = ("Mô hình không nằm trong git (models/ bị gitignore). Dựng lại trên host, từ gốc repo:\n"

@@ -24,9 +24,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from rainfall.model import baseline as B  # noqa: E402
-
 from rainfall.common.paths import ROOT
+from rainfall.model import baseline as B  # noqa: E402
 
 
 def cons_features(d, idx):

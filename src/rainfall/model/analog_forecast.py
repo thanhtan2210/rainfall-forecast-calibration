@@ -26,18 +26,19 @@ import argparse
 import io
 import sys
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import numpy as np
 import pyarrow as pa
 
+from rainfall.common.paths import ROOT
 from rainfall.model import baseline as B  # noqa: E402
 
-from rainfall.common.paths import ROOT
 SOURCE = "analog-lsh-v1"
-LEADS = [1, 2, 3, 4, 5]
+from rainfall.common.config import LEADS
+
 THRESH = (1, 10, 25)
 
 
@@ -194,8 +195,8 @@ def evaluate(args, data):
 
 
 def live(args, data):
-    from deltalake import DeltaTable, write_deltalake
     import pyarrow.parquet as pq
+    from deltalake import DeltaTable, write_deltalake
     out = data / "delta/gold/fcst_analog"
     exists = DeltaTable.is_deltatable(str(out))
     con = duckdb.connect()
@@ -236,7 +237,7 @@ def live(args, data):
     an = Analog(vectors(lF[lib]), liss[lib], doy(liss[lib]), lR[lib], args)
     nn, n_fb = an.query(vectors(F), iss, doy(iss))
     fc = an.forecast(nn)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recs = []
     for s, i, (p, mean, med, n) in zip(st, iss, fc):
         ni = B.EPOCH + timedelta(days=int(i))

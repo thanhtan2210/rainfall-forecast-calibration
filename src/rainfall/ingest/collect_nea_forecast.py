@@ -7,7 +7,6 @@ Backfill: --start/--end, dùng file thô đã có cho ngày đã qua (chỉ tả
   python -m rainfall.ingest.collect_nea_forecast --kafka                                   # live
   python -m rainfall.ingest.collect_nea_forecast --start 2026-08-25 --end 2026-11-22 --kafka [--mode replay]
 """
-import importlib
 import argparse
 import io
 import json
@@ -16,8 +15,9 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from rainfall.common.paths import ROOT
 from rainfall.common import nea_forecast as nf  # noqa: E402
+from rainfall.common.paths import ROOT
+from rainfall.ingest import backfill_nea_rainfall
 
 
 def main() -> int:
@@ -31,7 +31,7 @@ def main() -> int:
     ap.add_argument("--bootstrap")
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     args = ap.parse_args()
-    nb = importlib.import_module("rainfall.ingest.backfill_nea_rainfall")
+    nb = backfill_nea_rainfall
     key = os.environ.get("DATA_GOV_SG_API_KEY") or None
     throttle = nb.Throttle(base=1.8 if not key else 0.6, floor=1.8 if not key else 0.6)
     raw = Path(args.data_dir) / "raw/nea/forecast"

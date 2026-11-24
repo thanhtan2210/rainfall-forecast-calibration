@@ -36,16 +36,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 URL = "https://api-open.data.gov.sg/v2/real-time/api/rainfall"
-SGT = timezone(timedelta(hours=8))
-UTC = timezone.utc
+from rainfall.common.config import SGT, UTC
 from rainfall.common.paths import ROOT
+
 MAX_PAGES = 200  # một ngày bình thường là 12 trang
 
 

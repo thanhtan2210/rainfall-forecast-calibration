@@ -28,4 +28,11 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["E741", "B008", "UP007"]
+# Bỏ các luật kiểu dáng không hợp với code hiện có (dòng chú thích tiếng Việt dài, nhiều lệnh trên một dòng có chủ ý,
+# zip không strict, matplotlib.use() trước import pyplot); giữ luật bắt lỗi thật (F, B023, F841…).
+ignore = ["E741", "B008", "UP007", "E501", "E702", "B905", "E731", "UP031", "B904", "B007", "E402"]
+
+[tool.ruff.lint.per-file-ignores]
+# hàm lồng dùng biến vòng lặp nhưng được gọi ngay trong cùng vòng lặp (đã kiểm, không phải lỗi bắt trễ)
+"src/rainfall/batch/bronze_stats.py" = ["B023"]
+"src/rainfall/ingest/collect_openmeteo_live.py" = ["B023"]
