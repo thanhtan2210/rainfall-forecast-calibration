@@ -60,8 +60,7 @@ def main() -> int:
     for v in shadows:
         m = json.loads((mdir / v / "model.json").read_text(encoding="utf-8"))
         c = json.loads((mdir / v / "climatology.json").read_text(encoding="utf-8"))
-        p, _, amt = apply_json(m, X)
-        hp = apply_heads(m, X)
+        p, _, _ = apply_json(m, X)
         got = {(s, int(t), int(l)): r for s, t, l, *r in con.execute(
             "SELECT station_id, CAST(target_day_sgt - DATE '1970-01-01' AS INTEGER), lead_d, p_ge_1, pred_mm, p_ge_10, "
             "p_ge_25, p_clim FROM fo WHERE model_version = ?", [v]).fetchall()}
@@ -70,11 +69,24 @@ def main() -> int:
         # một chiều như verify_serving: streaming dự báo cho MỌI trạm của station_cell_map, training_set chỉ có hàng có dữ liệu
         check(not miss, f"{v}: mọi hàng training_set đều có trong forecast_out",
               f"training_set {len(keys):,}, forecast_out {len(got):,}, thiếu {miss[:2]}")
+        # tính lại từ CHÍNH đầu vào lưu trong hàng forecast_out (fcst_*, obs_*, tháng, hạn): forecast_out chỉ ghi một lần, còn
+        # gold dự báo / training_set có thể đã được sửa sau đó, nên so với training_set chỉ đúng khi đầu vào chưa đổi
+        cols = [f"fcst_{x}_mm" for x in B.MODELS] + ["obs_rain_24h", "obs_rain_72h", "obs_rain_168h"]
+        rr = con.execute(f"SELECT month(target_day_sgt) AS tmonth, lead_d, p_ge_1, pred_mm, p_ge_10, p_ge_25, {', '.join(cols)} "
+                         "FROM fo WHERE model_version = ? AND lead_d <= 5", [v]).fetchnumpy()
+        dd = {c_: np.ma.filled(rr[c_].astype(float), np.nan) for c_ in [*cols, "tmonth", "lead_d"]}
+        Xr = B.features(dd, np.arange(len(dd["tmonth"])), True)
+        pr, _, ar = apply_json(m, Xr)
+        hr = apply_heads(m, Xr)
+        dif = [float(np.max(np.abs(e - np.ma.filled(rr[c_].astype(float), np.nan)))) if len(e) else 0.0
+               for e, c_ in ((pr, "p_ge_1"), (ar, "pred_mm"), (hr["10"], "p_ge_10"), (hr["25"], "p_ge_25"))]
+        check(len(pr) > 0 and max(dif) < args.tol, f"{v}: p_ge_1, lượng kỳ vọng, p_ge_10, p_ge_25 = numpy trên đầu vào của hàng",
+              f"{len(pr):,} hàng hạn 1–5, max |Δ| = " + ", ".join(f"{x:.1e}" for x in dif))
+        # so với training_set (đầu vào batch): chỉ báo số hàng lệch, không tính là FAIL
         ok = [j for j, k in enumerate(keys) if k in got]
-        dif = lambda a, col: max((abs(a[j] - got[keys[j]][col]) for j in ok), default=0.0)  # noqa: E731, B023
-        check(max(dif(p, 0), dif(amt, 1), dif(hp["10"], 2), dif(hp["25"], 3)) < args.tol,
-              f"{v}: p_ge_1, lượng kỳ vọng, p_ge_10, p_ge_25 khớp numpy",
-              f"max |Δ| = {dif(p, 0):.1e}, {dif(amt, 1):.1e}, {dif(hp['10'], 2):.1e}, {dif(hp['25'], 3):.1e}")
+        nlech = sum(1 for j in ok if abs(p[j] - got[keys[j]][0]) > args.tol)
+        print(f"      so với training_set: {len(ok):,} hàng chung, {nlech:,} hàng lệch > tol (gold dự báo sửa sau khi ghi)")
+
         # climatology của bản: dựng lại Clim từ đếm cửa sổ đã lưu
         win = np.array([c["win_n"], c["win_wet"], c["win_rain"]], dtype=float)
         pw = np.array([c["pooled_n"], c["pooled_wet"], c["pooled_rain"]], dtype=float)

@@ -6,26 +6,29 @@
      Dedup có Bloom gửi ĐÚNG cùng chuỗi bản ghi với Dedup chỉ dùng cache — kể cả với Bloom cố tình quá nhỏ
      (nhiều dương tính giả) để chứng minh dương tính giả chỉ tốn một lần tra cache, không làm mất bản ghi.
 
-  python scripts/test_bloom.py          Thoát mã 1 nếu có FAIL.
+  pytest tests/test_bloom.py           (hoặc python tests/test_bloom.py: in từng dòng, thoát mã 1 nếu có FAIL)
 """
 import json
 import random
 import sys
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from rainfall.common.bloom import BloomFilter  # noqa: E402
 from rainfall.common.kafka_common import nea_obs_message, normalize_nea_page  # noqa: E402
 from rainfall.common.paths import ROOT
 from rainfall.ingest import produce_nea_live as pnl  # noqa: E402
 
-UTC = UTC
 fails = 0
 
 
 def check(ok, what, info=""):
+    """In PASS/FAIL và assert — pytest báo lỗi đúng chỗ; chạy trực tiếp thì đếm FAIL."""
     global fails
     fails += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {what}  — {info}")
+    assert ok, f"{what} — {info}"
 
 
 def test_fp_rate():
@@ -78,6 +81,7 @@ def simulate(dedup, seed=7):
     return sent
 
 
+@pytest.mark.slow   # ~5 phút: chạy bằng pytest -m slow
 def test_equivalence():
     base = simulate(pnl.Dedup(bloom=False))
     d = pnl.Dedup()
@@ -99,8 +103,10 @@ def test_equivalence():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
-    test_fp_rate()
-    test_sample_page()
-    test_equivalence()
+    for t in (test_fp_rate, test_sample_page, test_equivalence):
+        try:
+            t()
+        except AssertionError:
+            pass
     print(f"Tổng: {'FAIL' if fails else 'tất cả PASS'} ({fails} FAIL)")
     sys.exit(1 if fails else 0)

@@ -25,6 +25,7 @@ import argparse
 import io
 import json
 import sys
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -182,7 +183,7 @@ def main() -> None:
     check(f"scores: p_ge_1 = baseline (< {args.tol:g}), y_ge_1 / obs_mm = nhãn batch", dps < args.tol and bad_y == 0,
           f"max |Δp| {dps:.2e}; nhãn sai {bad_y}; theo source: "
           + ", ".join(f"{s.split('_parity')[0][:24]} {n:,}" for s, n in sorted(
-              {k[2]: sum(1 for x in com if x[2] == k[2]) for k in com}.items())))
+              Counter(k[2] for k in com).items())))   # Counter: bản cũ đếm O(n²), treo với ~165 nghìn điểm
 
     # ---- 5. skill_rolling -----------------------------------------------------------------------------------------
     sk = con.execute(f"""SELECT {ep('window_end')}, source, lead_d, n, brier, bss, auc FROM sk

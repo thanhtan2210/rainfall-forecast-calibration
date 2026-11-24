@@ -1,0 +1,173 @@
+# Nhật ký thay đổi (vận hành và mô hình)
+
+Tiếp nối [streaming_setup.md](streaming_setup.md) mục 1–12.3 (hướng dẫn vận hành). Mỗi mục ghi lại một thay đổi trên server:
+việc đã làm, kết quả kiểm chứng và sự cố. Số mục giữ như khi còn nằm trong streaming_setup.md (12.x → x). Tên script cũ
+(`scripts/<tên>.py`) đã đổi sang module `rainfall.<nhóm>.<tên>` từ 2026-11-24.
+
+## 4 QC trực tuyến (`rainfall.streaming.obs_qc`, từ 2026-11-23)
+
+Chạy trong job `streaming_obs_rain.py` sau mỗi micro-batch (không tốn RAM thường trực; ~+5 s/lô), **chỉ gắn cờ**, không đổi
+silver/gold/nhãn. Ngưỡng ở `rainfall.common.qc_rules`. Ghi Delta `silver/obs_qc` (khóa `station_id, check, window_start`), topic
+`obs.qc`, Postgres `serving.qc`.
+
+| check | điều kiện |
+|---|---|
+| `stuck` | ≥ 12 mốc 5 phút liên tiếp cùng giá trị > 0 |
+| `spike` | > 50 mm / 5 phút |
+| `gap` | theo từng ngày D: trạm có mốc trong D − 1..D + 1 thiếu > 12 mốc liên tiếp trên lưới 288 mốc của D (tới mốc lớn nhất đã có), trong lúc ≥ 80 % trạm khác vẫn báo. Khoảng trống nhiều ngày → một cờ mỗi ngày; trạm đang im lặng được gắn cờ ngay |
+| `spatial` | ≥ 20 mm / giờ trong khi ≥ 2 trạm trong bán kính 5 km có số liệu và đều 0 mm |
+
+Mỗi lô tính lại các ngày bị chạm cộng ngày liền trước, trên dữ liệu ± 1 ngày, rồi xóa + ghi lại (idempotent, tất định).
+Bản đầu định nghĩa `gap` theo hai mốc liên tiếp → bỏ sót khoảng trống > 1 ngày (ngày bắt đầu không nằm trong ngày bị chạm khi
+trạm báo lại); đã đổi sang định nghĩa theo ngày. Tính lại sau khi đổi quy tắc, không cần replay:
+`remote.sh spark sh -c 'SPARK_APP=/app/src/rainfall/streaming/obs_qc.py /app/ops/spark-submit-obs-rain.sh --start … --end …'`.
+Kiểm: `rainfall.verify.verify_qc` (DuckDB trên silver batch, độc lập với Spark) — 2026-09-02 → 2026-11-21: stuck 8, spike 0,
+gap 82, spatial 1, 8/8 PASS.
+
+## 5 Cảnh báo mưa lớn (`rainfall.serving.alert_heavy_rain`, service `rf-alert`)
+
+Consumer Python thường trực đọc `obs.rain` → topic `alerts.rain` + `serving.alert` (ghi trực tiếp, `ON CONFLICT DO NOTHING`).
+Quy tắc ở `config/alerts.json`: `heavy` = tổng 60 phút ≥ 30 mm, `very_heavy` = tổng 180 phút ≥ 70 mm; một cảnh báo cho mỗi
+(trạm, mức, đợt mưa), đợt mới sau > 60 phút khô; `status = late` khi event time cũ hơn 3 giờ lúc phát hiện. Logic ở
+`AlertEngine` (không I/O); luồng nhảy lùi > 3 giờ (đợt replay mới trong topic) → dựng lại trạng thái trạm. Khởi động: đọc
+lại 3 giờ gần nhất theo timestamp Kafka.
+
+RAM: mặc định librdkafka tải trước `queued.min.messages` = 100 000 message/partition → ~150 MB, chạm `mem_limit` 128m khi
+đọc lại một đợt replay; với `queued.min.messages` 1000, `queued.max.messages.kbytes` 1024, fetch 1 MB, lô 100 → ~58 MB.
+
+Kiểm: `rainfall.verify.verify_alerts --check-db` — engine (đường `--from-bronze`) = SQL độc lập (DuckDB, window function) và
+`serving.alert` của consumer ⊆ engine. 2026-08-31 → 2026-11-23: heavy 361, very_heavy 72, 5/5 PASS.
+
+RAM lúc rảnh sau 12.4–12.5 (2026-11-23): Kafka ~270 MB, producer ~37 MB, `rf-alert` ~58 MB, Spark ~0 → **~365 MB**.
+
+## 6 Bloom filter khử trùng lặp ở producer NEA (2026-11-23)
+
+`rainfall.common.bloom` (Bloom filter + bản xoay vòng 2 thế hệ) là tầng lọc đầu của `Dedup` trong `rainfall.ingest.produce_nea_live`:
+khóa `trạm|mốc|giá trị`; "chưa thấy" → chắc chắn mới, gửi không cần tra cache; "có thể đã thấy" → tra cache 2,5 giờ
+(giữ để phát hiện bản ghi NEA sửa giá trị). Kích thước n = 5 000, p = 0,1 % → m = 71 888 bit (~9 KB), k = 10; xoay mỗi
+2,5 giờ (= cửa sổ cache) nên Bloom không bao giờ quên một khóa cache còn giữ → kết quả gửi giống hệt chỉ dùng cache.
+
+Kiểm thử `ops/remote.sh py scripts/test_bloom.py` (5/5 PASS): không âm tính giả; dương tính giả đo 0,0985 % (thiết kế
+0,1 %); 24 giờ poll mô phỏng gửi giống hệt bản chỉ cache, kể cả Bloom cố tình quá nhỏ (23 090 dương tính giả). Log mỗi poll
+in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM producer không đổi (~35 MB).
+
+## 7 Gió / nhiệt / ẩm 1 phút: `obs.met` (2026-11-23; ngừng dùng 2026-11-24, code đã xóa)
+
+- Producer NEA poll thêm 4 endpoint mỗi phút (5 request/phút) → topic `obs.met` (3 partition, 7 ngày), Dedup + Bloom
+  riêng cho mỗi biến; message mang lat/lon của trạm. RAM producer không đổi (~35 MB).
+- `scripts/streaming_obs_met.py` là bước `met` của chu kỳ (sau `obs`): bronze/obs_met → silver/obs_met_1min (dạng dài,
+  MERGE theo trạm, biến, phút) → gold/obs_met_hourly, gold/obs_met_daily (nhiệt mean/min/max, ẩm mean/min, gió m/s
+  mean/max, gió vector u/v → hướng độ + 8 cung + độ ổn định, số phút mỗi biến, is_complete ≥ 90 %, chốt 06:00 D+1).
+  Live: ~1 600 bản ghi/chu kỳ, ~30 s. Đồng bộ Postgres: `serving.met_hourly`, `serving.met_daily`.
+- Replay từ response thô: `replay_to_kafka.py --source met-raw --start D1 --end D2` (đọc data/raw/nea/met).
+- Kiểm chứng `ops/remote.sh py scripts/verify_met.py --raw-dir data/raw/nea/met`: 10/10 PASS cho 20–23/11
+  (294 342 khóa silver; gold giờ 1 403, ngày 92 khớp từng cột; silver khớp response thô API ở 292 729 điểm).
+- Chưa đưa vào mô hình: feature met (gió ngày, ẩm, nhiệt) để dành cho 6.2 khi có đủ lịch sử (backfill met 2017+).
+
+## 8 Dự báo NEA 24 giờ / 4 ngày làm nguồn so sánh (2026-11-23)
+
+- `rainfall.ingest.collect_nea_forecast --kafka` (cron phút 12 mỗi giờ; ngày hôm qua và hôm nay) → topic `fcst.nea`; backfill
+  `--start/--end` (đã chạy 2026-08-25 → 11-23). Chuẩn hóa ở `rainfall.common.nea_forecast`.
+- Bước `nea` của chu kỳ (`rainfall.streaming.streaming_fcst_nea`): bronze → silver → gold/fcst_nea_daily: lần phát hành muộn nhất
+  trước 08:00 SGT (4 ngày, cùng mốc với cal-v1) hoặc 18:00 SGT (24h cho ngày mai — NEA có thêm ~10 giờ thông tin), ngày mục
+  tiêu phủ ≥ 12 giờ, p_ge_1 ∈ {0, 1}. Chấm điểm trong `streaming_serve_score.py` (source `nea_4d`, `nea_24h`; trạm nhận
+  vùng gần nhất); query `score_nea` chấm lại khi dự báo NEA đến sau nhãn. Postgres: `serving.nea_forecast`, điểm trong
+  `serving.score`/`skill_rolling`.
+- Kiểm chứng `ops/remote.sh py rainfall.verify.verify_nea --start 2026-08-25 --end 2026-11-22`: 6/6 PASS (gold 450 + 360 khóa,
+  37 839 điểm khớp bản tính lại từ JSON thô). Kỹ năng 26/8–22/11 trên cùng khóa:
+
+  | nguồn | hạn | NEA báo mưa | NEA đúng | Brier NEA | BSS NEA | Brier cal-v1 | BSS cal-v1 |
+  |---|---|---|---|---|---|---|---|
+  | nea_24h | 1 | 61 % | 62 % | 0,375 | −0,66 | 0,172 | 0,24 |
+  | nea_4d | 1 | 77 % | 54 % | 0,461 | −1,04 | 0,172 | 0,24 |
+  | nea_4d | 4 | 80 % | 52 % | 0,484 | −1,14 | 0,192 | 0,15 |
+
+  Tỉ lệ ngày mưa ≥ 1 mm tại trạm là 33 %. NEA dự báo cho cả vùng/đảo ("có thể mưa giông ở đâu đó") nên báo mưa quá nhiều
+  so với một trạm cụ thể; Brier của dự báo 0/1 kém hơn climatology. So sánh công bằng hơn (hiệu chỉnh mã NEA thành xác suất
+  theo trạm) để dành cho 6.2.
+
+## 9 Lịch sử NEA 2016–2026 cho lớp batch (6.1, 2026-11-23)
+
+- Bronze NEA trên server đã đủ 2016-12-01 → 2026-11-22 (thiếu duy nhất 2019-03-12, đã tải bù; 28 ngày NEA không có dữ liệu,
+  đánh dấu `_EMPTY`). Lớp batch gold trước đó chỉ có 2016-12 → 2017-04 và 2024-01 → nay; đã chạy `transform_obs_rain.py`
+  theo từng năm (mỗi năm < 1 phút) → gold.obs_rain_daily 222 197 (trạm, ngày), 207 127 có nhãn hợp lệ.
+- Sửa lỗi ghi Parquet của các script batch (`transform_obs_rain`, `transform_fcst_nwp`, `build_training_set`): DuckDB
+  `COPY ... OVERWRITE_OR_IGNORE` chỉ ghi đè file cùng tên, nên file `part-{i}` thừa từ lần ghi trước (số luồng khác) còn lại
+  và nhân đôi dòng — `verify_gold` bắt được 73 613 khóa giờ trùng. Nay ghi ra `<bảng>.tmp` rồi thay cả thư mục
+  (`script_utils.swap_dir`); bảng 5 phút xóa file cũ của phân vùng trước khi ghi. `verify_gold` 49/49 PASS.
+- `baseline.py --out data/reports/baseline_results.md --fig-dir data/reports/figures` trên server (`/app/docs` trong image
+  chỉ đọc), rồi `scp -O` về `docs/`. Climatology dài hạn (2016-12 → 2025-09, 95 % ngày lịch) nay là mốc BSS.
+- Chưa làm: mô hình live (`models/cal-v1-pooled`) vẫn dùng climatology ngắn lưu cùng mô hình; huấn luyện lại ở 6.2.
+  Lịch sử met 1 phút từ 2017 (~760 nghìn request) chưa tải: cần API key data.gov.sg (~5 ngày) hoặc ~16 ngày không key.
+
+## 10 Mô hình chạy song song và ngưỡng 10 / 25 mm (6.2, 2026-11-23)
+
+- Thử nghiệm ở `docs/experiment_v2.md`: huấn luyện lại cho lợi nhỏ nhưng nhất quán; các feature mới chưa đáng triển khai.
+- `train_model.py --train-end 2026-10-31 --clim-start 2016-12-01 --clim-name "clim-smooth (long)" --shadow` tạo bản
+  `cal-v1-pooled-20261031-a94a2352`. Lệnh này ghi tên bản vào `models/cal-v1-pooled/SHADOW` và **không** đổi `CURRENT`.
+  Mọi bản giờ có `heads` cho P(≥ 10 mm), P(≥ 25 mm), cùng feature và cùng scaler. `climatology.json` có thêm `monthly_ge`.
+- `streaming_serve_score.py` đọc thêm danh sách bản trong `SHADOW`.
+  - Mỗi bản ghi thêm hàng cho hạn 1–5 với `model_version` riêng, và được chấm điểm như mọi nguồn khác (`<bản>_parity`).
+  - `brier_clim` của mọi nguồn vẫn tính theo climatology của `CURRENT`, để so được với nhau.
+  - Cột mới (tự `ALTER TABLE ADD COLUMNS`, hàng cũ là NULL):
+    - `forecast_out`: `p_ge_10`, `p_ge_25`;
+    - `scores`: `y_ge_t`, `brier_t`, `p_clim_t`, `brier_clim_t`;
+    - `skill_rolling`: `n_pos_t`, `brier_t`, `brier_clim_t`, `bss_t`.
+  - Bản `CURRENT` cũ không có `heads`, nên `p_ge_10` và `p_ge_25` lấy từ bản song song. Nguồn `raw_*` dùng P = 1{dự báo ≥ t}.
+- Áp lại các ngày đã qua (MERGE chỉ thêm hàng còn thiếu):
+  ```
+  streaming_serve_score.py --trigger available-now --serve-from 2026-11-01
+  ```
+  Lần chạy này thêm 10 545 dự báo.
+- Kiểm chứng: `verify_model_versions.py --start 2026-11-01 --end 2026-11-21` cho 6/6 PASS (lệch so với numpy ≤ 3e-14);
+  `verify_postgres` toàn bộ PASS.
+  - Trên cùng khóa, BSS ≥ 1 mm theo hạn 1–5: bản cũ 0,132 / 0,149 / 0,151 / 0,077 / 0,056; bản mới 0,137 / 0,187 / 0,169 /
+    0,090 / 0,092.
+  - Mẫu mới có 3 tuần, nên **chưa đổi `CURRENT`**. Khi đủ khoảng 2–3 tháng điểm, so `skill_rolling` của hai nguồn rồi mới
+    chuyển: ghi tên bản vào `CURRENT` và bỏ nó khỏi `SHADOW`.
+  - Ngưỡng 10 / 25 mm trong 3 tuần (đầu mùa gió Đông Bắc) gần như không có kỹ năng (BSS 10 mm 0,02–0,05, 25 mm ≈ 0). Cần
+    thêm dữ liệu trước khi dùng cho cảnh báo.
+
+## 11 Selection `latest`, mô hình hạn 6–7, cụm trạm; bỏ analog và met (2026-11-24)
+
+- **`latest` (Q2, chỉ để so sánh).**
+  - `streaming_fcst_nwp.recompute_gold` tính cả hai selection. `parity` chỉ lấy bản ghi `prev_runs_visible`. `latest` lấy mọi bản ghi, kể cả Single Runs live.
+  - Lịch sử live từ 2026-10-24 đã được replay lại (`replay_to_kafka.py --source fcst-live`, 2,5 triệu bản ghi).
+  - Serve áp `CURRENT` (và shrink cho hạn 6–7) lên `latest`. Các nguồn điểm mới: `<CURRENT>_latest`, `raw_<m>_latest`.
+- **Hạn 6–7 (`far` trong `model.json` của bản song song).**
+  - Logistic trên các hàng hạn 6 của training_set, với feature logit(P_clim), trung bình log1p, tỷ lệ mô hình ≥ 1 mm, tháng và mưa quan trắc.
+  - Đánh giá ngoài mẫu (train ≤ 2025-09): BSS 0,054, so với −0,023 của shrink w = 0,3.
+  - Ở parity, hạn 6 chỉ có GEM và hạn 7 không có mô hình nào. Hàng loại này có `method = cal-far`, `confidence = low`.
+- **Kiểm chứng: `verify_model_versions` toàn bộ PASS.**
+  - `cal-far` được tính lại trên chính đầu vào của từng hàng `forecast_out`. Không so với training_set, vì `forecast_out` chỉ ghi một lần còn gold dự báo có thể bị sửa sau đó.
+  - gold `latest` được tính lại từ silver trên 3 ngày: 504 khóa, lệch 0.
+- **Cụm trạm:** `station_clusters.py` cho k = 3 (yêu cầu mỗi cụm ≥ 3 trạm). Chi tiết ở [station_clusters.md](station_clusters.md); dữ liệu nằm ở `serving.station_cluster`.
+- **Analog LSH:** chỉ là thử nghiệm, không đưa vào chu kỳ ([analog_lsh.md](analog_lsh.md)).
+- **Met:** ngừng dùng từ 2026-11-24 (producer `--no-met`, chu kỳ bỏ bước `met`, không đồng bộ sang Postgres). Dữ liệu cũ được giữ lại trên server.
+- **Sự cố 2026-11-23:**
+  - Từ khoảng 18:30 UTC, server mất mạng (DNS và Tailscale) suốt nhiều giờ, cho tới khi khởi động lại lúc 03:28 UTC ngày 24.
+  - Chu kỳ dài đang chạy bị cắt ngang. Sau khi máy lên, cron chạy tiếp từ checkpoint, không mất dữ liệu.
+
+## 12 Tổ chức lại codebase (2026-11-24)
+
+- **Cấu trúc mới.**
+  - `scripts/` (khoảng 50 file phẳng) → package `src/rainfall/{common,ingest,streaming,batch,model,serving,verify,tools}`. Giữ nguyên tên file và dùng `git mv` để giữ lịch sử.
+  - `ops/` gồm `remote.sh`, `spark-submit-*.sh`, `docker/`. Thêm `tests/` (pytest), `pyproject.toml` (ruff, pytest), `.gitattributes` (LF), `Makefile`, `README.md`, `docs/architecture.md`, `web/` (chỗ cho Next.js).
+- **Import và lệnh chạy.**
+  - Import bình thường, không còn `sys.path.insert` hay `load_script`.
+  - `ROOT` lấy từ `rainfall.common.paths` (biến `RF_ROOT`; image đặt `/app`).
+  - Chạy bằng `python -m rainfall.<nhóm>.<module>`. `ops/remote.sh py` nhận tên module, hoặc tên file cũ `scripts/x.py`.
+  - Image đặt `PYTHONPATH=/app/src`. Job Spark chạy bằng `SPARK_APP=/app/src/rainfall/streaming/<job>.py /app/ops/spark-submit-obs-rain.sh`.
+  - Cron, `docker-compose.yml` (producer, alert) đã cập nhật; `build` tạo lại cả `rf-alert`.
+- **Gom phần lặp.**
+  - Hằng số đưa về `common/config.py`: `MODELS`, `LEADS`, `SGT`/`UTC`, `SHRINK_*`, `THRESHOLDS`, `ROLL_DAYS`, `NEA_CUTOFF_H`.
+  - `verify/_check.py` (`Checker`) dùng chung cho 8 script verify.
+  - `streaming_serve_score` (khoảng 520 dòng) tách thành `serve_model` (`ModelSet`: CURRENT + SHADOW, climatology, biểu thức SQL), `serve_forecast` (Q1) và `serve_scoring` (Q2). Thân hàm được chuyển nguyên văn.
+- **Xóa code met** (dữ liệu giữ lại trên server).
+- **Lỗi tìm ra trong lúc làm:**
+  - `verify_serving` đếm điểm theo nguồn bằng vòng lặp O(n²), treo khi có khoảng 165 nghìn điểm. Đã sửa bằng `Counter`.
+  - `verify_model_versions` so bản song song với training_set: sai khi gold dự báo bị sửa sau khi `forecast_out` đã ghi (bảng này chỉ ghi một lần). Nay tính lại từ chính đầu vào của hàng; phần so với training_set chỉ in ra để tham khảo.
+- **Kiểm chứng trên server.** Chu kỳ cron `ok`; producer, alert, sync chạy bằng module mới.
+  - Các script đều PASS: `verify_gold` 49/49, `verify_streaming_vs_gold` 13/13, `verify_serving` 10/10, `verify_model_versions` 9/9, `verify_nea` 6/6, `verify_postgres`, `verify_qc`, `verify_alerts`.
+  - Code `serve`/`score` sau khi tách được chạy lại từ đầu vào một thư mục thử. Kết quả trùng production trên 125 297 hàng có cùng đầu vào (Δp = 0). `verify_serving` và `verify_model_versions` trên thư mục thử đều PASS.
+  - Local: `pytest` 26 test (khoảng 10 s), `ruff check` sạch.

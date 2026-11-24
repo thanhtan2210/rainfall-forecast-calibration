@@ -11,7 +11,7 @@ Script kiểm tra NEA rainfall: `rainfall.ingest.check_nea_rainfall` (chỉ dùn
 | Nguồn | Vai trò | Host | Trạng thái |
 |---|---|---|---|
 | NEA rainfall (data.gov.sg) | Ground truth mưa, 5 phút, theo trạm | `api-open.data.gov.sg` | **Đã kiểm tra 2026-10-25** — dùng được |
-| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | **Đã kiểm tra 2026-11-23** — dùng được từ 2017 (`scripts/check_nea_met.py`) |
+| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | **Đã kiểm tra 2026-11-23** — dùng được từ 2017; **ngừng dùng từ 2026-11-24** (dữ liệu đã tải vẫn giữ trên server) |
 | NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | 24h, 4 ngày: **đã kiểm tra 2026-11-23** — dùng được từ 2017 (`rainfall.ingest.check_nea_forecast`); 2h nowcast chưa |
 | Open-Meteo Previous Runs | Dự báo quá khứ theo hạn 1–7 ngày | `previous-runs-api.open-meteo.com` | **Đã kiểm tra 2026-10-25** — dùng được từ 01/2024 |
 | Open-Meteo Forecast | Dự báo live | `api.open-meteo.com` | Chưa kiểm tra |
@@ -195,7 +195,7 @@ Các khoảng trống của GEM (≤ 0.49%) và JMA (1.32%) chưa định vị. 
 cho thấy phần lớn thiếu là dữ liệu chưa tồn tại ở đầu chuỗi chứ không phải lỗi tải.
 
 
-## NEA gió / nhiệt / ẩm 1 phút (kiểm tra 2026-11-23, `scripts/check_nea_met.py`)
+## NEA gió / nhiệt / ẩm 1 phút (kiểm tra 2026-11-23; ngừng dùng 2026-11-24, script đã xóa)
 
 - Endpoint `v2/real-time/api/{air-temperature, relative-humidity, wind-speed, wind-direction}`; cùng định dạng rainfall,
   `?date=` phân trang 25 phút/trang (mới nhất trước) → ~58 trang/biến/ngày.

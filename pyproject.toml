@@ -20,6 +20,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: kiểm thử chạy lâu (mô phỏng 24 giờ của Bloom), chạy bằng pytest -m slow"]
 
 [tool.ruff]
 line-length = 130
