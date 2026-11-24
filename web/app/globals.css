@@ -98,3 +98,16 @@ body[data-sky="rain-night"], body[data-sky="storm-night"] { --sky-top: #a9b0cc; 
 .hero-text { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
 .maplibregl-popup-content { background: var(--surface) !important; color: var(--ink); border-radius: 8px !important; }
 .maplibregl-popup-tip { display: none; }
+
+/* Nền theo nhóm trang (components/Backdrop.tsx): khi có, bỏ nền trời của body; lớp phủ làm nhạt (sáng) / tối (tối)
+   dần xuống dưới để tiêu đề đặt trực tiếp trên nền và nội dung dài vẫn đọc được. */
+body:has(.backdrop-veil) { background: none; }
+.backdrop-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--page) 38%, transparent) 0,
+                                              color-mix(in srgb, var(--page) 62%, transparent) 55%,
+                                              color-mix(in srgb, var(--page) 78%, transparent) 100%); }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .backdrop-veil {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--page) 70%, transparent) 0, color-mix(in srgb, var(--page) 88%, transparent) 70%); }
+}
+:root[data-theme="dark"] .backdrop-veil {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--page) 70%, transparent) 0, color-mix(in srgb, var(--page) 88%, transparent) 70%); }

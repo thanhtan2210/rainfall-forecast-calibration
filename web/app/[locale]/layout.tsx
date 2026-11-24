@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import Backdrop from "@/components/Backdrop";
 import Nav from "@/components/Nav";
 import { THEME_SCRIPT } from "@/components/ThemeToggle";
 import { routing } from "@/i18n/routing";
@@ -40,6 +41,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
       <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body className="min-h-screen" data-sky={skyKey}>
         <NextIntlClientProvider>
+          <Backdrop />
           <Nav />
           <main className="mx-auto max-w-6xl px-4 py-5">{children}</main>
           <footer className="mx-auto max-w-6xl px-4 pb-8 pt-4 text-xs text-muted">{t("text")}</footer>
