@@ -2,16 +2,18 @@
 import { usePathname } from "@/i18n/navigation";
 
 /** Nền trang theo nhóm trang (vẽ lại bằng SVG theo 3 mẫu người dùng chọn, không dùng ảnh gốc):
- *  - trang chủ, mưa hiện tại: không vẽ — giữ bầu trời theo thời tiết (body[data-sky], globals.css)
+ *  - trang chủ: "diamonds" — khối vuông xoay xanh lam nhạt dần sang trắng
+ *  - mưa hiện tại: không vẽ — giữ bầu trời theo thời tiết (body[data-sky], globals.css)
  *  - dự báo, cảnh báo, độ tin cậy: "streaks" — nền xanh ngọc có vệt sáng cong
  *  - lịch sử, trạm: "lowpoly" — đa giác tam giác xanh rêu / be
  *  - nội bộ: "hex" — lưới lục giác xanh nhạt
  *  Lớp phủ .backdrop-veil (globals.css) làm nhạt / tối nền để chữ và thẻ luôn đọc được ở cả hai giao diện. */
 
-type Kind = "streaks" | "lowpoly" | "hex";
+type Kind = "streaks" | "lowpoly" | "hex" | "diamonds";
 
 function kindFor(path: string): Kind | null {
-  if (path === "/" || path.startsWith("/now")) return null;
+  if (path === "/") return "diamonds";
+  if (path.startsWith("/now")) return null;
   if (path.startsWith("/admin")) return "hex";
   if (path.startsWith("/history") || path.startsWith("/station")) return "lowpoly";
   return "streaks";
@@ -78,6 +80,39 @@ function Hex() {
   );
 }
 
+/** Khối vuông xoay 45° xanh lam, nhạt dần sang trắng về góc phải-dưới, kèm khung viền trắng mảnh. */
+function Diamonds() {
+  const r = rng(23);
+  const sq = (cx: number, cy: number, s: number) => `M${cx} ${cy - s}L${cx + s} ${cy}L${cx} ${cy + s}L${cx - s} ${cy}Z`;
+  const fills: { d: string; o: number; c: string }[] = [];
+  for (let k = 0; k < 46; k++) {
+    // tập trung dọc dải chéo từ trái-trên xuống giữa-dưới
+    const t = r(), cx = lerp(-100, 1250, t) + (r() - 0.5) * 420, cy = lerp(-80, 1050, t) * 0.75 + (r() - 0.5) * 380;
+    const s = 90 + r() * 260, fade = Math.max(0, 1 - cx / 1500);
+    fills.push({ d: sq(cx, cy, s), o: (0.06 + r() * 0.16) * fade, c: r() > 0.45 ? "#ffffff" : "#1f5fa8" });
+  }
+  const lines: string[] = [];
+  for (let k = 0; k < 14; k++) {
+    const t = r(), cx = lerp(0, 1100, t) + (r() - 0.5) * 300, cy = lerp(0, 700, t) + (r() - 0.5) * 300;
+    lines.push(sq(cx, cy, 120 + r() * 320));
+  }
+  return (
+    <g>
+      <defs>
+        <linearGradient id="bd-dm" x1="0" y1="0" x2="1" y2="0.85">
+          <stop offset="0" stopColor="#1d5aa6" /><stop offset="0.35" stopColor="#4f8fd0" />
+          <stop offset="0.7" stopColor="#b9d3ee" /><stop offset="1" stopColor="#ffffff" />
+        </linearGradient>
+      </defs>
+      <rect width={W} height={H} fill="url(#bd-dm)" />
+      {fills.map((f, k) => <path key={k} d={f.d} fill={f.c} opacity={f.o} />)}
+      <g fill="none" stroke="#ffffff" strokeWidth={1.6}>
+        {lines.map((d, k) => <path key={k} d={d} opacity={0.35 + (k % 3) * 0.15} />)}
+      </g>
+    </g>
+  );
+}
+
 function Streaks() {
   return (
     <g>
@@ -106,7 +141,7 @@ export default function Backdrop() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full">
-        {kind === "lowpoly" ? <LowPoly /> : kind === "hex" ? <Hex /> : <Streaks />}
+        {kind === "lowpoly" ? <LowPoly /> : kind === "hex" ? <Hex /> : kind === "diamonds" ? <Diamonds /> : <Streaks />}
       </svg>
       <div className={`backdrop-veil backdrop-veil-${kind} absolute inset-0`} />
     </div>
