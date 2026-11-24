@@ -1,11 +1,13 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import LiveMap from "@/components/LiveMap";
+import PostCard from "@/components/PostCard";
 import ReplayMap from "@/components/ReplayMap";
 import Skyline from "@/components/Skyline";
 import StationSearch from "@/components/StationSearch";
 import WeatherIcon from "@/components/WeatherIcon";
 import { Link } from "@/i18n/navigation";
 import { fmtDay, fmtNum, fmtPct, fmtShiftedHour, fmtTime } from "@/lib/format";
+import { listPublished } from "@/lib/blog";
 import { alertsRecent, islandDays, islandForecast, islandHourly24, latest, stations } from "@/lib/queries";
 import { forecastState, heroState, isNightHour, monthToDate, regionsRaining, sgtHour, yearRecords } from "@/lib/story";
 
@@ -20,6 +22,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const ts = await getTranslations("story");
   const [rows, fc, alerts, st, hourly, days] = await Promise.all([
     latest(), islandForecast(), alertsRecent(), stations(), islandHourly24(), islandDays()]);
+  const posts = await listPublished(locale, { limit: 3 }).catch(() => []);
   const live = rows.filter((r) => !r.stale);
   const raining = live.filter((r) => r.rain_1h > 0).length;
   const frac = live.length ? raining / live.length : 0;
@@ -193,6 +196,18 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           </div>
         </section>
       </div>
+
+      {posts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold">{t("latestPosts")}</h2>
+            <Link href="/blog" className="text-sm text-accent hover:underline">{t("allPosts")}</Link>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {posts.map((p) => <PostCard key={p.id} post={p} locale={locale} />)}
+          </div>
+        </section>
+      )}
 
       {/* 4. kể chuyện bằng số liệu */}
       {(mtd || yr) && (

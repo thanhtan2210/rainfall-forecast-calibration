@@ -11,7 +11,8 @@
   "forecast": "Dự báo",
   "alerts": "Cảnh báo",
   "history": "Lịch sử",
-  "accuracy": "Độ tin cậy"
+  "accuracy": "Độ tin cậy",
+  "blog": "Bài viết"
  },
  "footer": {
   "text": "Dữ liệu: NEA (data.gov.sg), mô hình thời tiết qua Open-Meteo. Dự báo hiệu chỉnh bằng thống kê từ dữ liệu trạm; mang tính tham khảo, không thay thế cảnh báo chính thức của NEA. Giờ hiển thị: giờ Singapore (SGT, UTC+8)."
@@ -97,7 +98,9 @@
    "rain": "Mưa",
    "storm": "Mưa lớn",
    "chance": "khả năng mưa"
-  }
+  },
+  "latestPosts": "Bài viết mới",
+  "allPosts": "Xem tất cả bài →"
  },
  "now": {
   "title": "Mưa hiện tại",
@@ -276,7 +279,8 @@
   "noErrors": "Không có lỗi trong 7 ngày.",
   "byModel": "Độ đầy đủ theo mô hình (TB các hạn)",
   "coverageNote": "15 trạm kém nhất trong {n} trạm.",
-  "completenessNote": "selection = parity (CURRENT), 30 ngày phát hành gần nhất"
+  "completenessNote": "selection = parity (CURRENT), 30 ngày phát hành gần nhất",
+  "posts": "Bài viết"
  },
  "replay": {
   "play": "Phát",
@@ -304,5 +308,86 @@
   "system": "Theo máy",
   "light": "Sáng",
   "dark": "Tối"
+ },
+ "blog": {
+  "title": "Bài viết",
+  "subtitle": "Tổng kết mưa hằng tuần, hằng tháng, những ngày mưa lớn và ghi chú về dự án",
+  "filter": "Lọc theo loại",
+  "all": "Tất cả",
+  "empty": "Chưa có bài nào.",
+  "newer": "Mới hơn",
+  "older": "Cũ hơn",
+  "kind": {
+   "note": "Ghi chú",
+   "weekly": "Tổng kết tuần",
+   "monthly": "Tổng kết tháng",
+   "event": "Mưa lớn"
+  },
+  "autoBadge": "tự động từ số liệu",
+  "autoNote": "Bài này được tạo tự động từ số đo của các trạm NEA và điểm chấm dự báo; số liệu có thể được cập nhật khi trạm gửi bù.",
+  "fallback": "Bài chưa có bản tiếng Việt đầy đủ; phần còn thiếu hiển thị bằng tiếng Anh.",
+  "chartDaily": "Mưa trung bình toàn đảo theo ngày (mm)",
+  "chartYears": "Cùng tháng qua các năm (mm)",
+  "chartYearsNote": "Cột đậm là năm của bài; đường nét đứt là trung bình các năm trước.",
+  "chartHourly": "Mưa trung bình toàn đảo theo giờ (mm)",
+  "chartMap": "Lượng mưa cả ngày theo trạm",
+  "dayTotal": "Mưa cả ngày"
+ },
+ "posts": {
+  "title": "Bài viết",
+  "subtitle": "{n} bài, {drafts} bản nháp",
+  "new": "Viết bài mới",
+  "edit": "Sửa bài",
+  "list": "Tất cả bài",
+  "empty": "Chưa có bài.",
+  "titleCol": "Tiêu đề",
+  "kindCol": "Loại",
+  "status": "Trạng thái",
+  "draft": "Nháp",
+  "published": "Đã đăng",
+  "publishedAt": "Ngày đăng",
+  "slug": "Đường dẫn (slug)",
+  "slugHint": "để trống: tạo từ tiêu đề",
+  "tags": "Nhãn",
+  "tagsHint": "cách nhau bằng dấu phẩy, ví dụ: gio-mua, mo-hinh",
+  "summary": "Tóm tắt ngắn (hiện ở thẻ bài và RSS)",
+  "bodyHint": "Viết nội dung bằng Markdown…\n\n## Tiêu đề mục\n\nĐoạn văn, **chữ đậm**, [liên kết](https://…)\n\n- danh sách",
+  "previewEmpty": "Xem trước sẽ hiện ở đây.",
+  "words": "{n} từ",
+  "save": "Lưu",
+  "saving": "Đang lưu…",
+  "saved": "Đã lưu",
+  "created": "Đã tạo bài.",
+  "delete": "Xóa bài",
+  "confirmDelete": "Xóa hẳn bài này? Không hoàn tác được.",
+  "autoNote": "Bài tự động: nếu bạn lưu thay đổi, bài sẽ được đánh dấu \"đã sửa tay\" và job tự động không ghi đè nữa.",
+  "autoEdited": "Bài tự động đã sửa tay: job tự động không ghi đè bài này.",
+  "autoShort": "tự động",
+  "autoEditedShort": "tự động, đã sửa",
+  "view": {
+   "write": "Viết",
+   "split": "Song song",
+   "preview": "Xem trước",
+   "open": "Mở bài"
+  },
+  "tool": {
+   "h2": "Tiêu đề mục",
+   "h3": "Tiêu đề nhỏ",
+   "bold": "Chữ đậm",
+   "italic": "Chữ nghiêng",
+   "list": "Danh sách",
+   "olist": "Danh sách số",
+   "quote": "Trích dẫn",
+   "link": "Liên kết",
+   "image": "Ảnh (URL)",
+   "table": "Bảng"
+  },
+  "error": {
+   "title": "Cần ít nhất một tiêu đề (Việt hoặc Anh).",
+   "slug": "Đường dẫn không hợp lệ.",
+   "slugTaken": "Đường dẫn đã có bài khác dùng.",
+   "db": "Lỗi khi ghi cơ sở dữ liệu."
+  },
+  "titlePh": "Tiêu đề bài"
  }
 }

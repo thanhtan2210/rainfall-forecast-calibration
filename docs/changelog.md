@@ -247,3 +247,18 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - Dữ liệu lịch sử (giờ hiệu lực đã qua) không bị ảnh hưởng. Có test `tests/test_previous_runs_future.py`.
 - **`--end` được phép ở tương lai**, và có thêm `--refresh-from` để tải lại chunk đã có.
 - **Chạy bù lần đầu** từ 2026-11-18 → 2026-12-02: 48 chunk, 0 lỗi, 222 925 bản ghi `fcst.nwp`.
+
+## 18 Blog: bài tự động và trình soạn bài (2026-11-25)
+
+- **Dữ liệu.** Bảng `blog.post` (`sql/blog.sql`, `sync_postgres` chạy cùng `web.sql`). Role mới `rf_blog` (`ops/remote.sh pg-blog-setup`, `RF_PG_BLOG_DSN`) chỉ đọc / ghi bảng này. Web vẫn đọc mọi thứ khác bằng `rf_reader`.
+- **Bài tự động** (`rainfall.batch.build_blog_posts`, cron 22:45 UTC sau `build_history_stats`). Song ngữ, viết theo khuôn mẫu:
+  - tổng kết tuần (8 tuần gần nhất): so cùng kỳ các năm, ngày và trạm mưa nhiều nhất, BSS hạn 1 ngày của CURRENT;
+  - tổng kết tháng (6 tháng): xếp hạng so với cùng tháng các năm, đợt khô dài nhất;
+  - ngày mưa lớn diện rộng (cảnh báo ở ≥ 10 trạm): diễn biến theo giờ, bản đồ lượng mưa cả ngày.
+  - Upsert theo slug; bài đã sửa tay (`edited`) không bị ghi đè. Lần chạy đầu: 24 bài (7 tuần, 6 tháng, 11 ngày mưa lớn).
+- **Web.**
+  - `/blog` (lọc theo loại, phân trang), `/blog/[slug]` (biểu đồ theo loại + Markdown), RSS `/api/rss?lang=vi|en`, khối "Bài viết mới" trên trang chủ.
+  - Trình soạn `/admin/posts`: song ngữ, thanh công cụ Markdown, xem trước song song, nháp / đăng / hẹn ngày đăng, xóa.
+  - Markdown hiển thị bằng `react-markdown` + `remark-gfm`, không cho HTML thô.
+  - Server Action tự kiểm Basic Auth (`requireAdmin`), vì action gọi được từ mọi đường dẫn chứ không riêng `/admin`.
+- **Kiểm thử.** e2e 26/26, gồm trọn vòng trình soạn (tạo nháp → nháp không công khai → đăng → hiện trên `/blog` → xóa) và RSS.

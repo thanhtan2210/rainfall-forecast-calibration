@@ -6,6 +6,7 @@ const ITEMS = [
   { k: "overview", href: "/admin", d: "M4 13h6V4H4zm10 7h6v-9h-6zM4 20h6v-4H4zm10-11h6V4h-6z" },
   { k: "ops", href: "/admin/ops", d: "M3 12h4l2-6 4 12 2-6h6" },
   { k: "models", href: "/admin/models", d: "M4 19V5m0 14h16M8 15l3-4 3 2 5-6" },
+  { k: "posts", href: "/admin/posts", d: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" },
   { k: "data", href: "/admin/data", d: "M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zm0 0v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" },
 ] as const;
 

@@ -13,6 +13,7 @@
 #   ops/remote.sh spark-d <cmd> [args]     # như trên nhưng chạy nền, KHÔNG giữ khóa (job chạy liên tục — tắt cron trước)
 #   ops/remote.sh cycle                    # một chu kỳ: Spark (obs → fcst → serve) rồi đồng bộ Postgres
 #   ops/remote.sh pg-setup                 # một lần: tạo database rainfall, role rf_writer/rf_reader, ghi .env
+#   ops/remote.sh pg-blog-setup            # một lần: role rf_blog (web ghi blog.post), RF_PG_BLOG_DSN vào .env
 #   ops/remote.sh install-schedule | uninstall-schedule   # cron trên server (dòng có nhãn "# rainfall")
 #   ops/remote.sh status                   # cron, chu kỳ gần nhất, producer, offset Kafka, RAM
 #   ops/remote.sh dashboard | dashboard-stop   # Streamlit ở 127.0.0.1:8501 trên server
@@ -102,13 +103,28 @@ SQL
 echo "đã tạo database rainfall, role rf_writer/rf_reader; mật khẩu ghi vào $1/.env (600)"
 EOF
     ;;
+  pg-blog-setup)                                   # một lần: role rf_blog (web ghi blog.post), RF_PG_BLOG_DSN vào .env
+    ssh "$HOST" bash -s -- "$DIR" <<'EOF'
+set -euo pipefail
+cd "$1"
+if grep -q '^RF_PG_BLOG_DSN=' .env; then echo "đã có RF_PG_BLOG_DSN trong .env — bỏ qua"; exit 0; fi
+P=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+docker exec -i postgres psql -U admin -v ON_ERROR_STOP=1 -q -d rainfall <<SQL
+CREATE ROLE rf_blog LOGIN PASSWORD '$P';
+GRANT CONNECT ON DATABASE rainfall TO rf_blog;
+SQL
+echo "RF_PG_BLOG_DSN=postgresql://rf_blog:$P@localhost:5432/rainfall" >> .env
+echo "đã tạo role rf_blog; quyền trên blog.post cấp ở sql/blog.sql (lần đồng bộ kế tiếp)"
+EOF
+    ;;
   install-schedule)
     lines="*/15 * * * * $(cycle_cmd) # rainfall
 7 * * * * cd $DIR && flock -n /tmp/rf-openmeteo.lock $PYRUN python -m rainfall.ingest.collect_openmeteo_live --kafka >> data/logs/openmeteo.log 2>&1 # rainfall
 12 * * * * cd $DIR && flock -n /tmp/rf-nea-fcst.lock $PYRUN python -m rainfall.ingest.collect_nea_forecast --kafka >> data/logs/nea_forecast.log 2>&1 # rainfall
 20 0 * * * cd $DIR && flock -n /tmp/rf-prevruns.lock $PYRUN python -m rainfall.ingest.refresh_previous_runs >> data/logs/prevruns.log 2>&1 # rainfall
 30 22 * * * cd $DIR && flock -n /tmp/rf-history.lock $PYRUN python -m rainfall.batch.build_history_stats >> data/logs/history.log 2>&1 # rainfall
-30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
+45 22 * * * cd $DIR && flock -n /tmp/rf-blog.lock $PYRUN python -m rainfall.batch.build_blog_posts >> data/logs/blog.log 2>&1 # rainfall
+30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log blog.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
     ssh "$HOST" "{ crontab -l 2>/dev/null | grep -v '# rainfall\$' || true; cat; } | crontab - && crontab -l | grep '# rainfall'" <<< "$lines" ;;
   uninstall-schedule)
     ssh "$HOST" "crontab -l 2>/dev/null | grep -v '# rainfall\$' | crontab - ; echo 'đã gỡ các dòng # rainfall'" ;;

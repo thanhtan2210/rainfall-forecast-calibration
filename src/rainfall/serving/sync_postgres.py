@@ -235,6 +235,7 @@ def sync_web(conn, model_dir: Path) -> dict:
     shadows = [v for v in ((model_dir / "SHADOW").read_text(encoding="utf-8").split() if (model_dir / "SHADOW").exists() else [])
                if v != cur_v]
     conn.execute((ROOT / "sql/web.sql").read_text(encoding="utf-8"))
+    conn.execute((ROOT / "sql/blog.sql").read_text(encoding="utf-8"))  # bảng blog.post (chạy lại được, không xóa bài)
     with conn.cursor() as cur:
         cur.execute("DELETE FROM serving.model_registry")
         cur.executemany("INSERT INTO serving.model_registry (model_version, role) VALUES (%s, %s)",

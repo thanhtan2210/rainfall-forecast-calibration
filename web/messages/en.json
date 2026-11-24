@@ -11,7 +11,8 @@
   "forecast": "Forecast",
   "alerts": "Alerts",
   "history": "History",
-  "accuracy": "Accuracy"
+  "accuracy": "Accuracy",
+  "blog": "Posts"
  },
  "footer": {
   "text": "Data: NEA (data.gov.sg), weather models via Open-Meteo. Forecasts are statistically calibrated against station data; for reference only, not a substitute for official NEA warnings. Times shown in Singapore time (SGT, UTC+8)."
@@ -97,7 +98,9 @@
    "rain": "Rain",
    "storm": "Heavy rain",
    "chance": "chance of rain"
-  }
+  },
+  "latestPosts": "Latest posts",
+  "allPosts": "All posts →"
  },
  "now": {
   "title": "Rain now",
@@ -276,7 +279,8 @@
   "noErrors": "No errors in 7 days.",
   "byModel": "Completeness by model (mean over leads)",
   "coverageNote": "Worst 15 of {n} stations.",
-  "completenessNote": "selection = parity (CURRENT), last 30 issue days"
+  "completenessNote": "selection = parity (CURRENT), last 30 issue days",
+  "posts": "Posts"
  },
  "replay": {
   "play": "Play",
@@ -304,5 +308,86 @@
   "system": "System",
   "light": "Light",
   "dark": "Dark"
+ },
+ "blog": {
+  "title": "Posts",
+  "subtitle": "Weekly and monthly rainfall summaries, heavy-rain days and project notes",
+  "filter": "Filter by type",
+  "all": "All",
+  "empty": "No posts yet.",
+  "newer": "Newer",
+  "older": "Older",
+  "kind": {
+   "note": "Notes",
+   "weekly": "Weekly summary",
+   "monthly": "Monthly summary",
+   "event": "Heavy rain"
+  },
+  "autoBadge": "generated from data",
+  "autoNote": "This post is generated automatically from NEA station readings and forecast scores; figures may change if stations send late data.",
+  "fallback": "This post has no full English version yet; missing parts are shown in Vietnamese.",
+  "chartDaily": "Island-wide average rain by day (mm)",
+  "chartYears": "Same month across years (mm)",
+  "chartYearsNote": "The dark bar is this post's year; the dashed line is the average of earlier years.",
+  "chartHourly": "Island-wide average rain by hour (mm)",
+  "chartMap": "Daily rainfall by station",
+  "dayTotal": "Daily rain"
+ },
+ "posts": {
+  "title": "Posts",
+  "subtitle": "{n} posts, {drafts} drafts",
+  "new": "New post",
+  "edit": "Edit post",
+  "list": "All posts",
+  "empty": "No posts.",
+  "titleCol": "Title",
+  "kindCol": "Type",
+  "status": "Status",
+  "draft": "Draft",
+  "published": "Published",
+  "publishedAt": "Publish date",
+  "slug": "URL (slug)",
+  "slugHint": "leave empty: built from the title",
+  "tags": "Tags",
+  "tagsHint": "comma separated, e.g. monsoon, model",
+  "summary": "Short summary (shown on cards and RSS)",
+  "bodyHint": "Write in Markdown…\n\n## Section heading\n\nParagraph, **bold**, [link](https://…)\n\n- list",
+  "previewEmpty": "The preview appears here.",
+  "words": "{n} words",
+  "save": "Save",
+  "saving": "Saving…",
+  "saved": "Saved",
+  "created": "Post created.",
+  "delete": "Delete post",
+  "confirmDelete": "Delete this post permanently? This cannot be undone.",
+  "autoNote": "Generated post: saving changes marks it as hand-edited, and the generator will no longer overwrite it.",
+  "autoEdited": "Generated post, hand-edited: the generator will not overwrite it.",
+  "autoShort": "generated",
+  "autoEditedShort": "generated, edited",
+  "view": {
+   "write": "Write",
+   "split": "Side by side",
+   "preview": "Preview",
+   "open": "Open post"
+  },
+  "tool": {
+   "h2": "Section heading",
+   "h3": "Subheading",
+   "bold": "Bold",
+   "italic": "Italic",
+   "list": "Bulleted list",
+   "olist": "Numbered list",
+   "quote": "Quote",
+   "link": "Link",
+   "image": "Image (URL)",
+   "table": "Table"
+  },
+  "error": {
+   "title": "Add at least one title (Vietnamese or English).",
+   "slug": "Invalid URL.",
+   "slugTaken": "Another post already uses this URL.",
+   "db": "Database write failed."
+  },
+  "titlePh": "Post title"
  }
 }

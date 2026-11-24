@@ -3,9 +3,9 @@ import { useLocale, useTranslations } from "next-intl";
 import ThemeToggle from "@/components/ThemeToggle";
 import { Link, usePathname } from "@/i18n/navigation";
 
-const PAGES = ["home", "now", "forecast", "alerts", "history", "accuracy"] as const;
+const PAGES = ["home", "now", "forecast", "alerts", "history", "accuracy", "blog"] as const;
 const HREF: Record<(typeof PAGES)[number], string> = {
-  home: "/", now: "/now", forecast: "/forecast", alerts: "/alerts", history: "/history", accuracy: "/accuracy",
+  home: "/", now: "/now", forecast: "/forecast", alerts: "/alerts", history: "/history", accuracy: "/accuracy", blog: "/blog",
 };
 
 export default function Nav() {
