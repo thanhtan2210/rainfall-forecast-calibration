@@ -1,7 +1,6 @@
 """Producer NEA rainfall live → Kafka `obs.rain` và `ref.stations` (docs/data_flows.md mục 1.2, 1.3, 1.6, 8).
 
-Mỗi 60 giây gọi TRANG 1 của `date=<hôm nay SGT>` (mưa: 25 mốc ≈ 2 giờ gần nhất; thêm 4 endpoint gió/nhiệt/ẩm → `obs.met`,
-25 phút gần nhất, trừ khi --no-met). Trong 30 phút đầu sau 00:00 SGT gọi thêm
+Mỗi 60 giây gọi TRANG 1 của `date=<hôm nay SGT>` (mưa: 25 mốc ≈ 2 giờ gần nhất). Trong 30 phút đầu sau 00:00 SGT gọi thêm
 trang 1 của ngày hôm qua (các mốc cuối ngày có thể đến muộn). Mỗi poll trả lại ~25 mốc đã gửi, nên producer giữ một
 cache (station_id, event_time) → value của 2 giờ gần nhất và chỉ gửi bản ghi MỚI hoặc ĐỔI GIÁ TRỊ; bản ghi trạm
 (`ref.stations`) chỉ gửi khi trạm lần đầu thấy trong ngày SGT hoặc tên/tọa độ đổi. Downstream vẫn khử trùng lặp
@@ -24,7 +23,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from kafka_common import (BOOTSTRAP, MET_VARS, KafkaSender, UTC, iso_z, nea_station_message, normalize_nea_met_page,
+from kafka_common import (BOOTSTRAP, KafkaSender, UTC, iso_z, nea_station_message,
                           normalize_nea_page)
 from bloom import RotatingBloom
 from script_utils import load_script
@@ -59,8 +58,6 @@ class Dedup:
         self.stats = {"bloom_new": 0, "bloom_maybe": 0, "bloom_fp": 0}
 
     def is_new(self, msg: dict) -> bool:
-        if "value_mm" not in msg:                        # obs.met: trường giá trị tên `value`
-            msg = {**msg, "value_mm": msg["value"]}
         key = (msg["station_id"], msg["event_time"])
         if self.bloom is not None:
             bk = f"{key[0]}|{key[1]}|{msg['value_mm']}"
@@ -99,31 +96,9 @@ class Dedup:
                 self.rotated_at = now
 
 
-def poll_met(nb, throttle, api_key, sender, dedups: dict, days: list[str], mode: str, dry: bool, stats: dict) -> None:
-    """Gió/nhiệt/ẩm 1 phút → obs.met: trang 1 (25 phút gần nhất) của mỗi endpoint; Dedup riêng cho mỗi biến."""
-    for ep in MET_VARS:
-        for day in days:
-            ingest = datetime.now(UTC)
-            fetch_id = f"nea-{ep}-{ingest:%Y%m%dT%H%M%SZ}-d{day}-p1"
-            try:
-                body = nb.http_get_json({"date": day}, api_key, throttle, nb.URL.rsplit("/", 1)[0] + "/" + ep)
-            except nb.NoData:
-                continue
-            except nb.FetchError as e:
-                stats["errors"].append(f"{ep} {day}: {e}")
-                log.error("%s %s: %s", ep, day, e)
-                continue
-            stats["fetched"] += 1
-            for m in normalize_nea_met_page(body, ep, fetch_id, ingest, mode):
-                if dedups[ep].is_new(m):
-                    if not dry:
-                        sender.send("obs.met", m["station_id"], m)
-                    stats["sent_met"] += 1
-
-
 def poll_once(nb, throttle, api_key, sender, dedup: Dedup, days: list[str], mode: str, raw_dir: Path | None,
-              dry: bool, met: dict | None = None) -> dict:
-    stats = {"fetched": 0, "sent_obs": 0, "sent_stations": 0, "sent_met": 0, "errors": []}
+              dry: bool) -> dict:
+    stats = {"fetched": 0, "sent_obs": 0, "sent_stations": 0, "errors": []}
     for day in days:
         ingest = datetime.now(UTC)
         fetch_id = f"nea-{ingest:%Y%m%dT%H%M%SZ}-d{day}-p1"
@@ -150,8 +125,6 @@ def poll_once(nb, throttle, api_key, sender, dedup: Dedup, days: list[str], mode
                 if not dry:
                     sender.send("obs.rain", m["station_id"], m)
                 stats["sent_obs"] += 1
-    if met is not None:
-        poll_met(nb, throttle, api_key, sender, met, days, mode, dry, stats)
     if sender is not None and not dry:
         bad = sender.flush(30)
         if bad:
@@ -169,7 +142,7 @@ def main() -> None:
     ap.add_argument("--once", action="store_true", help="poll một lần rồi thoát")
     ap.add_argument("--dry-run", action="store_true", help="không gửi Kafka, chỉ in số bản ghi mới")
     ap.add_argument("--save-raw", action="store_true")
-    ap.add_argument("--no-met", action="store_true", help="không poll gió/nhiệt/ẩm (obs.met)")
+    ap.add_argument("--no-met", action="store_true", help="(bỏ qua; met đã ngừng dùng từ 2026-11-24)")
     ap.add_argument("--mode", default="live", choices=["live", "replay"])
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
     args = ap.parse_args()
@@ -180,7 +153,6 @@ def main() -> None:
     sender = None if args.dry_run else KafkaSender(args.bootstrap, "produce-nea-live")
     raw_dir = Path(args.data_dir) / "raw/nea/live" if args.save_raw else None
     dedup = Dedup()
-    met = None if args.no_met else {ep: Dedup() for ep in MET_VARS}
     while True:
         t0 = time.monotonic()
         now = datetime.now(UTC)
@@ -188,12 +160,11 @@ def main() -> None:
         days = [sgt.date().isoformat()]
         if sgt.hour == 0 and sgt.minute < 30:
             days.append((sgt.date() - timedelta(days=1)).isoformat())
-        st = poll_once(nb, throttle, api_key, sender, dedup, days, args.mode, raw_dir, args.dry_run, met)
-        for d in [dedup, *(met or {}).values()]:
-            d.evict(now)
+        st = poll_once(nb, throttle, api_key, sender, dedup, days, args.mode, raw_dir, args.dry_run)
+        dedup.evict(now)
         b = dedup.stats
-        log.info("poll %s: gọi %d, bản ghi mới %d, met %d, trạm %d, lỗi %d | bloom mới %d, có-thể %d, dương tính giả hoặc hết hạn %d (%.3f%%)",
-                 ",".join(days), st["fetched"], st["sent_obs"], st["sent_met"], st["sent_stations"], len(st["errors"]), b["bloom_new"],
+        log.info("poll %s: gọi %d, bản ghi mới %d, trạm %d, lỗi %d | bloom mới %d, có-thể %d, dương tính giả hoặc hết hạn %d (%.3f%%)",
+                 ",".join(days), st["fetched"], st["sent_obs"], st["sent_stations"], len(st["errors"]), b["bloom_new"],
                  b["bloom_maybe"], b["bloom_fp"], 100 * b["bloom_fp"] / max(1, b["bloom_maybe"]))
         if args.once:
             sys.exit(1 if st["errors"] else 0)

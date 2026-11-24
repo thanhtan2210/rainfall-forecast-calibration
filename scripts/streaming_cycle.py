@@ -1,4 +1,4 @@
-"""Một chu kỳ live trong MỘT JVM: obs.rain → obs.met → fcst.nwp → fcst.nea → áp mô hình + chấm điểm, mỗi bước `available-now` rồi thoát.
+"""Một chu kỳ live trong MỘT JVM: obs.rain → fcst.nwp → fcst.nea → áp mô hình + chấm điểm, mỗi bước `available-now` rồi thoát.
 
 Thay cho việc để ba job streaming chạy liên tục (mỗi job giữ ~1,8 GB, và hai JVM không vừa giới hạn 2300 MB của container):
 cron trên server gọi chu kỳ này mỗi 15 phút, ngoài lúc chạy Spark không tốn RAM. Logic xử lý là của chính ba job
@@ -20,12 +20,11 @@ from pathlib import Path
 
 import streaming_fcst_nea
 import streaming_fcst_nwp
-import streaming_obs_met
 import streaming_obs_rain
 import streaming_serve_score
 from spark_common import spark_session
 
-STEPS = {"obs": streaming_obs_rain, "met": streaming_obs_met, "fcst": streaming_fcst_nwp, "nea": streaming_fcst_nea, "serve": streaming_serve_score}
+STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "nea": streaming_fcst_nea, "serve": streaming_serve_score}
 
 
 def now() -> str:
@@ -34,7 +33,7 @@ def now() -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--steps", nargs="+", default=[s for s in STEPS if s != "met"], choices=list(STEPS))  # met: ngừng dùng từ 2026-11-24
+    ap.add_argument("--steps", nargs="+", default=list(STEPS), choices=list(STEPS))
     ap.add_argument("--log", default="/data/logs/cycle.jsonl")
     args = ap.parse_args()
 
