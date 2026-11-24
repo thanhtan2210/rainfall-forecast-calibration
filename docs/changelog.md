@@ -235,3 +235,15 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - Alias `"@"` của Vitest khớp cả `@vitest/…`. Vitest vẫn không chạy được trên Node 24 / Windows, nên test số liệu chuyển sang Playwright runner.
   - Matcher của middleware viết `\.` trong chuỗi JS (cần `\.`), làm `/admin` không được bảo vệ khi chạy dev. Đã sửa trước khi deploy, và e2e có kiểm 401.
   - `next build` trong Docker cố render sẵn trang có `generateStaticParams` mà không có database. Đã bỏ: các trang render theo request.
+
+## 17 Cron làm mới Previous Runs để `parity` live chạy lại (2026-11-24)
+
+- **Vấn đề (mục 15).** Bản ghi Single Runs live không vào `parity`, nên `parity` của CURRENT đứng ở lần phát hành 2026-11-21.
+- **Cách làm.** Module mới `rainfall.ingest.refresh_previous_runs`, cron hằng ngày lúc 00:20 UTC (sau mốc phát hành 08:00 SGT):
+  1. `backfill_openmeteo_previous_runs --refresh-from (hôm nay − 3) --end (hôm nay + 8)` tải lại các tháng giao với khoảng đó và ghi đè bronze `fcst_nwp` (5 mô hình × 24 ô, khoảng 25–50 request).
+  2. `replay_to_kafka --source fcst` cùng khoảng ngày. Chu kỳ Spark kế tiếp đánh dấu `prev_runs_visible`, tính lại gold `parity` và áp mô hình cho các ngày phát hành bị chạm.
+- **Không lộ thông tin tương lai.** API Previous Runs trả cả giá trị `previous_dayN` cho giờ hiệu lực ở tương lai, kể cả khi lần chạy mô hình tương ứng chưa có (API điền từ lần chạy mới hơn).
+  - `normalize` giờ bỏ mọi bản ghi có `issue_time` sau lúc tải. Lần làm mới sau sẽ lấy chúng khi `issue_time` đã qua.
+  - Dữ liệu lịch sử (giờ hiệu lực đã qua) không bị ảnh hưởng. Có test `tests/test_previous_runs_future.py`.
+- **`--end` được phép ở tương lai**, và có thêm `--refresh-from` để tải lại chunk đã có.
+- **Chạy bù lần đầu** từ 2026-11-18 → 2026-12-02: 48 chunk, 0 lỗi, 222 925 bản ghi `fcst.nwp`.

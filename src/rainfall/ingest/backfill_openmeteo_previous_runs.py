@@ -179,6 +179,10 @@ def normalize(model: str, cell: dict, body: dict, ingest: datetime, fetch_id: st
         series = {b: h.get(b + sfx) for b in BASES}
         for i, vt in enumerate(times):
             init = init_time_rule_b(vt, n, model)
+            if init + timedelta(hours=LAG_H) > ingest:
+                # issue_time chưa tới: lần chạy mô hình tương ứng chưa có, API điền giá trị từ lần chạy mới hơn (lộ thông tin
+                # tương lai) → bỏ; lần làm mới sau sẽ lấy khi issue_time đã qua. Lịch sử (giờ hiệu lực đã qua) không bị ảnh hưởng.
+                continue
             for b, unit in BASES.items():
                 v = series[b][i] if series[b] is not None else None
                 if v is not None:
@@ -209,7 +213,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", nargs="*", default=MODELS)
     ap.add_argument("--months", nargs="*", help="chỉ các tháng YYYY-MM này")
-    ap.add_argument("--end", help="YYYY-MM-DD UTC (mặc định hôm qua)")
+    ap.add_argument("--end", help="YYYY-MM-DD UTC (mặc định hôm qua; được phép ở tương lai — bản ghi có issue_time chưa tới bị bỏ)")
+    ap.add_argument("--refresh-from", help="YYYY-MM-DD: tải lại (ghi đè) mọi chunk của các tháng giao với [ngày này, --end] dù đã có")
     ap.add_argument("--cells-file", default=str(ROOT / "docs/samples/openmeteo_station_cells_2026-10-25.json"))
     ap.add_argument("--stations-file", default=str(ROOT / "data/raw/nea/rainfall/date=2026-10-24/page-0001.json"))
     ap.add_argument("--bronze-dir", default=str(ROOT / "data/bronze"))
@@ -228,7 +233,8 @@ def main() -> None:
             for ym, s, e in month_ranges(max(START, FIRST_MONTH.get(m, START)), end, only):
                 path = bronze / "fcst_nwp" / f"model={m}" / f"event_month={ym}" / f"cell={cell['lat']}_{cell['lon']}.parquet"
                 jobs.append((m, cell, ym, s, e, path))
-    todo = [j for j in jobs if not j[5].exists()]
+    refresh = date.fromisoformat(args.refresh_from) if args.refresh_from else None
+    todo = [j for j in jobs if not j[5].exists() or (refresh is not None and j[4] >= refresh)]  # j[4] = ngày cuối của chunk
     print(f"{len(jobs)} chunk (mô hình × ô × tháng), {len(jobs) - len(todo)} đã xong, {len(todo)} cần làm; "
           f"{sum(len(v) for k, v in cells.items() if k in args.models)} ô", file=sys.stderr, flush=True)
 
