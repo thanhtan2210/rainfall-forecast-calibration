@@ -66,3 +66,13 @@ Mỗi phần có một module `verify.*` tính lại **độc lập** (DuckDB / 
 - Server `quantumenia` có 5,8 GB RAM, dùng chung với dự án khác. Spark chỉ chạy trong chu kỳ, giới hạn container 2,3 GB. Khóa `/tmp/rf-cycle.lock` bảo đảm tại một thời điểm chỉ có một JVM.
 - CPU không có AVX2, nên `duckdb` được ghim ở 1.5.6.
 - Code không nằm trên server: `ops/remote.sh build` đóng mã nguồn local thành image. Server chỉ giữ `data/`, `models/`, `.env`.
+
+## 5. Web
+
+`web/` (Next.js, container `rf-web` ở `127.0.0.1:3100`, qua Tailscale cổng 10000) chỉ đọc Postgres bằng `rf_reader`:
+- view `web.*` (`sql/web.sql`);
+- `serving.obs_latest`, do `rf-alert` ghi mỗi 30 giây;
+- `obs_5min` / `obs_hourly` (đồng bộ cửa sổ trượt);
+- `history_*`, do `batch.build_history_stats` tạo hằng ngày.
+
+Dự báo hiển thị là CURRENT áp lên `selection = latest`. Kiểm chứng: `verify_web_views` (view = tính lại từ Delta), `npm run test:data` (truy vấn web = SQL độc lập), `npm run e2e`.

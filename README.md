@@ -31,7 +31,7 @@ NEA dự báo     ─┘                         └─ (lịch sử: batch Duck
 | `ops/` | `remote.sh` (điều khiển server), `spark-submit-*.sh`, `docker/` (Dockerfile) |
 | `sql/`, `config/` | schema Postgres `serving`; cấu hình cảnh báo và ô lưới Open-Meteo |
 | `docs/` | phạm vi, nguồn dữ liệu, luồng dữ liệu, vận hành, kết quả mô hình, nhật ký |
-| `web/` | (sắp làm) giao diện Next.js đọc Postgres `rainfall.serving` |
+| `web/` | web Next.js song ngữ (người dân + `/admin`), đọc Postgres bằng `rf_reader` — xem `web/README.md` |
 
 `data/` và `models/` không nằm trong git: bản chính ở server.
 
