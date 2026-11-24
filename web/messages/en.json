@@ -85,7 +85,19 @@
   "peakHour": "Wettest hour (24 h)",
   "last24h": "Island-wide rain, past 24 hours",
   "last24hNote": "Station average per hour (mm).",
-  "replay": "5-minute rain replay"
+  "replay": "5-minute rain replay",
+  "strip": "Past 24 hours, every 3 hours",
+  "stripNote": "Station-average rain (mm) in each 3-hour block.",
+  "alertsCount": "Active alerts",
+  "avgTodayUnit": "mm average since 00:00",
+  "stationsWet": "stations with rain in the past hour",
+  "fc": {
+   "dry": "Dry",
+   "showers": "Showers",
+   "rain": "Rain",
+   "storm": "Heavy rain",
+   "chance": "chance of rain"
+  }
  },
  "now": {
   "title": "Rain now",
@@ -221,5 +233,11 @@
   "days": "{n} days",
   "until": "ending {day}",
   "more": "History and statistics →"
+ },
+ "theme": {
+  "label": "Theme: {mode}",
+  "system": "System",
+  "light": "Light",
+  "dark": "Dark"
  }
 }

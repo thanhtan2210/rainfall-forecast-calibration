@@ -76,3 +76,15 @@ export function yearRecords(days: Day[]) {
   return { year: Number(y), wettest, wetDays: ys.filter((r) => r.mm >= 1).length, nDays: ys.length,
            longestDry: best, longestDryEnd: bestEnd, currentDry: cur };
 }
+
+/** Trạng thái biểu tượng cho một ngày dự báo (trung bình toàn đảo): P(≥25) ≥ 25 % → giông; P(≥10) ≥ 40 % → mưa; P(≥1) ≥ 35 % → mưa rào. */
+export function forecastState(p1: number, p10: number | null, p25: number | null): State {
+  if ((p25 ?? 0) >= 0.25) return "storm";
+  if ((p10 ?? 0) >= 0.4) return "rain";
+  if (p1 >= 0.35) return "showers";
+  return "dry";
+}
+
+/** Đêm theo giờ Singapore (19:00–06:59). */
+export const isNightHour = (h: number) => h >= 19 || h < 7;
+export const sgtHour = (d = new Date()) => (d.getUTCHours() + 8) % 24;

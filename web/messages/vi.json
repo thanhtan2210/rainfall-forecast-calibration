@@ -85,7 +85,19 @@
   "peakHour": "Giờ mưa to nhất (24 giờ)",
   "last24h": "Mưa toàn đảo 24 giờ qua",
   "last24hNote": "Trung bình các trạm theo từng giờ (mm).",
-  "replay": "Phát lại mưa 5 phút"
+  "replay": "Phát lại mưa 5 phút",
+  "strip": "24 giờ qua, mỗi 3 giờ",
+  "stripNote": "Mưa trung bình các trạm (mm) trong từng khoảng 3 giờ.",
+  "alertsCount": "Cảnh báo đang diễn ra",
+  "avgTodayUnit": "mm trung bình từ 00:00",
+  "stationsWet": "trạm có mưa trong 1 giờ qua",
+  "fc": {
+   "dry": "Khô ráo",
+   "showers": "Mưa rào",
+   "rain": "Mưa",
+   "storm": "Mưa lớn",
+   "chance": "khả năng mưa"
+  }
  },
  "now": {
   "title": "Mưa hiện tại",
@@ -221,5 +233,11 @@
   "days": "{n} ngày",
   "until": "đến {day}",
   "more": "Xem lịch sử và thống kê →"
+ },
+ "theme": {
+  "label": "Giao diện: {mode}",
+  "system": "Theo máy",
+  "light": "Sáng",
+  "dark": "Tối"
  }
 }

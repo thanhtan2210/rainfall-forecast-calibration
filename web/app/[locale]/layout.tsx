@@ -5,6 +5,7 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import Nav from "@/components/Nav";
+import { THEME_SCRIPT } from "@/components/ThemeToggle";
 import { routing } from "@/i18n/routing";
 
 // Không generateStaticParams: build (Docker) không có Postgres → trang render ở request đầu, rồi cache theo `revalidate` (ISR)
@@ -21,7 +22,8 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: "footer" });
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body className="min-h-screen">
         <NextIntlClientProvider>
           <Nav />

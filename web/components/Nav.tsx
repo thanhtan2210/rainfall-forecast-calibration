@@ -1,5 +1,6 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
+import ThemeToggle from "@/components/ThemeToggle";
 import { Link, usePathname } from "@/i18n/navigation";
 
 const PAGES = ["home", "now", "forecast", "alerts", "history", "accuracy"] as const;
@@ -25,6 +26,7 @@ export default function Nav() {
           );
         })}
         <span className="ml-auto flex gap-1">
+          <ThemeToggle />
           {(["vi", "en"] as const).map((l) => (
             <Link key={l} href={path} locale={l}
               className={`rounded-md px-2 py-1 ${l === locale ? "font-semibold text-ink" : "text-muted hover:text-ink"}`}>

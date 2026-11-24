@@ -26,20 +26,23 @@
   --status-warning: #fab219;
   --status-serious: #ec835a;
   --status-critical: #d03b3b;
+  --icon-sun: #e39a00; --icon-cloud: #6f8fb3; --icon-cloud-fill: #fcfcfb; --icon-rain: #2a78d6; --icon-bolt: #e39a00;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
-    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
-    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.1);
+    --page: #0e1320; --surface: #182031; --ink: #eef1f6; --ink-2: #b4bdcc; --muted: #8590a4;
+    --grid: #263044; --axis: #33405a; --border: rgba(255, 255, 255, 0.08);
+    --icon-sun: #f5b83d; --icon-cloud: #a9c4e4; --icon-cloud-fill: #182031; --icon-rain: #4aa3ff; --icon-bolt: #f5b83d;
     --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
     --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
-  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.1);
+  --page: #0e1320; --surface: #182031; --ink: #eef1f6; --ink-2: #b4bdcc; --muted: #8590a4;
+  --grid: #263044; --axis: #33405a; --border: rgba(255, 255, 255, 0.08);
+  --icon-sun: #f5b83d; --icon-cloud: #a9c4e4; --icon-cloud-fill: #182031; --icon-rain: #4aa3ff; --icon-bolt: #f5b83d;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
   --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
 }
@@ -58,6 +61,7 @@
 
 html, body { background: var(--page); color: var(--ink); }
 body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.hero-text { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
 .maplibregl-popup-content { background: var(--surface) !important; color: var(--ink); border-radius: 8px !important; }
 .maplibregl-popup-tip { display: none; }
