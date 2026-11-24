@@ -188,3 +188,22 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   |---|---|---|---|---|---|
   | BSS CURRENT | 0,116 | 0,151 | 0,114 | 0,057 | 0,073 |
   | BSS bản cũ | 0,105 | 0,127 | 0,096 | 0,049 | 0,052 |
+
+## 14 Lớp dữ liệu cho web (2026-11-24)
+
+- **Mưa 5 phút và theo giờ.** `serving.obs_5min` giữ 7 ngày, `serving.obs_hourly` giữ 90 ngày.
+  - Đồng bộ kiểu cửa sổ trượt (`sync_postgres.WINDOW`): mỗi lần đọc lại 2 ngày gần nhất, upsert, xóa dòng quá hạn giữ.
+  - `hour_start_sgt` là giờ SGT lưu dạng timestamptz "UTC".
+- **Mưa mới nhất theo trạm.** `serving.obs_latest`: `rf-alert` ghi mỗi 30 giây, gồm mưa 5 phút, 1 / 3 / 24 giờ và từ 00:00 SGT (lớp `Latest`).
+  - Khi khởi động, `rf-alert` đọc lại 27 giờ của `obs.rain` (trước đây 3 giờ).
+  - Lần khởi động đầu đã bắt được 3 cảnh báo `very_heavy` / `heavy` bị lỡ ngày 23/11, ghi đúng trạng thái `late`.
+- **Thống kê lịch sử.** `batch.build_history_stats` (cron hằng ngày 22:30 UTC) → `history_station_month` (7 514 dòng) và `history_island_day` (3 477 ngày, 2016-12 → nay). Đồng bộ qua `sync_postgres.PARQUET`: chỉ chép lại khi file đổi.
+- **View cho web.** `sql/web.sql` (schema `web`):
+  - các view `forecast_current`, `island_forecast`, `alert_recent`, `station_month_clim`, `ops_cycles`, `ops_freshness`;
+  - các materialized view `reliability`, `skill_summary`, làm mới cuối mỗi lần đồng bộ;
+  - bảng `serving.model_registry` (CURRENT / SHADOW).
+- **Thời gian đồng bộ** tăng từ khoảng 1 s lên khoảng 25 s, chủ yếu do làm mới materialized view và upsert bảng cửa sổ.
+- **Kiểm chứng.**
+  - `verify_postgres` 43/43. Nay so với đúng phiên bản Delta đã đồng bộ, vì chu kỳ cron có thể ghi phiên bản mới ngay sau đó.
+  - `verify_web_views` 6/6: tính lại độc lập bằng DuckDB từ Delta / Parquet.
+  - pytest 29.

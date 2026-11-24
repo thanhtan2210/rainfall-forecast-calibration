@@ -11,8 +11,14 @@ Change Data Feed; chạy lại không tạo dòng trùng; lỗi giữa chừng t
   serving.score          gold/scores               month          station_id, target_day_sgt, source, lead_d
   serving.skill_rolling  gold/skill_rolling        month          window_end, window_days, source, lead_d
   serving.dim_station    data/gold/station_cell_map (Parquet)     thay toàn bộ mỗi lần
-  serving.station_cluster data/gold/station_cluster (Parquet)     thay toàn bộ mỗi lần (rainfall.model.station_clusters)
+  serving.station_cluster, history_station_month, history_island_day   data/gold/<tên> (Parquet): thay toàn bộ khi file đổi
   serving.pipeline_run   data/logs/cycle.jsonl                    thêm dòng mới
+
+Bảng cửa sổ trượt (WINDOW — dữ liệu mịn, đổi mỗi chu kỳ; thay cả tháng thì quá nặng):
+  serving.obs_5min       silver/obs_rain_5min     giữ 7 ngày     station_id, event_time
+  serving.obs_hourly     silver/obs_rain_hourly   giữ 90 ngày    station_id, hour_start_sgt
+mỗi lần đọc lại `reread` ngày gần nhất (lọc partition event_month), upsert (ON CONFLICT DO UPDATE), xóa dòng cũ hơn hạn giữ;
+--full nạp lại cả hạn giữ.
 
 Bảng tạo tự động theo schema Delta (kiểu Arrow → kiểu Postgres); cột mới ở Delta → ALTER TABLE ADD COLUMN.
 Kết nối: biến môi trường RF_PG_DSN (file .env trên server, xem ops/remote.sh pg-setup).
@@ -24,12 +30,13 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
 import psycopg
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from deltalake import DeltaTable
 
@@ -43,6 +50,52 @@ TABLES = {
     "qc": ("silver/obs_qc", "month", ["station_id", "check", "window_start"]),
     "nea_forecast": ("gold/fcst_nea_daily", "month", ["product", "issue_date_sgt", "target_day_sgt", "region"]),
 }
+
+
+# tên: (bảng Delta, cột partition tháng, khóa chính, cột thời gian, số ngày đọc lại, số ngày giữ)
+WINDOW = {
+    "obs_5min": ("silver/obs_rain_5min", "event_month", ["station_id", "event_time"], "event_time", 2, 7),
+    "obs_hourly": ("silver/obs_rain_hourly", "event_month", ["station_id", "hour_start_sgt"], "hour_start_sgt", 2, 90),
+}
+
+
+def months_between(t0: datetime, t1: datetime) -> list[str]:
+    """Các giá trị partition yyyy-MM từ t0 tới t1 (gồm cả hai đầu)."""
+    out, y, m = [], t0.year, t0.month
+    while (y, m) <= (t1.year, t1.month):
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def sync_window(conn, delta_dir: Path, name: str, full: bool, now: datetime | None = None) -> dict:
+    sub, part, pk, tcol, reread, keep = WINDOW[name]
+    if not DeltaTable.is_deltatable(str(delta_dir / sub)):
+        return {"skipped": "chưa có bảng Delta"}
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=keep if full else reread)
+    dt = DeltaTable(str(delta_dir / sub))
+    tbl = dt.to_pyarrow_table(filters=[(part, "in", months_between(since - timedelta(days=1), now))])
+    tbl = tbl.filter(pc.greater_equal(tbl[tcol], pa.scalar(since, type=tbl.schema.field(tcol).type)))
+    schema = pa.schema(dt.schema().to_arrow())
+    with conn.cursor() as cur:
+        cols = ensure_table(cur, name, schema, pk, part)
+        q = ", ".join(f'"{c}"' for c in cols)
+        cur.execute(f'CREATE TEMP TABLE _w (LIKE serving."{name}") ON COMMIT DROP')
+        with cur.copy(f"COPY _w ({q}) FROM STDIN") as cp:
+            for batch in tbl.select(cols).to_batches(max_chunksize=20000):
+                for row in zip(*(c.to_pylist() for c in batch.columns)):
+                    cp.write_row(row)
+        upd = ", ".join(f'"{c}" = EXCLUDED."{c}"' for c in cols if c not in pk)
+        cur.execute(f'INSERT INTO serving."{name}" ({q}) SELECT {q} FROM _w '
+                    f'ON CONFLICT ({", ".join(chr(34) + c + chr(34) for c in pk)}) DO UPDATE SET {upd}')
+        n_up = cur.rowcount
+        cur.execute(f'DELETE FROM serving."{name}" WHERE "{tcol}" < %s', (now - timedelta(days=keep),))
+        n_del = cur.rowcount
+        cur.execute("INSERT INTO serving.sync_state (table_name, delta_version, n_rows, synced_at) VALUES (%s, %s, %s, now()) "
+                    "ON CONFLICT (table_name) DO UPDATE SET delta_version = EXCLUDED.delta_version, "
+                    "n_rows = EXCLUDED.n_rows, synced_at = now()", (name, dt.version(), n_up))
+    return {"version": dt.version(), "since": since.isoformat(timespec="minutes"), "upserted": n_up, "deleted": n_del}
 
 
 def pg_type(t: pa.DataType) -> str:
@@ -143,17 +196,52 @@ def sync_stations(conn, cellmap: Path) -> int:
     return len(rows)
 
 
-def sync_clusters(conn, path: Path) -> int:
-    if not path.exists():
-        return 0
-    cols = ["station_id", "cluster", "k", "silhouette", "n_days", "wet_freq", "mean_rain_mm", "method"]
-    rows = pq.read_table(path, columns=cols).to_pylist()
+# bảng Parquet thay toàn bộ khi file đổi (mtime lớn nhất của thư mục ghi vào sync_state.delta_version):
+# tên: (thư mục dưới data/gold, khóa chính, cột lập chỉ mục)
+PARQUET = {
+    "station_cluster": ("station_cluster", ["station_id"], "cluster"),               # rainfall.model.station_clusters
+    "history_station_month": ("history_station_month", ["station_id", "year", "month"], "year"),   # batch.build_history_stats
+    "history_island_day": ("history_island_day", ["day_sgt"], "day_sgt"),
+}
+
+
+def sync_parquet(conn, gold: Path, name: str, full: bool) -> dict:
+    sub, pk, idx = PARQUET[name]
+    path = gold / sub
+    files = sorted(path.glob("*.parquet")) if path.exists() else []
+    if not files:
+        return {"skipped": "chưa có file"}
+    stamp = max(int(f.stat().st_mtime) for f in files)
     with conn.cursor() as cur:
-        cur.execute("DELETE FROM serving.station_cluster")
-        with cur.copy(f"COPY serving.station_cluster ({', '.join(cols)}) FROM STDIN") as cp:
-            for r in rows:
-                cp.write_row([r[c] for c in cols])
-    return len(rows)
+        cur.execute("SELECT delta_version FROM serving.sync_state WHERE table_name = %s", (name,))
+        row = cur.fetchone()
+        if row and row[0] == stamp and not full:
+            return {"unchanged": True}
+        tbl = pq.read_table(path)
+        if name == "station_cluster":                 # bảng có DDL riêng trong sql/serving.sql: chỉ chép các cột đó
+            tbl = tbl.select(["station_id", "cluster", "k", "silhouette", "n_days", "wet_freq", "mean_rain_mm", "method"])
+        cols = ensure_table(cur, name, tbl.schema, pk, idx)
+        cur.execute(f'DELETE FROM serving."{name}"')
+        copy_rows(cur, name, tbl.select([c for c in cols if c in tbl.column_names]))
+        cur.execute("INSERT INTO serving.sync_state (table_name, delta_version, n_rows, synced_at) VALUES (%s, %s, %s, now()) "
+                    "ON CONFLICT (table_name) DO UPDATE SET delta_version = EXCLUDED.delta_version, "
+                    "n_rows = EXCLUDED.n_rows, synced_at = now()", (name, stamp, tbl.num_rows))
+    return {"rows": tbl.num_rows}
+
+
+def sync_web(conn, model_dir: Path) -> dict:
+    """serving.model_registry (CURRENT / SHADOW từ models/), view web.* (sql/web.sql), làm mới materialized view."""
+    cur_v = (model_dir / "CURRENT").read_text(encoding="utf-8").strip()
+    shadows = [v for v in ((model_dir / "SHADOW").read_text(encoding="utf-8").split() if (model_dir / "SHADOW").exists() else [])
+               if v != cur_v]
+    conn.execute((ROOT / "sql/web.sql").read_text(encoding="utf-8"))
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM serving.model_registry")
+        cur.executemany("INSERT INTO serving.model_registry (model_version, role) VALUES (%s, %s)",
+                        [(cur_v, "current"), *((v, "shadow") for v in shadows)])
+        for mv in ("web.reliability", "web.skill_summary"):
+            cur.execute(f"REFRESH MATERIALIZED VIEW {mv}")
+    return {"current": cur_v, "shadow": shadows}
 
 
 def sync_runs(conn, log: Path) -> int:
@@ -175,9 +263,11 @@ def sync_runs(conn, log: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(ROOT / "data"))
-    ap.add_argument("--tables", nargs="+", default=list(TABLES), choices=list(TABLES))
+    ap.add_argument("--tables", nargs="+", default=[*TABLES, *WINDOW], choices=[*TABLES, *WINDOW])
     ap.add_argument("--full", action="store_true", help="nạp lại toàn bộ (bỏ qua sync_state)")
     ap.add_argument("--dsn", default=os.environ.get("RF_PG_DSN"))
+    ap.add_argument("--model-dir", default=str(ROOT / "models/cal-v1-pooled"))
+    ap.add_argument("--no-web", action="store_true", help="bỏ qua bước view web (sql/web.sql)")
     args = ap.parse_args()
     if not args.dsn:
         sys.exit("LỖI: thiếu RF_PG_DSN (file .env trên server; ops/remote.sh pg-setup)")
@@ -191,12 +281,17 @@ def main() -> int:
         try:
             for name in args.tables:
                 with conn.transaction():
-                    detail[name] = sync_table(conn, data / "delta", name, args.full)
+                    detail[name] = (sync_window(conn, data / "delta", name, args.full) if name in WINDOW
+                                    else sync_table(conn, data / "delta", name, args.full))
                 print(f"{name}: {detail[name]}", flush=True)
             with conn.transaction():
                 detail["dim_station"] = sync_stations(conn, data / "gold/station_cell_map")
-                detail["station_cluster"] = sync_clusters(conn, data / "gold/station_cluster")
+                for name in PARQUET:
+                    detail[name] = sync_parquet(conn, data / "gold", name, args.full)
                 detail["pipeline_run_new"] = sync_runs(conn, data / "logs/cycle.jsonl")
+            if not args.no_web:
+                with conn.transaction():
+                    detail["web"] = sync_web(conn, Path(args.model_dir))
         except Exception as e:
             status, detail["error"] = "error", f"{type(e).__name__}: {e}"
             print(f"LỖI: {detail['error']}", file=sys.stderr)

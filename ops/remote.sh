@@ -100,7 +100,8 @@ EOF
     lines="*/15 * * * * $(cycle_cmd) # rainfall
 7 * * * * cd $DIR && flock -n /tmp/rf-openmeteo.lock $PYRUN python -m rainfall.ingest.collect_openmeteo_live --kafka >> data/logs/openmeteo.log 2>&1 # rainfall
 12 * * * * cd $DIR && flock -n /tmp/rf-nea-fcst.lock $PYRUN python -m rainfall.ingest.collect_nea_forecast --kafka >> data/logs/nea_forecast.log 2>&1 # rainfall
-30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
+30 22 * * * cd $DIR && flock -n /tmp/rf-history.lock $PYRUN python -m rainfall.batch.build_history_stats >> data/logs/history.log 2>&1 # rainfall
+30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
     ssh "$HOST" "{ crontab -l 2>/dev/null | grep -v '# rainfall\$' || true; cat; } | crontab - && crontab -l | grep '# rainfall'" <<< "$lines" ;;
   uninstall-schedule)
     ssh "$HOST" "crontab -l 2>/dev/null | grep -v '# rainfall\$' | crontab - ; echo 'đã gỡ các dòng # rainfall'" ;;

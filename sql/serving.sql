@@ -60,3 +60,16 @@ CREATE TABLE IF NOT EXISTS serving.station_cluster (
     mean_rain_mm double precision,
     method       text
 );
+
+-- Mưa mới nhất của mỗi trạm (rainfall.serving.alert_heavy_rain, cập nhật mỗi ~30 giây) cho trang "mưa hiện tại" của web.
+CREATE TABLE IF NOT EXISTS serving.obs_latest (
+    station_id text PRIMARY KEY,
+    event_time timestamptz NOT NULL,           -- mốc 5 phút mới nhất
+    rain_5min  double precision,
+    rain_1h    double precision,
+    rain_3h    double precision,
+    rain_24h   double precision,
+    today_sgt  date,
+    rain_today double precision,               -- từ 00:00 SGT của today_sgt
+    updated_at timestamptz NOT NULL
+);

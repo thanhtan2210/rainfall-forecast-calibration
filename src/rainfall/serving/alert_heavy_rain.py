@@ -1,4 +1,5 @@
-"""Cảnh báo mưa lớn gần thời gian thực: Kafka `obs.rain` → `alerts.rain` + Postgres `serving.alert`.
+"""Cảnh báo mưa lớn gần thời gian thực: Kafka `obs.rain` → `alerts.rain` + Postgres `serving.alert`; kèm mưa mới nhất của
+mỗi trạm → `serving.obs_latest` (mỗi 30 giây, cho trang "mưa hiện tại" của web).
 
 Consumer Python thường trực (service compose `alert`, ~50 MB) thay vì Spark: cần phát trong vài chục giây, không đợi chu kỳ
 15 phút. Logic ở `AlertEngine` (thuần Python, không I/O) — cùng engine chạy với Kafka (mặc định) hoặc với bronze Parquet
@@ -27,7 +28,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from rainfall.common.config import UTC
+from rainfall.common.config import SGT, UTC
 from rainfall.common.paths import ROOT
 
 RESET_BACK = timedelta(hours=3)
@@ -86,6 +87,51 @@ class AlertEngine:
         return out
 
 
+class Latest:
+    """Mưa mới nhất của mỗi trạm cho web (serving.obs_latest): mốc 5 phút cuối, tổng 1 / 3 / 24 giờ và từ 00:00 SGT.
+    Giữ {mốc: mm} 27 giờ gần nhất của mỗi trạm (bản ghi sửa giá trị ghi đè đúng mốc, không cộng trùng)."""
+    KEEP = timedelta(hours=27)
+
+    def __init__(self) -> None:
+        self.vals: dict[str, dict[datetime, float]] = defaultdict(dict)
+        self.dirty: set[str] = set()
+
+    def update(self, st: str, et: datetime, mm: float | None) -> None:
+        if mm is None:
+            return
+        v = self.vals[st]
+        v[et] = mm
+        top = max(v)
+        for k in [k for k in v if k <= top - self.KEEP]:
+            del v[k]
+        self.dirty.add(st)
+
+    def row(self, st: str, now: datetime) -> dict:
+        v = self.vals[st]
+        top = max(v)
+        win = lambda h: round(sum(x for t, x in v.items() if top - timedelta(hours=h) < t <= top), 3)  # noqa: E731
+        today = now.astimezone(SGT).date()
+        return {"station_id": st, "event_time": top, "rain_5min": v[top], "rain_1h": win(1), "rain_3h": win(3),
+                "rain_24h": win(24), "today_sgt": today,
+                "rain_today": round(sum(x for t, x in v.items() if (t - timedelta(minutes=5)).astimezone(SGT).date() == today), 3),
+                "updated_at": now}
+
+    def flush(self, db, now: datetime) -> int:
+        """Upsert các trạm có bản ghi mới; trả số trạm đã ghi."""
+        rows = [self.row(st, now) for st in sorted(self.dirty)]
+        self.dirty.clear()
+        if rows:
+            with db.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO serving.obs_latest (station_id, event_time, rain_5min, rain_1h, rain_3h, rain_24h, today_sgt, "
+                    "rain_today, updated_at) VALUES (%(station_id)s, %(event_time)s, %(rain_5min)s, %(rain_1h)s, %(rain_3h)s, "
+                    "%(rain_24h)s, %(today_sgt)s, %(rain_today)s, %(updated_at)s) ON CONFLICT (station_id) DO UPDATE SET "
+                    "event_time = EXCLUDED.event_time, rain_5min = EXCLUDED.rain_5min, rain_1h = EXCLUDED.rain_1h, "
+                    "rain_3h = EXCLUDED.rain_3h, rain_24h = EXCLUDED.rain_24h, today_sgt = EXCLUDED.today_sgt, "
+                    "rain_today = EXCLUDED.rain_today, updated_at = EXCLUDED.updated_at", rows)
+        return len(rows)
+
+
 def iso(d: datetime) -> str:
     return d.astimezone(UTC).isoformat()
 
@@ -127,14 +173,15 @@ def run_kafka(engine: AlertEngine, args) -> None:
                   "queued.min.messages": 1000, "queued.max.messages.kbytes": 1024, "fetch.max.bytes": 1048576,
                   "max.partition.fetch.bytes": 262144})
     md = c.list_topics(args.topic, timeout=10).topics[args.topic]
-    start_ms = int((time.time() - RESET_BACK.total_seconds()) * 1000)
+    start_ms = int((time.time() - Latest.KEEP.total_seconds()) * 1000)   # 27 giờ: đủ cho cửa sổ 3 giờ và mưa từ 00:00
     parts = c.offsets_for_times([TopicPartition(args.topic, p, start_ms) for p in md.partitions], timeout=10)
     c.assign(parts)                                  # dựng lại cửa sổ 3 giờ gần nhất
     sender = KafkaSender(args.bootstrap or BOOTSTRAP, "alert-heavy-rain")
     db = psycopg.connect(os.environ["RF_PG_DSN"], autocommit=True)
     db.execute((ROOT / "sql/serving.sql").read_text(encoding="utf-8"))
+    latest = Latest()
     n_msg = n_alert = 0
-    t_log = time.time()
+    t_log = t_flush = time.time()
     print(f"đọc {args.topic} từ {datetime.fromtimestamp(start_ms / 1000, UTC):%Y-%m-%d %H:%M}Z, nhóm {args.group}", flush=True)
     while not stop:
         msgs = c.consume(100, timeout=1.0)
@@ -145,6 +192,7 @@ def run_kafka(engine: AlertEngine, args) -> None:
             r = json.loads(m.value())
             et = datetime.fromisoformat(r["event_time"]).astimezone(UTC)
             n_msg += 1
+            latest.update(r["station_id"], et, r.get("value_mm"))
             for a in engine.process(r["station_id"], et, r.get("value_mm"), now):
                 cur = db.execute(
                     "INSERT INTO serving.alert (station_id, level, episode_start, event_time, window_min, rain_mm, "
@@ -156,6 +204,9 @@ def run_kafka(engine: AlertEngine, args) -> None:
                     n_alert += 1
                     print(f"CẢNH BÁO {a['status']} {a['station_id']} {a['level']}: {a['rain_mm']} mm/"
                           f"{a['window_min']}' lúc {a['event_time']:%Y-%m-%d %H:%M}Z", flush=True)
+        if time.time() - t_flush > 30:              # serving.obs_latest cho trang mưa hiện tại của web
+            latest.flush(db, now)
+            t_flush = time.time()
         if time.time() - t_log > 600:
             print(f"đã đọc {n_msg:,} bản ghi, {n_alert} cảnh báo mới, {len(engine.vals)} trạm", flush=True)
             t_log = time.time()
