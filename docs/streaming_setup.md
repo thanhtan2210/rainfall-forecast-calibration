@@ -831,3 +831,23 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
     chuyển: ghi tên bản vào `CURRENT` và bỏ nó khỏi `SHADOW`.
   - Ngưỡng 10 / 25 mm trong 3 tuần (đầu mùa gió Đông Bắc) gần như không có kỹ năng (BSS 10 mm 0,02–0,05, 25 mm ≈ 0). Cần
     thêm dữ liệu trước khi dùng cho cảnh báo.
+
+### 12.11 Selection `latest`, mô hình hạn 6–7, cụm trạm; bỏ analog và met (2026-11-24)
+
+- **`latest` (Q2, chỉ để so sánh).**
+  - `streaming_fcst_nwp.recompute_gold` tính cả hai selection. `parity` chỉ lấy bản ghi `prev_runs_visible`. `latest` lấy mọi bản ghi, kể cả Single Runs live.
+  - Lịch sử live từ 2026-10-24 đã được replay lại (`replay_to_kafka.py --source fcst-live`, 2,5 triệu bản ghi).
+  - Serve áp `CURRENT` (và shrink cho hạn 6–7) lên `latest`. Các nguồn điểm mới: `<CURRENT>_latest`, `raw_<m>_latest`.
+- **Hạn 6–7 (`far` trong `model.json` của bản song song).**
+  - Logistic trên các hàng hạn 6 của training_set, với feature logit(P_clim), trung bình log1p, tỷ lệ mô hình ≥ 1 mm, tháng và mưa quan trắc.
+  - Đánh giá ngoài mẫu (train ≤ 2025-09): BSS 0,054, so với −0,023 của shrink w = 0,3.
+  - Ở parity, hạn 6 chỉ có GEM và hạn 7 không có mô hình nào. Hàng loại này có `method = cal-far`, `confidence = low`.
+- **Kiểm chứng: `verify_model_versions` toàn bộ PASS.**
+  - `cal-far` được tính lại trên chính đầu vào của từng hàng `forecast_out`. Không so với training_set, vì `forecast_out` chỉ ghi một lần còn gold dự báo có thể bị sửa sau đó.
+  - gold `latest` được tính lại từ silver trên 3 ngày: 504 khóa, lệch 0.
+- **Cụm trạm:** `station_clusters.py` cho k = 3 (yêu cầu mỗi cụm ≥ 3 trạm). Chi tiết ở [station_clusters.md](station_clusters.md); dữ liệu nằm ở `serving.station_cluster`.
+- **Analog LSH:** chỉ là thử nghiệm, không đưa vào chu kỳ ([analog_lsh.md](analog_lsh.md)).
+- **Met:** ngừng dùng từ 2026-11-24 (producer `--no-met`, chu kỳ bỏ bước `met`, không đồng bộ sang Postgres). Dữ liệu cũ được giữ lại trên server.
+- **Sự cố 2026-11-23:**
+  - Từ khoảng 18:30 UTC, server mất mạng (DNS và Tailscale) suốt nhiều giờ, cho tới khi khởi động lại lúc 03:28 UTC ngày 24.
+  - Chu kỳ dài đang chạy bị cắt ngang. Sau khi máy lên, cron chạy tiếp từ checkpoint, không mất dữ liệu.

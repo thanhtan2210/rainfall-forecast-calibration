@@ -15,7 +15,7 @@ import argparse
 import io
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -24,7 +24,7 @@ from deltalake import DeltaTable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import baseline as B  # noqa: E402
-from train_model import apply_heads, apply_json  # noqa: E402
+from train_model import apply_heads, apply_json, far_features  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -95,7 +95,7 @@ def main() -> int:
 
         # 2. điểm
         sc = con.execute("SELECT p_ge_10, p_ge_25, obs_mm, y_ge_10, y_ge_25, brier_10, brier_25, p_clim_10, p_clim_25, "
-                         "month(target_day_sgt) FROM sc WHERE source = ?", [v + "_parity"]).fetchall()
+                         "month(target_day_sgt) FROM sc WHERE source = ? AND lead_d <= 5", [v + "_parity"]).fetchall()
         bad = 0
         for p10, p25, obs, y10, y25, b10, b25, c10, c25, mo in sc:
             for pt, yt, bt, ct, t in ((p10, y10, b10, c10, "10"), (p25, y25, b25, c25, "25")):
@@ -106,6 +106,58 @@ def main() -> int:
                           "AND p_ge_25 = CASE WHEN pred_mm >= 25 THEN 1 ELSE 0 END THEN 0 ELSE 1 END) "
                           "FROM sc WHERE source LIKE 'raw_%' AND p_ge_10 IS NOT NULL").fetchone()
     check(raw_bad[0] > 0 and raw_bad[1] == 0, "scores raw_*: p_ge_10/25 = 1{dự báo ≥ ngưỡng}", f"{raw_bad[0]:,} điểm, lệch {raw_bad[1]}")
+
+    # 2b. hạn 6–7 (far): tính lại p từ CHÍNH đầu vào lưu trong hàng forecast_out (fcst_*, obs_*, p_clim của bản).
+    # Không so với training_set: forecast_out chỉ ghi một lần, gold dự báo có thể được sửa sau đó (revision_count).
+    for v in shadows:
+        m = json.loads((mdir / v / "model.json").read_text(encoding="utf-8"))
+        if "far" not in m:
+            continue
+        cols = [f"fcst_{x}_mm" for x in B.MODELS] + ["obs_rain_24h", "obs_rain_72h", "obs_rain_168h"]
+        rr = con.execute(f"SELECT month(target_day_sgt) AS tmonth, p_clim, p_ge_1, {', '.join(cols)} FROM fo "
+                         "WHERE model_version = ? AND method = 'cal-far'", [v]).fetchnumpy()
+        dd = {c_: np.ma.filled(rr[c_].astype(float), np.nan) for c_ in cols}
+        dd["tmonth"] = rr["tmonth"].astype(float)
+        idx = np.arange(len(dd["tmonth"]))
+        X = far_features(dd, idx, rr["p_clim"].astype(float))
+        f = m["far"]
+        Z = (X - np.array(f["scaler_mean"])) / np.array(f["scaler_scale"])
+        pe = 1 / (1 + np.exp(-(Z @ np.array(f["logit_coef"]) + f["logit_intercept"])))
+        dmax = float(np.max(np.abs(pe - rr["p_ge_1"].astype(float)))) if len(idx) else float("nan")
+        check(len(idx) > 0 and dmax < args.tol, f"{v}: hạn 6–7 (cal-far) = numpy trên đầu vào của hàng",
+              f"{len(idx):,} hàng, max |Δp| = {dmax:.1e}")
+
+    # 2c. selection = latest: gold tính lại từ silver (mọi bản ghi; mỗi giờ init mới nhất có issue_time ≤ 00:00Z ngày I)
+    con.register("sil", DeltaTable(str(data / "delta/silver/fcst_nwp_hourly")).to_pyarrow_dataset())
+    con.register("gd", DeltaTable(str(data / "delta/gold/fcst_nwp_daily")).to_pyarrow_dataset())
+    con.execute("SET TimeZone='UTC'")
+    days = [r[0] for r in con.execute("SELECT DISTINCT target_day_sgt FROM gd WHERE selection = 'latest' "
+                                      "ORDER BY 1 DESC LIMIT 3 OFFSET 2").fetchall()]
+    rows = con.execute("""SELECT model, cell_id, epoch(event_time), value, epoch(init_time), epoch(issue_time), target_day_sgt FROM sil
+                          WHERE variable = 'precipitation' AND target_day_sgt IN (SELECT unnest(?))""", [days]).fetchall()
+    best = {}
+    for mo_, ce, et, val, it, iss_t, td in rows:
+        for lead in range(1, 8):
+            cut = datetime.combine(td - timedelta(days=lead), datetime.min.time(), timezone.utc).timestamp()
+            if iss_t <= cut:
+                k = (mo_, ce, td, lead, et)
+                if k not in best or it > best[k][0]:
+                    best[k] = (it, val)
+    agg = {}
+    for (mo_, ce, td, lead, _), (_, val) in best.items():
+        a = agg.setdefault((mo_, ce, td, lead), [0, 0.0])
+        a[0] += 1; a[1] += val
+    exp_l = {k: (round(v[1], 3) if v[0] == 24 else None) for k, v in agg.items()}
+    got_l = {(mo_, ce, td, l): r for mo_, ce, td, l, r in con.execute(
+        "SELECT model, cell_id, target_day_sgt, lead_d, rain_mm FROM gd WHERE selection = 'latest' "
+        "AND target_day_sgt IN (SELECT unnest(?))", [days]).fetchall()}
+    badk = [k for k in exp_l.keys() | got_l.keys() if k not in exp_l or k not in got_l
+            or (exp_l[k] is None) != (got_l[k] is None) or (exp_l[k] is not None and abs(exp_l[k] - got_l[k]) > 1e-6)]
+    check(bool(exp_l) and not badk, f"gold latest = tính lại từ silver ({', '.join(map(str, days))})",
+          f"{len(exp_l):,} khóa, lệch {len(badk)} {sorted(badk)[:2]}")
+    srcs = {r[0] for r in con.execute("SELECT DISTINCT source FROM sc WHERE source LIKE '%_latest'").fetchall()}
+    check(any(x.startswith("raw_") for x in srcs) and f"{current}_latest" in srcs, "scores có nguồn latest",
+          ", ".join(sorted(srcs)[:8]))
 
     # 3. kỹ năng trên cùng khóa
     print("\nKỹ năng trên cùng (trạm, ngày mục tiêu, hạn) — BSS so với climatology của CURRENT (≥ 1 mm) / monthly_ge (10, 25):")
