@@ -183,3 +183,13 @@ export const replay5min = (hours: number) =>
     SELECT station_id, event_time AS t, value_mm AS mm FROM serving.obs_5min
     WHERE event_time > (SELECT max(event_time) FROM serving.obs_5min) - make_interval(hours => $1::int)
       AND value_mm IS NOT NULL ORDER BY event_time`, [hours]);
+
+/** Số liệu cho khung "Cần chú ý" (trang nội bộ): ngày phát hành gần nhất của CURRENT theo selection, trạm im lặng. */
+export const adminHealth = async () =>
+  (await query<{ parity_issue: string | null; latest_issue: string | null; silent: number; n_stations: number; last_sync: string | null }>(`
+    WITH cur AS (SELECT model_version FROM serving.model_registry WHERE role = 'current' LIMIT 1)
+    SELECT (SELECT max(issue_date_sgt)::text FROM serving.forecast f, cur WHERE f.model_version = cur.model_version AND selection = 'parity') AS parity_issue,
+           (SELECT max(issue_date_sgt)::text FROM serving.forecast f, cur WHERE f.model_version = cur.model_version AND selection = 'latest') AS latest_issue,
+           (SELECT count(*) FROM serving.obs_latest WHERE event_time < (SELECT max(event_time) FROM serving.obs_latest) - interval '60 minutes')::int AS silent,
+           (SELECT count(*) FROM serving.obs_latest)::int AS n_stations,
+           (SELECT max(synced_at) FROM serving.sync_state) AS last_sync`))[0];

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 const PUBLIC = ["", "/now", "/forecast", "/alerts", "/history", "/accuracy", "/station/S06"];
 const MAPS = new Set(["", "/now", "/forecast", "/alerts", "/history"]);
-const ADMIN = ["/admin/ops", "/admin/models", "/admin/data"];
+const ADMIN = ["/admin", "/admin/ops", "/admin/models", "/admin/data"];
 
 for (const locale of ["vi", "en"]) {
   for (const path of PUBLIC) {
