@@ -120,6 +120,19 @@ services:
     volumes:
       - ./data:/app/data
 
+  # Web Next.js (web/, ops/docker/Dockerfile.web): 127.0.0.1:3100, chỉ đọc Postgres (rf_reader).
+  # Truy cập qua Tailscale: sudo tailscale serve --bg --https=10000 http://127.0.0.1:3100 (một lần; 443 = Kuma, 8443 = Grafana).
+  web:
+    image: rf-web:local
+    container_name: rf-web
+    restart: unless-stopped
+    mem_limit: 256m
+    network_mode: host
+    env_file:
+      - .env                           # RF_PG_READER_DSN, RF_WEB_ADMIN_PASSWORD
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=160"
+
 volumes:
   kafka-data:
   spark-ivy:

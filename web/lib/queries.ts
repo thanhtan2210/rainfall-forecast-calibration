@@ -1,0 +1,164 @@
+import "server-only";
+import { query } from "./db";
+
+/** Mọi truy vấn của web — chỉ đọc view web.* và bảng serving.* (rf_reader). Ngày '*_sgt' là ngày Singapore. */
+
+export type Station = { station_id: string; station_name: string; lat: number; lon: number };
+export type Latest = Station & {
+  event_time: string; rain_5min: number; rain_1h: number; rain_3h: number; rain_24h: number; rain_today: number;
+  today_sgt: string; updated_at: string; stale: boolean;
+};
+export type Fc = Station & {
+  issue_time: string; issue_date_sgt: string; target_day_sgt: string; lead_d: number; model_version: string; method: string;
+  confidence: string; n_models: number; station_active: boolean; p_ge_1: number; p_ge_10: number | null; p_ge_25: number | null;
+  pred_mm: number; pred_median_mm: number;
+};
+export type Alert = Station & {
+  level: "heavy" | "very_heavy"; episode_start: string; event_time: string; window_min: number; rain_mm: number;
+  threshold_mm: number; detected_time: string; status: string; active: boolean;
+};
+
+export const stations = () =>
+  query<Station>("SELECT station_id, station_name, lat, lon FROM serving.dim_station ORDER BY station_name");
+
+/** Mưa mới nhất; stale = trạm không có mốc mới trong 60 phút so với trạm mới nhất. */
+export const latest = () =>
+  query<Latest>(`
+    WITH m AS (SELECT max(event_time) t FROM serving.obs_latest)
+    SELECT s.station_id, s.station_name, s.lat, s.lon, o.event_time, o.rain_5min, o.rain_1h, o.rain_3h, o.rain_24h,
+           CASE WHEN o.today_sgt = (now() AT TIME ZONE 'Asia/Singapore')::date THEN o.rain_today ELSE 0 END AS rain_today,
+           o.today_sgt::text, o.updated_at, (o.event_time < m.t - interval '60 minutes') AS stale
+    FROM serving.obs_latest o JOIN serving.dim_station s USING (station_id), m`);
+
+export const forecastCurrent = () => query<Fc>("SELECT * FROM web.forecast_current ORDER BY lead_d, station_name");
+
+export type IslandFc = { target_day_sgt: string; lead_d: number; issue_date_sgt: string; n_stations: number; p_ge_1: number;
+  p_ge_10: number | null; p_ge_25: number | null; frac_likely_rain: number; pred_mm: number; low_confidence: boolean };
+export const islandForecast = () =>
+  query<IslandFc>("SELECT target_day_sgt::text, lead_d, issue_date_sgt::text, n_stations, p_ge_1, p_ge_10, p_ge_25, frac_likely_rain, pred_mm, low_confidence FROM web.island_forecast ORDER BY lead_d");
+
+export const alertsRecent = () =>
+  query<Alert>("SELECT station_id, station_name, lat, lon, level, episode_start, event_time, window_min, rain_mm, threshold_mm, detected_time, status, active FROM web.alert_recent ORDER BY event_time DESC");
+
+// ---- trạm
+export const station = async (id: string) =>
+  (await query<Station & { cluster: number | null }>(
+    "SELECT s.station_id, s.station_name, s.lat, s.lon, c.cluster FROM serving.dim_station s LEFT JOIN serving.station_cluster c USING (station_id) WHERE station_id = $1",
+    [id]))[0];
+
+/** Mưa 5 phút từ 00:00 SGT hôm nay (mốc là cuối khoảng 5 phút). */
+export const station5min = (id: string) =>
+  query<{ t: string; mm: number }>(`
+    SELECT event_time AS t, value_mm AS mm FROM serving.obs_5min
+    WHERE station_id = $1 AND event_time > date_trunc('day', now() AT TIME ZONE 'Asia/Singapore') AT TIME ZONE 'Asia/Singapore'
+    ORDER BY event_time`, [id]);
+
+/** Mưa theo giờ 48 giờ qua; hour_start_sgt là giờ SGT lưu dạng UTC. */
+export const stationHourly = (id: string) =>
+  query<{ h: string; mm: number }>(`
+    SELECT hour_start_sgt AS h, rain_mm AS mm FROM serving.obs_hourly
+    WHERE station_id = $1 AND hour_start_sgt >= (now() AT TIME ZONE 'Asia/Singapore' - interval '48 hours') AT TIME ZONE 'UTC'
+    ORDER BY hour_start_sgt`, [id]);
+
+export const stationForecast = (id: string) =>
+  query<Fc>("SELECT * FROM web.forecast_current WHERE station_id = $1 ORDER BY lead_d", [id]);
+
+export const stationDaily = (id: string) =>
+  query<{ day: string; mm: number; valid: boolean }>(`
+    SELECT day_sgt::text AS day, rain_mm AS mm, is_label_valid AS valid FROM serving.obs_daily
+    WHERE station_id = $1 AND day_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 31 ORDER BY day_sgt`, [id]);
+
+/** Dự báo hạn 1 ngày của CURRENT (selection latest, như trang web hiển thị) đã chấm điểm, 30 ngày qua. */
+export const stationPast = (id: string) =>
+  query<{ day: string; p: number; obs: number; y: number }>(`
+    SELECT sc.target_day_sgt::text AS day, sc.p_ge_1 AS p, sc.obs_mm AS obs, sc.y_ge_1 AS y FROM serving.score sc
+    JOIN serving.model_registry r ON sc.source = r.model_version || '_latest' AND r.role = 'current'
+    WHERE sc.station_id = $1 AND sc.lead_d = 1 AND sc.target_day_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 31
+    ORDER BY sc.target_day_sgt`, [id]);
+
+// ---- lịch sử
+export type HistMonth = { year: number; month: number; rain_mm: number; wet_days: number; n_days: number; n_st: number };
+/** Theo tháng cho một trạm, một cụm hoặc toàn đảo (trung bình các trạm). */
+export const historyMonthly = (scope: string) => {
+  const where = scope === "island" ? "" : scope.startsWith("c:") ? "WHERE station_id IN (SELECT station_id FROM serving.station_cluster WHERE cluster = $1)" : "WHERE station_id = $1";
+  const params = scope === "island" ? [] : [scope.startsWith("c:") ? Number(scope.slice(2)) : scope];
+  return query<HistMonth>(`
+    SELECT year, month, avg(rain_mm) AS rain_mm, avg(wet_days) AS wet_days, sum(n_days) AS n_days, count(*) AS n_st
+    FROM serving.history_station_month ${where} ${where ? "AND" : "WHERE"} n_days >= 20
+    GROUP BY year, month ORDER BY year, month`, params);
+};
+export const historyYears = () =>
+  query<{ year: number }>("SELECT DISTINCT year FROM serving.history_station_month ORDER BY year DESC");
+
+export const stationYear = (year: number) =>
+  query<Station & { rain_mm: number; wet_days: number; n_days: number; cluster: number | null }>(`
+    SELECT s.station_id, s.station_name, s.lat, s.lon, sum(h.rain_mm) AS rain_mm, sum(h.wet_days) AS wet_days,
+           sum(h.n_days) AS n_days, c.cluster
+    FROM serving.history_station_month h JOIN serving.dim_station s USING (station_id)
+    LEFT JOIN serving.station_cluster c USING (station_id)
+    WHERE h.year = $1 GROUP BY s.station_id, s.station_name, s.lat, s.lon, c.cluster
+    HAVING sum(h.n_days) >= 300 ORDER BY rain_mm DESC`, [year]);
+
+export const wettestDays = (year: number | null) =>
+  query<{ day: string; mean_mm: number; max_mm: number; max_station: string; station_name: string; wet_frac: number }>(`
+    SELECT d.day_sgt::text AS day, d.mean_mm, d.max_mm, d.max_station, s.station_name, d.wet_frac
+    FROM serving.history_island_day d LEFT JOIN serving.dim_station s ON s.station_id = d.max_station
+    WHERE ($1::int IS NULL OR extract(year FROM d.day_sgt) = $1) AND d.n_stations >= 20
+    ORDER BY d.mean_mm DESC LIMIT 10`, [year]);
+
+// ---- độ tin cậy
+export const registry = () => query<{ model_version: string; role: string }>("SELECT model_version, role FROM serving.model_registry");
+export type Rel = { source: string; lead_d: number; season: string | null; bin: number; n: number; p_mean: number; freq: number };
+export const reliability = (win: string) =>
+  query<Rel>("SELECT source, lead_d, season, bin, n, p_mean, freq FROM web.reliability WHERE win = $1", [win]);
+export type Skill = { source: string; lead_d: number; n: number; day_min: string; day_max: string; bss_all: number | null;
+  bss10_all: number | null; bss25_all: number | null; bss_30d: number | null; auc_30d: number | null; window_end: string | null };
+export const skillSummary = () =>
+  query<Skill>("SELECT source, lead_d, n, day_min::text, day_max::text, bss_all, bss10_all, bss25_all, bss_30d, auc_30d, window_end::text FROM web.skill_summary");
+
+/** BSS theo (nguồn, hạn) trên CÙNG giai đoạn: từ ngày mục tiêu đầu tiên có điểm của dự báo web (CURRENT, latest) —
+ *  để các nguồn so được với nhau (tham chiếu climatology như nhau, cùng mùa). */
+export const skillSamePeriod = () =>
+  query<{ source: string; lead_d: number; n: number; bss: number | null; day_min: string; day_max: string }>(`
+    WITH cur AS (SELECT model_version || '_latest' AS src FROM serving.model_registry WHERE role = 'current'),
+         p AS (SELECT min(target_day_sgt) AS d FROM serving.score WHERE source = (SELECT src FROM cur))
+    SELECT source, lead_d, count(*) AS n, 1 - avg(brier) / nullif(avg(brier_clim), 0) AS bss,
+           min(target_day_sgt)::text AS day_min, max(target_day_sgt)::text AS day_max
+    FROM serving.score, p WHERE target_day_sgt >= p.d GROUP BY source, lead_d`);
+
+// ---- nội bộ
+export const opsCycles = () =>
+  query<{ kind: string; started: string; seconds: number | null; status: string; detail: unknown }>(
+    "SELECT kind, started, seconds, status, detail FROM web.ops_cycles ORDER BY started DESC");
+export const opsFreshness = async () => (await query<Record<string, string | null>>("SELECT * FROM web.ops_freshness"))[0];
+export const syncState = () =>
+  query<{ table_name: string; delta_version: number; n_rows: number; synced_at: string }>(
+    "SELECT table_name, delta_version, n_rows, synced_at FROM serving.sync_state ORDER BY table_name");
+export const qcRecent = () =>
+  query<{ station_id: string; station_name: string; check: string; n: number; last: string }>(`
+    SELECT q.station_id, s.station_name, q."check", count(*) AS n, max(q.window_start) AS last FROM serving.qc q
+    LEFT JOIN serving.dim_station s USING (station_id) WHERE q.window_start > now() - interval '7 days'
+    GROUP BY 1, 2, 3 ORDER BY n DESC`);
+export const skillTimeline = () =>
+  query<{ window_end: string; source: string; lead_d: number; bss: number | null; bss_10: number | null; bss_25: number | null; auc: number | null; n: number }>(`
+    SELECT window_end::text, source, lead_d, bss, bss_10, bss_25, auc, n FROM serving.skill_rolling
+    WHERE window_end > (SELECT max(window_end) FROM serving.skill_rolling) - 60
+      AND (source IN (SELECT model_version || '_parity' FROM serving.model_registry)
+           OR source IN (SELECT model_version || '_latest' FROM serving.model_registry) OR source LIKE 'nea_%')
+    ORDER BY window_end`);
+export const labelCoverage = () =>
+  query<{ station_id: string; station_name: string; n: number; valid: number; final: number }>(`
+    SELECT d.station_id, s.station_name, count(*) AS n, count(*) FILTER (WHERE d.is_label_valid) AS valid,
+           count(*) FILTER (WHERE d.is_final) AS final
+    FROM serving.obs_daily d LEFT JOIN serving.dim_station s USING (station_id)
+    WHERE d.day_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 90 GROUP BY 1, 2
+    ORDER BY count(*) FILTER (WHERE d.is_label_valid)::float / count(*)`);
+export const forecastCompleteness = () =>
+  query<{ lead_d: number; n: number; m: Record<string, number> }>(`
+    SELECT lead_d, count(*) AS n,
+           jsonb_build_object('ecmwf_ifs025', avg((fcst_ecmwf_ifs025_mm IS NOT NULL)::int), 'gfs_seamless', avg((fcst_gfs_seamless_mm IS NOT NULL)::int),
+                              'gem_global', avg((fcst_gem_global_mm IS NOT NULL)::int), 'jma_seamless', avg((fcst_jma_seamless_mm IS NOT NULL)::int),
+                              'ecmwf_aifs025_single', avg((fcst_ecmwf_aifs025_single_mm IS NOT NULL)::int)) AS m
+    FROM serving.forecast WHERE selection = 'parity' AND issue_date_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 30
+      AND model_version IN (SELECT model_version FROM serving.model_registry WHERE role = 'current')
+    GROUP BY lead_d ORDER BY lead_d`);

@@ -1,6 +1,6 @@
 """Kiểm chứng view web.* (sql/web.sql) bằng tính lại ĐỘC LẬP với DuckDB từ bảng Delta / Parquet gốc (không qua Postgres):
 
-  1. web.forecast_current: lần phát hành parity mới nhất của CURRENT (models/cal-v1-pooled/CURRENT), mỗi (trạm, hạn) một
+  1. web.forecast_current: lần phát hành selection = latest mới nhất của CURRENT (models/cal-v1-pooled/CURRENT), mỗi (trạm, hạn) một
      dòng (ưu tiên CURRENT, không có thì raw-clim-shrink-v1), trạm có trong station_cell_map → cùng tập khóa, p_ge_1/10/25;
   2. web.island_forecast: trung bình theo ngày mục tiêu trên trạm đang hoạt động → p_ge_1, tỷ lệ trạm P ≥ 0,5;
   3. web.reliability (cửa sổ 'all'): gold.scores theo (nguồn, hạn, mùa, khoảng P) và gộp mùa → n, P trung bình, tần suất;
@@ -51,9 +51,9 @@ def main() -> int:
 
     # 1. forecast_current
     exp = {(s, l): (p1, p10, p25, act) for s, l, p1, p10, p25, act in con.execute(f"""
-        WITH iss AS (SELECT max(issue_date_sgt) d FROM fo WHERE model_version = '{cur}' AND selection = 'parity')
+        WITH iss AS (SELECT max(issue_date_sgt) d FROM fo WHERE model_version = '{cur}' AND selection = 'latest')
         SELECT station_id, lead_d, p_ge_1, p_ge_10, p_ge_25, station_active FROM fo, iss
-        WHERE issue_date_sgt = iss.d AND selection = 'parity' AND model_version IN ('{cur}', '{SHRINK_VERSION}')
+        WHERE issue_date_sgt = iss.d AND selection = 'latest' AND model_version IN ('{cur}', '{SHRINK_VERSION}')
           AND station_id IN (SELECT station_id FROM cm)
         QUALIFY row_number() OVER (PARTITION BY station_id, lead_d ORDER BY (model_version = '{cur}') DESC) = 1""").fetchall()}
     got = {(s, l): (p1, p10, p25, act) for s, l, p1, p10, p25, act in pg.execute(

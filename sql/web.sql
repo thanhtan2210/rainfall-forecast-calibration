@@ -16,12 +16,14 @@ CREATE TABLE IF NOT EXISTS serving.model_registry (
     synced_at     timestamptz NOT NULL DEFAULT now()
 );
 
--- Lần phát hành mới nhất của CURRENT (selection parity), mỗi (trạm, hạn) một dòng; hàng không có mô hình nào thì lấy
--- dòng raw-clim-shrink-v1 của cùng lần phát hành.
+-- Lần phát hành mới nhất của CURRENT, mỗi (trạm, hạn) một dòng; hàng không có mô hình nào thì lấy dòng raw-clim-shrink-v1
+-- của cùng lần phát hành. Dùng selection = 'latest' (lần chạy mô hình mới nhất): 'parity' chỉ có số liệu khi backfill
+-- Open-Meteo Previous Runs (bản ghi Single Runs live không vào parity), nên trễ vài ngày; trên cùng khóa 10–11/2026
+-- latest có BSS bằng hoặc cao hơn parity ở 4/6 hạn (docs/changelog.md mục 15).
 CREATE OR REPLACE VIEW web.forecast_current AS
 WITH cur AS (SELECT model_version FROM serving.model_registry WHERE role = 'current' LIMIT 1),
      iss AS (SELECT max(f.issue_date_sgt) AS d FROM serving.forecast f, cur
-             WHERE f.model_version = cur.model_version AND f.selection = 'parity')
+             WHERE f.model_version = cur.model_version AND f.selection = 'latest')
 SELECT DISTINCT ON (f.station_id, f.lead_d)
        f.station_id, s.station_name, s.lat, s.lon, f.issue_time, f.issue_date_sgt, f.target_day_sgt, f.lead_d,
        f.model_version, f.method, f.confidence, f.n_models, f.station_active,
@@ -30,7 +32,7 @@ FROM serving.forecast f
 JOIN iss ON f.issue_date_sgt = iss.d
 JOIN serving.dim_station s USING (station_id)
 CROSS JOIN cur
-WHERE f.selection = 'parity' AND f.model_version IN (cur.model_version, 'raw-clim-shrink-v1')
+WHERE f.selection = 'latest' AND f.model_version IN (cur.model_version, 'raw-clim-shrink-v1')
 ORDER BY f.station_id, f.lead_d, (f.model_version = cur.model_version) DESC;
 
 -- Tóm tắt toàn đảo theo ngày mục tiêu (chỉ trạm đang hoạt động)

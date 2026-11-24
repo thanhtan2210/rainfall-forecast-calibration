@@ -207,3 +207,31 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - `verify_postgres` 43/43. Nay so với đúng phiên bản Delta đã đồng bộ, vì chu kỳ cron có thể ghi phiên bản mới ngay sau đó.
   - `verify_web_views` 6/6: tính lại độc lập bằng DuckDB từ Delta / Parquet.
   - pytest 29.
+
+## 15 Dự báo trên web dùng selection `latest`; `parity` live bị thiếu dữ liệu (2026-11-24)
+
+- **Phát hiện khi làm web.** `parity` của CURRENT dừng ở lần phát hành 2026-11-21. Bản ghi Single Runs live vào silver với `prev_runs_visible = false`, nên không bao giờ vào `parity`. Dữ liệu `parity` chỉ có khi chạy backfill Open-Meteo Previous Runs bằng tay (như mục 4.4 trước đây). Kết quả là dự báo hiệu chỉnh `parity` live trễ dần.
+- **Quyết định.** Web hiển thị CURRENT áp lên `latest` (`web.forecast_current`). Trên cùng khóa (25/10 → 22/11), `latest` có BSS bằng hoặc tốt hơn `parity` ở 4/6 hạn:
+
+  | Hạn | 1 | 2 | 3 | 4 | 5 | 6 |
+  |---|---|---|---|---|---|---|
+  | `parity` | 0,163 | 0,164 | 0,124 | 0,106 | 0,092 | 0,053 |
+  | `latest` | 0,177 | 0,186 | 0,111 | 0,133 | 0,110 | 0,044 |
+
+  Trang độ tin cậy so mọi nguồn trên cùng giai đoạn với dự báo web.
+- **Còn mở.** Để `parity` live chạy lại (cần cho các lần huấn luyện sau và cho so sánh), phải thu Previous Runs định kỳ, ví dụ cron hằng ngày `ingest.backfill_openmeteo_previous_runs` cho vài ngày gần nhất rồi replay `fcst`. Việc này chưa làm.
+
+## 16 Web Next.js (2026-11-24)
+
+- **Ứng dụng.** `web/`: Next.js 15, next-intl Việt / Anh, `pg` (rf_reader), MapLibre 6, uPlot. Có 7 trang công khai và 3 trang `/admin` (Basic Auth). Chi tiết ở `web/README.md`.
+- **Chạy trên server.** Container `rf-web` ở `127.0.0.1:3100`, khoảng 80 MB RAM khi rảnh (giới hạn 256 MB). Build bằng `ops/remote.sh build-web`, có giữ khóa chu kỳ.
+  - `RF_WEB_ADMIN_PASSWORD` được sinh ngẫu nhiên vào `.env` của server.
+  - Tailscale: cổng 10000, cần `sudo tailscale serve` (443 = Kuma, 8443 = Grafana).
+- **Kiểm chứng.**
+  - `npm run test:data` 6/6: số liệu của web khớp SQL độc lập.
+  - e2e Playwright 18/18 trên bản thật ở server: 7 trang × 2 ngôn ngữ, 404, `/admin` 401 / 200, `/api/health`.
+  - `verify_web_views` 6/6, typecheck và eslint sạch.
+- **Lỗi gặp trong lúc làm.**
+  - Alias `"@"` của Vitest khớp cả `@vitest/…`. Vitest vẫn không chạy được trên Node 24 / Windows, nên test số liệu chuyển sang Playwright runner.
+  - Matcher của middleware viết `\.` trong chuỗi JS (cần `\.`), làm `/admin` không được bảo vệ khi chạy dev. Đã sửa trước khi deploy, và e2e có kiểm 401.
+  - `next build` trong Docker cố render sẵn trang có `generateStaticParams` mà không có database. Đã bỏ: các trang render theo request.

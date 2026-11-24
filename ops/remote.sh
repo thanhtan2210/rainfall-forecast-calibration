@@ -17,6 +17,7 @@
 #   ops/remote.sh status                   # cron, chu kỳ gần nhất, producer, offset Kafka, RAM
 #   ops/remote.sh dashboard | dashboard-stop   # Streamlit ở 127.0.0.1:8501 trên server
 #   ops/remote.sh tunnel                   # ssh -L 9092 (Kafka) và 8501 (dashboard) về máy local
+#   ops/remote.sh build-web | web-logs       # web Next.js (rf-web, 127.0.0.1:3100; Tailscale https://…:10000)
 #
 # Đổi server/thư mục: biến môi trường RF_HOST, RF_DIR (RF_DIR phải là đường dẫn tuyệt đối khi dùng install-schedule).
 set -euo pipefail
@@ -47,7 +48,7 @@ compose() {                                        # compose <đối số...>: c
 
 build_image() {                                    # build_image <Dockerfile> <tag>
   echo ">> build $2" >&2
-  tar -C "$REPO" --exclude=./data --exclude=./models --exclude=./.git --exclude='./.venv*' \
+  tar -C "$REPO" --exclude=./data --exclude=./models --exclude=./.git --exclude='./.venv*' --exclude=./web \
       --exclude='__pycache__' --exclude='*.pyc' --exclude=./.env -cf - . \
     | ssh "$HOST" "docker build -q -f $1 -t $2 -"
 }
@@ -65,6 +66,11 @@ case "$cmd" in
                   echo ">> tạo lại spark, nea-producer, alert với image mới (chờ chu kỳ đang chạy nếu có)" >&2
                   ssh "$HOST" "cd $DIR && flock -w 1800 $LOCK docker compose -f - --project-directory . up -d --no-deps spark nea-producer alert" \
                     < "$REPO/docker-compose.yml" 2>&1 | grep -v '^ *Container .* Running' || true ;;
+  build-web)      # next build cần ~1 GB RAM: giữ khóa chu kỳ để không chạy cùng Spark; rồi tạo lại container rf-web
+                  echo ">> build rf-web:local (chờ chu kỳ đang chạy nếu có)" >&2
+                  tar -C "$REPO" --exclude=web/node_modules --exclude=web/.next --exclude='web/.env*' --exclude=web/test-results                       -cf - ops/docker/Dockerfile.web web                     | ssh "$HOST" "flock -w 1800 $LOCK docker build -q -f ops/docker/Dockerfile.web -t rf-web:local -"
+                  ssh "$HOST" "cd $DIR && docker compose -f - --project-directory . up -d --no-deps web" < "$REPO/docker-compose.yml" ;;
+  web-logs)       ssh "$HOST" "docker logs --tail 100 rf-web" ;;
   up)             compose up -d "$@" ;;
   down)           compose down "$@" ;;
   ps)             compose ps "$@" ;;
@@ -132,5 +138,5 @@ EOF
   dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
   tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
                   ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
-  *)              sed -n '2,20p' "${BASH_SOURCE[0]}"; exit 1 ;;
+  *)              sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 1 ;;
 esac
