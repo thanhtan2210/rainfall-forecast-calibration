@@ -2,15 +2,15 @@
 # Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver heap 1 GB.
 #
 #
-# Chạy trên server quantumenia (bản dữ liệu chính): KHÔNG chạy compose trực tiếp, dùng scripts/remote.sh từ máy local
+# Chạy trên server quantumenia (bản dữ liệu chính): KHÔNG chạy compose trực tiếp, dùng ops/remote.sh từ máy local
 # (Git Bash). Code được build vào image rf-spark:local / rf-py:local; server chỉ giữ data/ và models/ ở
 # ~/projects/rainfall-forecast-calibration (mọi đường dẫn ./data, ./models dưới đây tính theo thư mục đó).
 #
-#   scripts/remote.sh build                  # build image từ code local
-#   scripts/remote.sh up                     # dựng kafka + spark
-#   scripts/remote.sh py scripts/create_topics.py
-#   scripts/remote.sh spark-d /app/spark-submit-obs-rain.sh --trigger "10 seconds"
-#   scripts/remote.sh down                   # dừng (giữ dữ liệu Kafka và Delta)
+#   ops/remote.sh build                  # build image từ code local
+#   ops/remote.sh up                     # dựng kafka + spark
+#   ops/remote.sh py ingest.create_topics
+#   ops/remote.sh spark-d /app/ops/spark-submit-obs-rain.sh --trigger "10 seconds"
+#   ops/remote.sh down                   # dừng (giữ dữ liệu Kafka và Delta)
 name: rainfall
 
 services:
@@ -51,8 +51,8 @@ services:
       start_period: 15s
 
   spark:
-    # Spark 3.5.3 (Scala 2.12) ↔ delta-spark 3.2.1 ↔ spark-sql-kafka-0-10 3.5.3; phiên bản ghim trong scripts/spark-submit-obs-rain.sh
-    # apache/spark:3.5.3-scala2.12-java17-python3-ubuntu + scripts/ ở /app (docker/Dockerfile.spark)
+    # Spark 3.5.3 (Scala 2.12) ↔ delta-spark 3.2.1 ↔ spark-sql-kafka-0-10 3.5.3; phiên bản ghim trong ops/spark-submit-obs-rain.sh
+    # apache/spark:3.5.3-scala2.12-java17-python3-ubuntu + package rainfall ở /app/src (ops/docker/Dockerfile.spark)
     image: rf-spark:local
     container_name: rf-spark
     restart: unless-stopped
@@ -66,18 +66,18 @@ services:
       HOME: /tmp
     volumes:
       - ./data/delta:/data/delta       # bảng Delta nằm ở data/delta/ trên máy host
-      - ./data/logs:/data/logs         # log chu kỳ (scripts/streaming_cycle.py → cycle.jsonl)
+      - ./data/logs:/data/logs         # log chu kỳ (rainfall.streaming.streaming_cycle → cycle.jsonl)
       - spark-ivy:/ivy                 # cache jar tải bằng --packages (chỉ tải lần đầu)
-      - ./models:/models:ro            # mô hình đã lưu (scripts/train_model.py) cho job áp mô hình
-      - ./data/gold/station_cell_map:/data/ref/station_cell_map:ro   # trạm ↔ ô lưới (scripts/build_station_cell_map.py)
+      - ./models:/models:ro            # mô hình đã lưu (rainfall.model.train_model) cho job áp mô hình
+      - ./data/gold/station_cell_map:/data/ref/station_cell_map:ro   # trạm ↔ ô lưới (rainfall.batch.build_station_cell_map)
 
-  # Script Python (producer, backfill, train, verify, dashboard). Chạy một lần rồi xóa: scripts/remote.sh py <script> ...
+  # Script Python (producer, backfill, train, verify, dashboard). Chạy một lần rồi xóa: ops/remote.sh py <module> ...
   py:
-    image: rf-py:local                 # docker/Dockerfile.py
+    image: rf-py:local                 # ops/docker/Dockerfile.py
     profiles: ["tools"]                # không tự bật khi `up`
     network_mode: host                 # tới Kafka ở localhost:9092; dashboard ở 127.0.0.1:8501 của server
     user: "1000:1000"                  # = thanhtan trên server, để file ghi ra vẫn sửa/xóa được không cần root
-    env_file:                          # RF_PG_DSN, DATA_GOV_SG_API_KEY... (chỉ có trên server; scripts/remote.sh pg-setup)
+    env_file:                          # RF_PG_DSN, DATA_GOV_SG_API_KEY... (chỉ có trên server; ops/remote.sh pg-setup)
       - path: .env
         required: false
     volumes:
@@ -95,14 +95,14 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    command: ["python", "scripts/produce_nea_live.py", "--interval", "60"]
+    command: ["python", "-m", "rainfall.ingest.produce_nea_live", "--interval", "60"]
     env_file:
       - path: .env
         required: false
     volumes:
       - ./data:/app/data
 
-  # Cảnh báo mưa lớn gần thời gian thực: obs.rain → alerts.rain + serving.alert (scripts/alert_heavy_rain.py).
+  # Cảnh báo mưa lớn gần thời gian thực: obs.rain → alerts.rain + serving.alert (rainfall.serving.alert_heavy_rain).
   alert:
     image: rf-py:local
     container_name: rf-alert
@@ -113,7 +113,7 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    command: ["python", "scripts/alert_heavy_rain.py"]
+    command: ["python", "-m", "rainfall.serving.alert_heavy_rain"]
     env_file:
       - path: .env
         required: false

@@ -1,5 +1,5 @@
 # Phiên bản ghim (==) để cùng dữ liệu + cùng code cho cùng kết quả trên mọi máy. Cần Python >= 3.12 (numpy 2.5.x);
-# Codespace dùng Python 3.14. Cài: python -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Codespace dùng Python 3.14. Cài: python -m venv .venv && .venv/bin/pip install -r requirements.txt -e .[dev]
 # Các dòng "Codespace" là phiên bản đo được trong Codespace (docs/streaming_setup.md mục 8.1, báo cáo 2026-10-27);
 # các dòng "chưa đối chiếu" là bản cài được ngày 2026-10-27 trên Windows với Python 3.14, chưa so với Codespace
 # (xác nhận bằng `pip freeze` trong Codespace).
@@ -16,5 +16,5 @@ pandas==3.1.0               # chưa đối chiếu; dashboard
 matplotlib==3.11.2          # chưa đối chiếu; biểu đồ reliability
 streamlit==1.66.1           # chưa đối chiếu; dashboard
 tzdata==2026.5              # chưa đối chiếu
-psycopg==3.3.9              # lớp phục vụ Postgres (scripts/sync_postgres.py)
+psycopg==3.3.9              # lớp phục vụ Postgres (rainfall.serving.sync_postgres)
 psycopg-binary==3.3.9

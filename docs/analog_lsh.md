@@ -1,6 +1,6 @@
 # Dự báo analog bằng LSH (giai đoạn 7, thử nghiệm — không triển khai)
 
-`scripts/analog_forecast.py --evaluate`, 2026-11-24.
+`rainfall.model.analog_forecast --evaluate`, 2026-11-24.
 
 ## Phương pháp
 

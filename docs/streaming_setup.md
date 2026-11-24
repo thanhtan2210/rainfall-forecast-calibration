@@ -19,7 +19,7 @@ dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
 Ba phiên bản Spark ↔ delta-spark ↔ connector phải cùng họ: Spark 3.5.x đi với delta-spark 3.2.x (Delta 3.2 cần Spark 3.5)
 và connector có cùng `3.5.3` và hậu tố Scala `_2.12`. Đổi một thứ thì kiểm lại hai thứ kia. Jar tải bằng `--packages` ở lần
 chạy đầu (cần mạng), lưu trong volume `spark-ivy` nên các lần sau không tải lại. Phiên bản ghi một chỗ ở
-`scripts/spark-submit-obs-rain.sh` và `docker-compose.yml`.
+`ops/spark-submit-obs-rain.sh` và `docker-compose.yml`.
 
 Bảng Delta nằm ở `data/delta/` trên máy host (bind mount vào `/data/delta`):
 `bronze/obs_rain`, `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily`, `bronze/fcst_nwp`,
@@ -41,7 +41,7 @@ Chuyển sang cluster chỉ cần đổi `--master`: dựng thêm dịch vụ `s
 `/opt/spark/sbin/start-master.sh`, cổng 7077) và `spark-worker`, rồi chạy:
 
 ```powershell
-docker compose exec -e SPARK_MASTER=spark://spark-master:7077 -d spark /app/spark-submit-obs-rain.sh
+docker compose exec -e SPARK_MASTER=spark://spark-master:7077 -d spark /app/ops/spark-submit-obs-rain.sh
 ```
 
 Script đọc biến `SPARK_MASTER` (mặc định `local[2]`) và truyền cho `--master`; không cần sửa `streaming_obs_rain.py`. Khi chạy
@@ -60,7 +60,7 @@ docker compose ps                                      # kafka phải ở trạn
 .venv\Scripts\python scripts\create_topics.py          # tạo / cập nhật 4 topic, chạy lại được
 
 # job streaming (nền); --trigger available-now = xử lý hết dữ liệu đang có rồi thoát
-docker compose exec -d spark /app/spark-submit-obs-rain.sh --trigger "10 seconds"
+docker compose exec -d spark /app/ops/spark-submit-obs-rain.sh --trigger "10 seconds"
 docker compose logs --tail 20 kafka
 docker compose exec spark sh -c "ps aux | grep -c [s]park-submit"   # job còn chạy?
 
@@ -73,12 +73,12 @@ docker compose exec kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server
 docker compose down
 ```
 
-Xem tiến trình job: chạy ở foreground `docker compose exec spark /app/spark-submit-obs-rain.sh --trigger available-now`
+Xem tiến trình job: chạy ở foreground `docker compose exec spark /app/ops/spark-submit-obs-rain.sh --trigger available-now`
 (mỗi micro-batch in `[batch N] … bản ghi → silver … khóa`). Chạy lại từ đầu: thêm `--reset` (xóa checkpoint và bốn bảng Delta).
 
 ## 4. Topic
 
-Tạo bằng `scripts/create_topics.py` (chạy lại nhiều lần được: chỉ tạo topic thiếu, cập nhật cấu hình topic đã có).
+Tạo bằng `rainfall.ingest.create_topics` (chạy lại nhiều lần được: chỉ tạo topic thiếu, cập nhật cấu hình topic đã có).
 
 | Topic | Key | Partition | Cleanup |
 |---|---|---|---|
@@ -94,11 +94,11 @@ mang giờ gửi, nếu không broker xóa ngay khi quá hạn.
 
 | Script | Việc |
 |---|---|
-| `scripts/produce_nea_live.py` | poll trang 1 của `date=<hôm nay SGT>` mỗi 60 s (30 phút đầu sau 00:00 SGT thêm ngày hôm qua), chỉ gửi bản ghi mới/đổi giá trị vào `obs.rain`; trạm vào `ref.stations` khi lần đầu thấy trong ngày hoặc đổi. `--once`, `--dry-run`, `--save-raw` |
-| `scripts/collect_openmeteo_live.py --kafka` | như trước (bronze Parquet) và gửi cùng message vào `fcst.nwp` (key `cell_id`), thêm một bản ghi `fcst.nwp.runs` (key `model`). Đánh dấu đã gửi ở `data/live/kafka_sent/`; Kafka tắt thì chỉ cảnh báo và gửi bù ở lượt sau (cửa sổ 48 giờ). Task Scheduler hiện **chưa** có `--kafka` |
-| `scripts/replay_to_kafka.py` | đọc bronze Parquet gửi lại vào cùng topic theo thứ tự `event_time`; `--source ref obs fcst fcst-live runs`, `--start/--end`, `--speed N` (N× thời gian thực) hoặc `--max-rate`, mặc định nhanh nhất |
+| `rainfall.ingest.produce_nea_live` | poll trang 1 của `date=<hôm nay SGT>` mỗi 60 s (30 phút đầu sau 00:00 SGT thêm ngày hôm qua), chỉ gửi bản ghi mới/đổi giá trị vào `obs.rain`; trạm vào `ref.stations` khi lần đầu thấy trong ngày hoặc đổi. `--once`, `--dry-run`, `--save-raw` |
+| `rainfall.ingest.collect_openmeteo_live --kafka` | như trước (bronze Parquet) và gửi cùng message vào `fcst.nwp` (key `cell_id`), thêm một bản ghi `fcst.nwp.runs` (key `model`). Đánh dấu đã gửi ở `data/live/kafka_sent/`; Kafka tắt thì chỉ cảnh báo và gửi bù ở lượt sau (cửa sổ 48 giờ). Task Scheduler hiện **chưa** có `--kafka` |
+| `rainfall.ingest.replay_to_kafka` | đọc bronze Parquet gửi lại vào cùng topic theo thứ tự `event_time`; `--source ref obs fcst fcst-live runs`, `--start/--end`, `--speed N` (N× thời gian thực) hoặc `--max-rate`, mặc định nhanh nhất |
 
-Live và replay dùng cùng hàm dựng message (`scripts/kafka_common.py`) và cùng quy ước schema; chỉ khác `ingest_time` và
+Live và replay dùng cùng hàm dựng message (`rainfall.common.kafka_common`) và cùng quy ước schema; chỉ khác `ingest_time` và
 `producer_mode`. `verify_streaming_vs_gold.py --check-normalize <ngày>` kiểm hàm chuẩn hóa live cho cùng kết quả với hàm chuẩn
 hóa của backfill (đạt trên ngày 2026-09-15: 24 832 bản ghi giống hệt).
 
@@ -110,7 +110,7 @@ $t.Actions[0].Arguments += ' --kafka'
 Set-ScheduledTask -TaskName RainfallForecast-OpenMeteoLive -Action $t.Actions[0]
 ```
 
-## 6. Job Spark `scripts/streaming_obs_rain.py`
+## 6. Job Spark `rainfall.streaming.streaming_obs_rain`
 
 ```
 Kafka obs.rain → from_json (event_time từ bản ghi)
@@ -143,9 +143,9 @@ Kafka obs.rain → from_json (event_time từ bản ghi)
 Quy trình (xem kết quả ở mục 8):
 
 ```powershell
-docker compose exec spark /app/spark-submit-obs-rain.sh --reset --trigger available-now   # tạo bảng rỗng; hoặc để job chạy nền
+docker compose exec spark /app/ops/spark-submit-obs-rain.sh --reset --trigger available-now   # tạo bảng rỗng; hoặc để job chạy nền
 .venv\Scripts\python scripts\replay_to_kafka.py --source obs --start 2026-09-01 --end 2026-10-01
-docker compose exec spark /app/spark-submit-obs-rain.sh --trigger available-now
+docker compose exec spark /app/ops/spark-submit-obs-rain.sh --trigger available-now
 .venv\Scripts\python scripts\verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
 ```
 
@@ -188,7 +188,7 @@ tài nguyên áp dụng được cho máy 3,5 GB.
    (`OOMKilled=true`, đỉnh 2,08 GiB / 2,25 GiB). Đo bằng `-XX:NativeMemoryTracking=summary`: ngoài heap, JVM dùng
    ~550 MB (metaspace ~170, code cache ~100, GC ~80, thread ~40, symbol/arena ~70), RSS cao hơn NMT ~150 MB (native của
    codec/thư viện), Python driver ~85 MB. Heap 1536m + ~800 MB vượt 2300 MB ngay khi G1 commit đủ heap. Sửa trong
-   `scripts/spark-submit-obs-rain.sh`: `spark.driver.memory=1g`, `-XX:MaxMetaspaceSize=256m
+   `ops/spark-submit-obs-rain.sh`: `spark.driver.memory=1g`, `-XX:MaxMetaspaceSize=256m
    -XX:ReservedCodeCacheSize=160m -XX:MaxDirectMemorySize=256m`, `MALLOC_ARENA_MAX=2`. Sau khi sửa: đỉnh 1,64 GiB, thời
    gian mỗi lô không đổi (~12–13 s).
 2. **Volume Kafka không được dùng.** Image `apache/kafka` mặc định ghi log vào `/tmp/kafka-logs`, nên volume
@@ -252,7 +252,7 @@ chạy chậm hơn. RAM đỉnh 2,1 GiB nằm trong 3,5 GiB của WSL2.
 Không phải sửa logic streaming để khớp. Lần chạy chẩn đoán trước đó (heap 1536m, chạy được hết nhờ may) cũng cho cùng kết
 quả 8/8 PASS.
 
-## 9. Luồng dự báo: job Spark `scripts/streaming_fcst_nwp.py`
+## 9. Luồng dự báo: job Spark `rainfall.streaming.streaming_fcst_nwp`
 
 ```
 Kafka fcst.nwp → from_json (event_time, init_time, issue_time từ bản ghi)
@@ -266,7 +266,7 @@ Kafka fcst.nwp → from_json (event_time, init_time, issue_time từ bản ghi)
            hàng, lấy init_time mới nhất; rain_mm = round(tổng 24 giờ, 3), NULL nếu n_hours < 24 → MERGE
 ```
 
-Chạy: `docker compose exec spark /app/spark-submit-fcst-nwp.sh [--reset] --trigger available-now` (cùng cấu hình bộ nhớ, gói
+Chạy: `docker compose exec spark /app/ops/spark-submit-fcst-nwp.sh [--reset] --trigger available-now` (cùng cấu hình bộ nhớ, gói
 như obs.rain qua `SPARK_APP`). **Không chạy song song với job obs.rain trong cùng container**: hai JVM (~1,6 GiB mỗi cái)
 vượt giới hạn 2300 MB. Silver có thêm `target_day_sgt`, `source_rank`, `prev_runs_visible`, `revision_count`,
 `first/last_ingest_time`; partition `model`, `event_month` như batch. Gold đọc silver theo `event_month` của D và D − 1.
@@ -279,9 +279,9 @@ chưa kiểm vì chưa có live trong Kafka). Không có dedup stateful (lý do 
 ### 9.1 Kết quả replay tháng 9/2026 (2026-10-27, Codespace mục 8.1)
 
 ```bash
-python scripts/replay_to_kafka.py --source fcst --start 2026-09-01 --end 2026-09-30   # 691 200 bản ghi, 34,6 s, 0 lỗi
-docker compose exec spark /app/spark-submit-fcst-nwp.sh --reset --trigger available-now   # 7 lô × ≤ 100 000, 2 phút 27 s
-python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
+python -m rainfall.ingest.replay_to_kafka --source fcst --start 2026-09-01 --end 2026-09-30   # 691 200 bản ghi, 34,6 s, 0 lỗi
+docker compose exec spark /app/ops/spark-submit-fcst-nwp.sh --reset --trigger available-now   # 7 lô × ≤ 100 000, 2 phút 27 s
+python -m rainfall.verify.verify_streaming_vs_gold --start 2026-09-01 --end 2026-09-30
 ```
 
 | Kiểm (dự báo, ngày mục tiêu 1–30/9) | Kết quả |
@@ -348,10 +348,10 @@ lại ~6,5–7,5 phút sau mốc.
 
 ## 11. Mô hình đã lưu, áp mô hình, chấm điểm, dashboard
 
-### 11.1 Mô hình `cal-v1-pooled` (`scripts/train_model.py`)
+### 11.1 Mô hình `cal-v1-pooled` (`rainfall.model.train_model`)
 
 ```bash
-python scripts/train_model.py            # --train-end 2025-09-30 (như baseline), --clim-short-start 2024-01-25
+python -m rainfall.model.train_model            # --train-end 2025-09-30 (như baseline), --clim-short-start 2024-01-25
 ```
 
 Dùng chính `baseline.load`, `baseline.fit_cal` (tách ra cấp module từ `baseline.py`, không đổi hành vi), `baseline.features`
@@ -382,7 +382,7 @@ quả `baseline.py` in ra không đổi). 14 feature: `log1p_fcst_<m>` cho 5 mô
 ```bash
 # cần data/gold/training_set và data/gold/obs_rain_daily (mục 11.3: transform_obs_rain, transform_fcst_nwp,
 # build_station_cell_map, build_training_set)
-python scripts/train_model.py            # ~3 s → models/cal-v1-pooled/CURRENT, models/cal-v1-pooled/<phiên bản>/
+python -m rainfall.model.train_model            # ~3 s → models/cal-v1-pooled/CURRENT, models/cal-v1-pooled/<phiên bản>/
 cat models/cal-v1-pooled/CURRENT         # cal-v1-pooled-20250930-b904873f với dữ liệu ở mục 11.3
 ```
 
@@ -424,7 +424,7 @@ Cùng dữ liệu và cùng code vẫn có thể cho hệ số lệch ~1e-13 gi�
 giống hệt nhau (sai khác 0.0 ở mọi hệ số). Chạy lại `train_model.py` ở Codespace phải ra cùng mã này; nếu không, so `model.json`
 (`scaler_*`, `logit_*`, `ols_*`, `smear`, `train_fingerprint`) giữa hai bên để xem khác ở đâu (dữ liệu hay hệ số).
 
-### 11.2 Job `scripts/streaming_serve_score.py`
+### 11.2 Job `rainfall.streaming.streaming_serve_score`
 
 ```
 Q1 áp mô hình   CDF gold.fcst_nwp_daily (parity) → ngày phát hành I bị chạm
@@ -443,7 +443,7 @@ Q2 chấm điểm    CDF gold.obs_rain_daily ∪ CDF gold.forecast_out → (tr�
 ```
 
 ```bash
-docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spark-submit-obs-rain.sh \
+docker compose exec -T -e SPARK_APP=/app/src/rainfall/streaming/streaming_serve_score.py spark /app/ops/spark-submit-obs-rain.sh \
   [--reset] --trigger available-now          # hoặc --trigger "1 minute" (chạy nền: exec -d)
 #   --model-version <tên>  (mặc định models/cal-v1-pooled/CURRENT), --model-dir /models/cal-v1-pooled
 ```
@@ -490,14 +490,14 @@ Batch: `transform_obs_rain.py` (gold 64 322 (trạm, ngày), 62 111 is_final và
 (30 ngày trước 30/9 tính cả hai đầu); ngày phát hành sớm nhất s0 − 7 = 27/7. Replay phải đủ đầu vào cho các ngày đó:
 
 ```bash
-python scripts/create_topics.py                       # sau khi xóa obs.rain, fcst.nwp (kafka-topics.sh --delete)
-python scripts/replay_to_kafka.py --source obs  --start 2026-06-27 --end 2026-10-01   # 27/7 − 30 ngày: cửa sổ 168 giờ, trạm hoạt động
-python scripts/replay_to_kafka.py --source fcst --start 2026-08-02 --end 2026-09-30   # ngày UTC; ngày mục tiêu 3/8 SGT bắt đầu 2/8 16Z
-docker compose exec -T spark /app/spark-submit-obs-rain.sh --reset --trigger available-now
-docker compose exec -T spark /app/spark-submit-fcst-nwp.sh --reset --trigger available-now
-docker compose exec -T -e SPARK_APP=/app/streaming_serve_score.py spark /app/spark-submit-obs-rain.sh --reset --trigger available-now
-python scripts/verify_streaming_vs_gold.py --start 2026-09-01 --end 2026-09-30
-python scripts/verify_serving.py --start 2026-09-01 --end 2026-09-30                 # --tol 1e-6
+python -m rainfall.ingest.create_topics                       # sau khi xóa obs.rain, fcst.nwp (kafka-topics.sh --delete)
+python -m rainfall.ingest.replay_to_kafka --source obs  --start 2026-06-27 --end 2026-10-01   # 27/7 − 30 ngày: cửa sổ 168 giờ, trạm hoạt động
+python -m rainfall.ingest.replay_to_kafka --source fcst --start 2026-08-02 --end 2026-09-30   # ngày UTC; ngày mục tiêu 3/8 SGT bắt đầu 2/8 16Z
+docker compose exec -T spark /app/ops/spark-submit-obs-rain.sh --reset --trigger available-now
+docker compose exec -T spark /app/ops/spark-submit-fcst-nwp.sh --reset --trigger available-now
+docker compose exec -T -e SPARK_APP=/app/src/rainfall/streaming/streaming_serve_score.py spark /app/ops/spark-submit-obs-rain.sh --reset --trigger available-now
+python -m rainfall.verify.verify_streaming_vs_gold --start 2026-09-01 --end 2026-09-30
+python -m rainfall.verify.verify_serving --start 2026-09-01 --end 2026-09-30                 # --tol 1e-6
 ```
 
 | Bước | Thời gian / khối lượng |
@@ -556,7 +556,7 @@ Biên replay: dự báo có ngày mục tiêu trước s0 (cuối 7/2026) dựng
 báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm và không ảnh hưởng các cửa sổ tháng 9. Với job chạy liên tục
 (live) không có biên này.
 
-### 11.4 Dashboard Streamlit (`scripts/dashboard.py`)
+### 11.4 Dashboard Streamlit (`rainfall.serving.dashboard`)
 
 Đọc bảng Delta bằng `deltalake` trên host (chỉ đọc, không cần Spark; cache 60 s, nút "Tải lại"). Ba tab:
 
@@ -577,7 +577,7 @@ báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm v
   đọc biến `pixels` không tồn tại) thay vì hằng `'pixels'`; với Chromium headless lớp này không vẽ được gì. Sửa: bán kính và
   viền theo pixel với chuỗi có nháy (`radius_units="'pixels'"`, `line_width_units="'pixels'"`), bán kính cố định 4,5 px.
   Kiểm bằng ảnh chụp Playwright/Chromium headless (SwiftShader) ở ngày P cao, P thấp và hạn 6 cho tới khi chấm tách bạch,
-  đọc được màu (`scripts/tools/dashboard_screenshot.py`, mục 11.6).
+  đọc được màu (`rainfall.tools.dashboard_screenshot`, mục 11.6).
 - **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
   mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
 - **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
@@ -586,7 +586,7 @@ Chạy trong Codespace:
 
 ```bash
 pip install -r requirements.txt                     # streamlit, pydeck, altair, deltalake
-streamlit run scripts/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+streamlit run src/rainfall/serving/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 curl -s localhost:8501/_stcore/health               # → ok
 ```
 
@@ -599,7 +599,7 @@ Address. Địa chỉ có dạng `https://<CODESPACE_NAME>-8501.app.github.dev` 
 `http://localhost:8501`. Dashboard cập nhật khi các job ghi bảng (bấm "Tải lại" hoặc chờ 60 s).
 
 Tab (b) có dữ liệu hiện tại khi chạy producer live và job obs.rain (mục 5, 10), ví dụ
-`python scripts/produce_nea_live.py --once` rồi chạy job obs.rain `--trigger available-now`.
+`python -m rainfall.ingest.produce_nea_live --once` rồi chạy job obs.rain `--trigger available-now`.
 
 ### 11.5 Giới hạn
 
@@ -627,19 +627,19 @@ tạm của chúng nên ghi vào `logs/` (gitignore). Script chỉ dùng một l
 
 ```bash
 # đồng bộ bronze từ máy chính rồi kiểm
-python scripts/tools/merge_bronze.py fcst_nwp.zip --dry-run && python scripts/tools/merge_bronze.py fcst_nwp.zip
-python scripts/bronze_stats.py openmeteo
+python -m rainfall.tools.merge_bronze fcst_nwp.zip --dry-run && python -m rainfall.tools.merge_bronze fcst_nwp.zip
+python -m rainfall.batch.bronze_stats openmeteo
 
 # đo tài nguyên của một job streaming
-python scripts/tools/docker_stats.py run --out logs/job_obs_stats.log -- \
-  docker compose exec -T spark /app/spark-submit-obs-rain.sh --trigger available-now
+python -m rainfall.tools.docker_stats run --out logs/job_obs_stats.log -- \
+  docker compose exec -T spark /app/ops/spark-submit-obs-rain.sh --trigger available-now
 
 # sau khi huấn luyện lại
-python scripts/train_model.py && python scripts/tools/model_test_metrics.py
+python -m rainfall.model.train_model && python -m rainfall.tools.model_test_metrics
 
 # ảnh docs/figures/dashboard_map.png (dashboard đang chạy ở cổng 8501)
 pip install playwright pillow && playwright install --with-deps chromium     # một lần, không có trong requirements.txt
-python scripts/tools/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
+python -m rainfall.tools.dashboard_screenshot --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
   --crop map --tooltip --out docs/figures/dashboard_map.png
 ```
 
@@ -653,11 +653,11 @@ có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `docs/figures/
 Server (Linux, i3-3217U 4 luồng, 5,8 GB RAM, dùng chung với dự án khác) là **bản dữ liệu chính**; trên đó chỉ có
 `~/projects/rainfall-forecast-calibration/{data,models,.env}`, không có code. Code ở máy local, đóng vào image khi build.
 
-### 12.1 Điều khiển: `scripts/remote.sh` (Git Bash, từ máy local)
+### 12.1 Điều khiển: `ops/remote.sh` (Git Bash, từ máy local)
 
 | Lệnh | Việc |
 |---|---|
-| `build` | gửi mã nguồn qua ssh (bỏ `data/`, `models/`, `.git`, `.venv`) → image `rf-spark:local` (`docker/Dockerfile.spark`), `rf-py:local` (`docker/Dockerfile.py`, Python 3.12). Sửa code xong phải build lại |
+| `build` | gửi mã nguồn qua ssh (bỏ `data/`, `models/`, `.git`, `.venv`) → image `rf-spark:local` (`ops/docker/Dockerfile.spark`), `rf-py:local` (`ops/docker/Dockerfile.py`, Python 3.12). Sửa code xong phải build lại |
 | `up` / `down` / `ps` / `logs` | `docker-compose.yml` gửi qua stdin, đường dẫn `./data` tính theo thư mục project trên server |
 | `py <script> …` | chạy script Python trong container `py` (thay cho `.venv` local) |
 | `spark <cmd> …` | chạy trong `rf-spark`, giữ khóa `/tmp/rf-cycle.lock` (không chạy chồng với chu kỳ cron) |
@@ -683,7 +683,7 @@ Không chạy script bằng `.venv` local: chúng đọc/ghi `data/` local (bả
 | Đồng bộ Postgres | ngay sau Spark trong cùng dòng cron | tạm thời, < 1 s khi không đổi |
 
 `streaming_cycle.py` gọi `run()` của chính ba job (đã tách `parse_args` / `run`, cấu hình SparkSession chung ở
-`scripts/spark_common.py`), nên kết quả giống hệt chạy riêng; kiểm 2026-11-23: replay 29/9–1/10 qua một chu kỳ →
+`rainfall.common.spark_common`), nên kết quả giống hệt chạy riêng; kiểm 2026-11-23: replay 29/9–1/10 qua một chu kỳ →
 `verify_streaming_vs_gold` 13/13, `verify_serving` 10/10 PASS. Mỗi chu kỳ ghi một dòng `data/logs/cycle.jsonl`; log đầy đủ ở
 `data/logs/{cycle,sync,openmeteo}.log` (cắt còn 20 000 dòng mỗi Chủ nhật). Bước lỗi → thoát mã 1, chu kỳ sau chạy tiếp từ
 checkpoint; Kafka giữ bản ghi 7 ngày (`obs.rain`) / 30 ngày (`fcst.nwp`). `SPARK_DRIVER_MEMORY` (mặc định `1g`) đổi heap driver.
@@ -691,7 +691,7 @@ checkpoint; Kafka giữ bản ghi 7 ngày (`obs.rain`) / 30 ngày (`fcst.nwp`). 
 ### 12.3 Lớp phục vụ Postgres
 
 Postgres 16 có sẵn trên server (stack `databases`, `127.0.0.1:5432`), database riêng `rainfall`. Delta vẫn là bản chính;
-`scripts/sync_postgres.py` đẩy các bảng nhỏ sang schema `serving` (schema `web` để dành cho web):
+`rainfall.serving.sync_postgres` đẩy các bảng nhỏ sang schema `serving` (schema `web` để dành cho web):
 
 | Bảng | Nguồn | Khóa chính |
 |---|---|---|
@@ -705,13 +705,13 @@ Postgres 16 có sẵn trên server (stack `databases`, `127.0.0.1:5432`), databa
 
 Đồng bộ = thay nguyên partition tháng có file thêm/bớt giữa phiên bản đã đồng bộ và phiên bản hiện tại (DELETE + COPY trong một
 transaction): đúng cả khi job xóa dòng (`gold.scores`), không cần Change Data Feed, chạy lại không trùng. Bảng tạo theo schema
-Delta; cột mới → `ALTER TABLE ADD COLUMN`. `rf_reader` chỉ `SELECT` (cho web). Kiểm: `remote.sh py scripts/verify_postgres.py`
+Delta; cột mới → `ALTER TABLE ADD COLUMN`. `rf_reader` chỉ `SELECT` (cho web). Kiểm: `remote.sh py rainfall.verify.verify_postgres`
 (số dòng, số dòng theo tháng, tổng các cột số, `sync_state`, quyền `rf_reader`) — 2026-11-23: 26/26 PASS.
 
-### 12.4 QC trực tuyến (`scripts/obs_qc.py`, từ 2026-11-23)
+### 12.4 QC trực tuyến (`rainfall.streaming.obs_qc`, từ 2026-11-23)
 
 Chạy trong job `streaming_obs_rain.py` sau mỗi micro-batch (không tốn RAM thường trực; ~+5 s/lô), **chỉ gắn cờ**, không đổi
-silver/gold/nhãn. Ngưỡng ở `scripts/qc_rules.py`. Ghi Delta `silver/obs_qc` (khóa `station_id, check, window_start`), topic
+silver/gold/nhãn. Ngưỡng ở `rainfall.common.qc_rules`. Ghi Delta `silver/obs_qc` (khóa `station_id, check, window_start`), topic
 `obs.qc`, Postgres `serving.qc`.
 
 | check | điều kiện |
@@ -724,11 +724,11 @@ silver/gold/nhãn. Ngưỡng ở `scripts/qc_rules.py`. Ghi Delta `silver/obs_qc
 Mỗi lô tính lại các ngày bị chạm cộng ngày liền trước, trên dữ liệu ± 1 ngày, rồi xóa + ghi lại (idempotent, tất định).
 Bản đầu định nghĩa `gap` theo hai mốc liên tiếp → bỏ sót khoảng trống > 1 ngày (ngày bắt đầu không nằm trong ngày bị chạm khi
 trạm báo lại); đã đổi sang định nghĩa theo ngày. Tính lại sau khi đổi quy tắc, không cần replay:
-`remote.sh spark sh -c 'SPARK_APP=/app/obs_qc.py /app/spark-submit-obs-rain.sh --start … --end …'`.
-Kiểm: `scripts/verify_qc.py` (DuckDB trên silver batch, độc lập với Spark) — 2026-09-02 → 2026-11-21: stuck 8, spike 0,
+`remote.sh spark sh -c 'SPARK_APP=/app/src/rainfall/streaming/obs_qc.py /app/ops/spark-submit-obs-rain.sh --start … --end …'`.
+Kiểm: `rainfall.verify.verify_qc` (DuckDB trên silver batch, độc lập với Spark) — 2026-09-02 → 2026-11-21: stuck 8, spike 0,
 gap 82, spatial 1, 8/8 PASS.
 
-### 12.5 Cảnh báo mưa lớn (`scripts/alert_heavy_rain.py`, service `rf-alert`)
+### 12.5 Cảnh báo mưa lớn (`rainfall.serving.alert_heavy_rain`, service `rf-alert`)
 
 Consumer Python thường trực đọc `obs.rain` → topic `alerts.rain` + `serving.alert` (ghi trực tiếp, `ON CONFLICT DO NOTHING`).
 Quy tắc ở `config/alerts.json`: `heavy` = tổng 60 phút ≥ 30 mm, `very_heavy` = tổng 180 phút ≥ 70 mm; một cảnh báo cho mỗi
@@ -739,19 +739,19 @@ lại 3 giờ gần nhất theo timestamp Kafka.
 RAM: mặc định librdkafka tải trước `queued.min.messages` = 100 000 message/partition → ~150 MB, chạm `mem_limit` 128m khi
 đọc lại một đợt replay; với `queued.min.messages` 1000, `queued.max.messages.kbytes` 1024, fetch 1 MB, lô 100 → ~58 MB.
 
-Kiểm: `scripts/verify_alerts.py --check-db` — engine (đường `--from-bronze`) = SQL độc lập (DuckDB, window function) và
+Kiểm: `rainfall.verify.verify_alerts --check-db` — engine (đường `--from-bronze`) = SQL độc lập (DuckDB, window function) và
 `serving.alert` của consumer ⊆ engine. 2026-08-31 → 2026-11-23: heavy 361, very_heavy 72, 5/5 PASS.
 
 RAM lúc rảnh sau 12.4–12.5 (2026-11-23): Kafka ~270 MB, producer ~37 MB, `rf-alert` ~58 MB, Spark ~0 → **~365 MB**.
 
 ### 12.6 Bloom filter khử trùng lặp ở producer NEA (2026-11-23)
 
-`scripts/bloom.py` (Bloom filter + bản xoay vòng 2 thế hệ) là tầng lọc đầu của `Dedup` trong `scripts/produce_nea_live.py`:
+`rainfall.common.bloom` (Bloom filter + bản xoay vòng 2 thế hệ) là tầng lọc đầu của `Dedup` trong `rainfall.ingest.produce_nea_live`:
 khóa `trạm|mốc|giá trị`; "chưa thấy" → chắc chắn mới, gửi không cần tra cache; "có thể đã thấy" → tra cache 2,5 giờ
 (giữ để phát hiện bản ghi NEA sửa giá trị). Kích thước n = 5 000, p = 0,1 % → m = 71 888 bit (~9 KB), k = 10; xoay mỗi
 2,5 giờ (= cửa sổ cache) nên Bloom không bao giờ quên một khóa cache còn giữ → kết quả gửi giống hệt chỉ dùng cache.
 
-Kiểm thử `scripts/remote.sh py scripts/test_bloom.py` (5/5 PASS): không âm tính giả; dương tính giả đo 0,0985 % (thiết kế
+Kiểm thử `ops/remote.sh py scripts/test_bloom.py` (5/5 PASS): không âm tính giả; dương tính giả đo 0,0985 % (thiết kế
 0,1 %); 24 giờ poll mô phỏng gửi giống hệt bản chỉ cache, kể cả Bloom cố tình quá nhỏ (23 090 dương tính giả). Log mỗi poll
 in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM producer không đổi (~35 MB).
 
@@ -764,20 +764,20 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   mean/max, gió vector u/v → hướng độ + 8 cung + độ ổn định, số phút mỗi biến, is_complete ≥ 90 %, chốt 06:00 D+1).
   Live: ~1 600 bản ghi/chu kỳ, ~30 s. Đồng bộ Postgres: `serving.met_hourly`, `serving.met_daily`.
 - Replay từ response thô: `replay_to_kafka.py --source met-raw --start D1 --end D2` (đọc data/raw/nea/met).
-- Kiểm chứng `scripts/remote.sh py scripts/verify_met.py --raw-dir data/raw/nea/met`: 10/10 PASS cho 20–23/11
+- Kiểm chứng `ops/remote.sh py scripts/verify_met.py --raw-dir data/raw/nea/met`: 10/10 PASS cho 20–23/11
   (294 342 khóa silver; gold giờ 1 403, ngày 92 khớp từng cột; silver khớp response thô API ở 292 729 điểm).
 - Chưa đưa vào mô hình: feature met (gió ngày, ẩm, nhiệt) để dành cho 6.2 khi có đủ lịch sử (backfill met 2017+).
 
 ### 12.8 Dự báo NEA 24 giờ / 4 ngày làm nguồn so sánh (2026-11-23)
 
-- `scripts/collect_nea_forecast.py --kafka` (cron phút 12 mỗi giờ; ngày hôm qua và hôm nay) → topic `fcst.nea`; backfill
-  `--start/--end` (đã chạy 2026-08-25 → 11-23). Chuẩn hóa ở `scripts/nea_forecast.py`.
-- Bước `nea` của chu kỳ (`scripts/streaming_fcst_nea.py`): bronze → silver → gold/fcst_nea_daily: lần phát hành muộn nhất
+- `rainfall.ingest.collect_nea_forecast --kafka` (cron phút 12 mỗi giờ; ngày hôm qua và hôm nay) → topic `fcst.nea`; backfill
+  `--start/--end` (đã chạy 2026-08-25 → 11-23). Chuẩn hóa ở `rainfall.common.nea_forecast`.
+- Bước `nea` của chu kỳ (`rainfall.streaming.streaming_fcst_nea`): bronze → silver → gold/fcst_nea_daily: lần phát hành muộn nhất
   trước 08:00 SGT (4 ngày, cùng mốc với cal-v1) hoặc 18:00 SGT (24h cho ngày mai — NEA có thêm ~10 giờ thông tin), ngày mục
   tiêu phủ ≥ 12 giờ, p_ge_1 ∈ {0, 1}. Chấm điểm trong `streaming_serve_score.py` (source `nea_4d`, `nea_24h`; trạm nhận
   vùng gần nhất); query `score_nea` chấm lại khi dự báo NEA đến sau nhãn. Postgres: `serving.nea_forecast`, điểm trong
   `serving.score`/`skill_rolling`.
-- Kiểm chứng `scripts/remote.sh py scripts/verify_nea.py --start 2026-08-25 --end 2026-11-22`: 6/6 PASS (gold 450 + 360 khóa,
+- Kiểm chứng `ops/remote.sh py rainfall.verify.verify_nea --start 2026-08-25 --end 2026-11-22`: 6/6 PASS (gold 450 + 360 khóa,
   37 839 điểm khớp bản tính lại từ JSON thô). Kỹ năng 26/8–22/11 trên cùng khóa:
 
   | nguồn | hạn | NEA báo mưa | NEA đúng | Brier NEA | BSS NEA | Brier cal-v1 | BSS cal-v1 |

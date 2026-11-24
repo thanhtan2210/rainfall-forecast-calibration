@@ -208,7 +208,7 @@ Nét đứt = sau MVP.
   - `429`: chờ rồi thử lại, backoff lũy thừa có jitter (3, 6, 12, 24 s…, tối đa ~60 s), dùng
     `Retry-After` nếu có (response đã thấy không có header này).
   - `403`: data.gov.sg (Cloudflare) chặn User-Agent mặc định của Python `urllib` — đo được
-    2026-10-25. Producer **phải** đặt `User-Agent` riêng (như `scripts/check_nea_rainfall.py`).
+    2026-10-25. Producer **phải** đặt `User-Agent` riêng (như `rainfall.ingest.check_nea_rainfall`).
   - `5xx`/timeout: retry như 429; quá N lần thì bỏ lượt, lượt poll sau (60 s) tự lấp lại vì cửa
     sổ chồng lấn 2 giờ.
 - Phân trang: `paginationToken` (vd. `"b2Zmc2V0PTI1"` = base64 `offset=25`). Live chỉ cần trang 1.
@@ -309,7 +309,7 @@ lịch sử, 89–90 trạm/ngày hiện nay — `data_sources.md`).
 
 | Tầng | Bảng | Khóa | Partition | Nội dung / phép biến đổi |
 |---|---|---|---|---|
-| bronze | `bronze.obs_rain` | (không; append) | `event_date_sgt` (ngày SGT của `event_time`) | bản ghi chuẩn hóa mục 1.3. Khi có Kafka thêm `kafka_topic/partition/offset/timestamp`. Backfill hiện ghi **trực tiếp** (chưa qua Kafka) từng ngày một Parquet `part-0000.parquet`, nên chạy lại một ngày là ghi đè nguyên ngày (idempotent); `scripts/backfill_nea_rainfall.py` |
+| bronze | `bronze.obs_rain` | (không; append) | `event_date_sgt` (ngày SGT của `event_time`) | bản ghi chuẩn hóa mục 1.3. Khi có Kafka thêm `kafka_topic/partition/offset/timestamp`. Backfill hiện ghi **trực tiếp** (chưa qua Kafka) từng ngày một Parquet `part-0000.parquet`, nên chạy lại một ngày là ghi đè nguyên ngày (idempotent); `rainfall.ingest.backfill_nea_rainfall` |
 | silver | `silver.obs_rain_5min` | `(station_id, event_time)` | `event_month` (yyyy-MM SGT) | dedup, MERGE; cột QC: `qc_negative`, `qc_spike` (> 50 mm/5'), `qc_stuck` (cùng giá trị > 0 lặp ≥ 12 mốc), `revision_count`, `first_ingest_time`, `last_ingest_time` |
 | silver | `silver.obs_rain_hourly` | `(station_id, hour_start_sgt)` | `event_month` | tổng 12 mốc 5' (khoảng đầu giờ…cuối giờ); `n_readings` (≤ 12), `n_qc_fail` |
 | gold | `gold.obs_rain_daily` | `(station_id, day_sgt)` | `month` | tổng 288 mốc của ngày SGT; `n_readings`, `completeness = n/288`, `max_5min_mm`, `wet_hours`, `is_final`, `finalized_time`, `is_label_valid`, `revision_count`. **Đáp án** (Q3): chỉ dùng khi `is_label_valid` (`n_readings ≥ 274`, tức ≥ 95%, theo trạm × ngày) |
@@ -337,7 +337,7 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
        độ gió) chưa kiểm vì cùng collection; nếu muốn dùng nút này phải kiểm lại.
      - **(ii) API theo ngày** cho phần (i) không phủ hoặc không khớp: `GET ...?date=YYYY-MM-DD`
        theo trang, header `x-api-key` lấy từ biến môi trường `DATA_GOV_SG_API_KEY` (như
-       `scripts/check_nea_rainfall.py`), lưu nguyên response vào
+       `rainfall.ingest.check_nea_rainfall`), lưu nguyên response vào
        `data/raw/nea/rainfall/date=YYYY-MM-DD/page-NNNN.json` + `_complete`. 404 code 17 → ghi
        `_empty`. Tốc độ đo được không key: ~30 s/ngày → ~30 giờ cho ~3 600 ngày; có key thì
        nhanh hơn, hạn mức chưa đo (#4).
@@ -370,7 +370,7 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   vào ô), không phải tâm ô: đo 2026-10-26 cho thấy tâm ô biển (1.25, 103.75) của ECMWF IFS/AIFS
   được Open-Meteo trả về ô khác (1.5, 103.75) do chọn ô đất liền gần nhất. Script kiểm tọa độ
   API trả về đúng ô mong đợi (22/24 ô gọi được bằng tâm ô, 24/24 bằng tọa độ trạm).
-- **Biến backfill** (`scripts/backfill_openmeteo_previous_runs.py`): `precipitation` (mm),
+- **Biến backfill** (`rainfall.ingest.backfill_openmeteo_previous_runs`): `precipitation` (mm),
   `wind_speed_10m` (m/s, `wind_speed_unit=ms`), `wind_direction_10m` (°), mỗi biến với `previous_day0..7`
   (24 biến/request). **`wind_u_10m`, `wind_v_10m` được tính** từ tốc độ + hướng cùng (ô, giờ, N):
   `u = −s·sin θ`, `v = −s·cos θ`, vì API không có `wind_u_component_10m_previous_dayN` (trả 400).
@@ -384,7 +384,7 @@ dòng 5 phút (bronze JSON ~15–25 GB nếu giữ 281 B/bản ghi; Delta/Parque
   AIFS 4 × 21 vì dữ liệu từ 2025-02), mỗi request ~3–8 giây, chưa gặp 429 trong lần chạy thử.
 - **`previous_dayN` gán lần chạy thế nào — đã kiểm chứng cho cả 5 mô hình** (2026-10-25: so khớp
   từng giờ có mưa > 0 của Previous Runs với từng lần chạy lấy từ Single Runs API, 12 ngày
-  2026-10-10 → 2026-10-21, N = 0..7; `python scripts/check_openmeteo_previous_runs.py --model <m>
+  2026-10-10 → 2026-10-21, N = 0..7; `python -m rainfall.ingest.check_openmeteo_previous_runs --model <m>
   --start 2026-10-10 --end 2026-10-21`):
 
   **Quy tắc A — chỉ để giải thích dữ liệu, không dùng để tính `issue_time`** (xem "Hai quy tắc" bên dưới):
@@ -690,7 +690,7 @@ gọn; giữ để bản ghi tự mô tả.
 
 ### 3.6 Cài đặt producer live (2026-10-27)
 
-`scripts/collect_openmeteo_live.py` là producer đầu tiên của `fcst.nwp`/`fcst.nwp.runs`. Mỗi lượt: đọc `meta.json` của 5 mô hình
+`rainfall.ingest.collect_openmeteo_live` là producer đầu tiên của `fcst.nwp`/`fcst.nwp.runs`. Mỗi lượt: đọc `meta.json` của 5 mô hình
 (`ecmwf_ifs025`, `ecmwf_aifs025_single`, `ncep_gfs013` cho `gfs_seamless`, `cmc_gem_gdps_15km` cho `gem_global`, `jma_gsm` cho
 `jma_seamless` — hai tên cuối là suy đoán theo lưới ô, câu hỏi mở #7) → với các chu kỳ từ lần chạy mới nhất lùi về 48 giờ
 (bước = `update_interval_seconds`) chưa có file thì tải đúng lần chạy đó bằng Single Runs (`run=<init_time>`, mưa + tốc độ/hướng
@@ -898,11 +898,11 @@ Spark SQL được). Chạy lần lượt (cần `.venv`, xem `requirements.txt`
 
 | Bước | Script | Đọc | Ghi |
 |---|---|---|---|
-| NEA | `scripts/transform_obs_rain.py` | `bronze/obs_rain` | `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily` |
-| Dự báo | `scripts/transform_fcst_nwp.py` | `bronze/fcst_nwp` | `silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily` |
-| Ánh xạ | `scripts/build_station_cell_map.py` | `bronze/ref_stations` + Open-Meteo | `gold/station_cell_map` |
-| Ghép | `scripts/build_training_set.py` | các bảng gold + `silver/obs_rain_hourly` | `gold/training_set` |
-| Kiểm | `scripts/verify_gold.py` | tất cả + JSON thô NEA + bronze | (in PASS/FAIL) |
+| NEA | `rainfall.batch.transform_obs_rain` | `bronze/obs_rain` | `silver/obs_rain_5min`, `silver/obs_rain_hourly`, `gold/obs_rain_daily` |
+| Dự báo | `rainfall.batch.transform_fcst_nwp` | `bronze/fcst_nwp` | `silver/fcst_nwp_hourly`, `gold/fcst_nwp_daily` |
+| Ánh xạ | `rainfall.batch.build_station_cell_map` | `bronze/ref_stations` + Open-Meteo | `gold/station_cell_map` |
+| Ghép | `rainfall.batch.build_training_set` | các bảng gold + `silver/obs_rain_hourly` | `gold/training_set` |
+| Kiểm | `rainfall.verify.verify_gold` | tất cả + JSON thô NEA + bronze | (in PASS/FAIL) |
 
 **Khác thiết kế ở các mục trên** (có chủ ý, chưa phải Delta):
 - Ghi Parquet, ghi đè theo phân vùng thay cho MERGE; `revision_count`/`finalized_time` của `gold.obs_rain_daily` vẫn
@@ -949,7 +949,7 @@ kết thúc ở I + 184 h, vượt xa. Đây không phải do tính bảo thủ 
 - **Bỏ** phương án phát hành 20:00 SGT; giữ phát hành 08:00 SGT, L = 12 giờ (Q1).
 
 **Kiểm tra Single Runs có đủ hạn tới hết ngày thứ 7 (2026-10-27).** Ngày thứ 7 kết thúc lúc 24:00 SGT, cách lần chạy 12Z
-ngày trước phát hành 196 giờ. `scripts/check_single_runs_coverage.py` gọi Single Runs cho lần chạy 12Z của mỗi ngày
+ngày trước phát hành 196 giờ. `rainfall.ingest.check_single_runs_coverage` gọi Single Runs cho lần chạy 12Z của mỗi ngày
 2026-04-15 → 2026-10-25 (194 ngày), một ô đại diện cho mỗi mô hình (ô nhiều trạm nhất), forecast_days = 16, và đếm giờ
 `null` trong lead 1…196:
 
@@ -969,7 +969,7 @@ GEM chỉ ~2.3 tháng (và thiếu 127 ngày đầu của khoảng quét) → h�
 phương pháp đơn giản vì thế là hợp lý. Việc quét chỉ kiểm lần chạy 12Z ở một ô mỗi mô hình. Mỗi lần chạy mới nên được
 lưu lại ngay khi có (luồng 3), vì không biết Open-Meteo giữ Single Runs bao lâu.
 
-### 9.2 Kết quả kiểm thử (`scripts/verify_gold.py`, 2026-10-27: 47 PASS, 0 FAIL)
+### 9.2 Kết quả kiểm thử (`rainfall.verify.verify_gold`, 2026-10-27: 47 PASS, 0 FAIL)
 
 Dữ liệu lúc kiểm: NEA bronze 2016-12-02 → 2017-04-26 và 2024-01-26 → 2024-03-04 (backfill đang chạy), Open-Meteo đủ; bộ huấn luyện
 14 046 dòng, 63 trạm, ngày phát hành 2024-01-20 → 2024-03-02.

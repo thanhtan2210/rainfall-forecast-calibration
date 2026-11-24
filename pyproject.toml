@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rainfall"
+version = "0.1.0"
+description = "Hiệu chỉnh dự báo mưa trạm Singapore: Kafka → Spark → Delta → Postgres, mô hình MOS, chấm điểm, kiểm chứng"
+requires-python = ">=3.12"
+# Phiên bản ghim nằm ở requirements.txt (lockfile, kèm ghi chú vì sao ghim); ở đây chỉ khai báo tên.
+dependencies = ["numpy", "scikit-learn", "scipy", "pyarrow", "duckdb", "deltalake", "confluent-kafka", "pandas",
+                "matplotlib", "tzdata", "psycopg[binary]"]
+
+[project.optional-dependencies]
+dashboard = ["streamlit"]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741", "B008", "UP007"]

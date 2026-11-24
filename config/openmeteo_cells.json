@@ -1,5 +1,5 @@
 {
- "_comment": "24 ô lưới (mô hình × ô) phủ các trạm NEA; req_lat/req_lon = tọa độ trạm đại diện dùng để gọi API (xem scripts/backfill_openmeteo_previous_runs.py). Sinh bằng collect_openmeteo_live.py --write-cells-config.",
+ "_comment": "24 ô lưới (mô hình × ô) phủ các trạm NEA; req_lat/req_lon = tọa độ trạm đại diện dùng để gọi API (xem rainfall.ingest.backfill_openmeteo_previous_runs). Sinh bằng collect_openmeteo_live.py --write-cells-config.",
  "cells": {
   "ecmwf_ifs025": [
    {

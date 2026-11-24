@@ -1,6 +1,6 @@
 -- Lớp phục vụ trên Postgres (database `rainfall`), chạy bởi rf_writer; chạy lại nhiều lần an toàn.
 -- Bản chính vẫn là Delta (data/delta); các bảng dữ liệu (obs_daily, forecast, score, skill_rolling) do
--- scripts/sync_postgres.py tạo theo schema Delta và thay theo partition tháng. Ở đây chỉ có schema, quyền và bảng phụ.
+-- rainfall.serving.sync_postgres tạo theo schema Delta và thay theo partition tháng. Ở đây chỉ có schema, quyền và bảng phụ.
 CREATE SCHEMA IF NOT EXISTS serving;
 CREATE SCHEMA IF NOT EXISTS web;                -- để dành cho phần web
 
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS serving.dim_station (
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
 
--- Một dòng cho mỗi chu kỳ (data/logs/cycle.jsonl của scripts/streaming_cycle.py) và mỗi lần đồng bộ.
+-- Một dòng cho mỗi chu kỳ (data/logs/cycle.jsonl của rainfall.streaming.streaming_cycle) và mỗi lần đồng bộ.
 CREATE TABLE IF NOT EXISTS serving.pipeline_run (
     started  timestamptz NOT NULL,
     kind     text NOT NULL,                    -- 'cycle' | 'sync'
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS serving.pipeline_run (
     PRIMARY KEY (kind, started)
 );
 
--- Cảnh báo mưa lớn (scripts/alert_heavy_rain.py ghi trực tiếp, không qua Delta). Một dòng cho mỗi (trạm, mức, đợt mưa).
+-- Cảnh báo mưa lớn (rainfall.serving.alert_heavy_rain ghi trực tiếp, không qua Delta). Một dòng cho mỗi (trạm, mức, đợt mưa).
 CREATE TABLE IF NOT EXISTS serving.alert (
     station_id    text NOT NULL,
     level         text NOT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS serving.alert (
 );
 CREATE INDEX IF NOT EXISTS alert_event_time ON serving.alert (event_time);
 
--- Cụm trạm theo chế độ mưa (scripts/station_clusters.py → data/gold/station_cluster); thay toàn bộ mỗi lần đồng bộ.
+-- Cụm trạm theo chế độ mưa (rainfall.model.station_clusters → data/gold/station_cluster); thay toàn bộ mỗi lần đồng bộ.
 CREATE TABLE IF NOT EXISTS serving.station_cluster (
     station_id   text PRIMARY KEY,
     cluster      integer NOT NULL,
