@@ -61,7 +61,40 @@
 
 html, body { background: var(--page); color: var(--ink); }
 body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.card { background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--border); border-radius: 16px;
+  backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(15, 30, 60, 0.18); }
+.glass { background: color-mix(in srgb, var(--surface) 72%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* Bầu trời nền theo thời tiết (layout đặt body[data-sky] = <trạng thái>-<day|night>): gradient từ đỉnh, nhạt dần về --page.
+   Sáng: trời nhạt để chữ màu --ink đặt trực tiếp trên nền vẫn đủ tương phản; tối: trời sẫm. */
+body[data-sky] {
+  background: radial-gradient(1200px 500px at 85% -120px, var(--sky-glow, transparent), transparent 70%),
+              linear-gradient(180deg, var(--sky-top, var(--page)) 0, var(--sky-mid, var(--page)) 380px, var(--page) 1100px);
+  background-attachment: fixed;
+}
+body[data-sky="dry-day"]      { --sky-top: #ffd9a6; --sky-mid: #fdeedb; --sky-glow: rgba(255, 196, 92, 0.55); }
+body[data-sky="showers-day"]  { --sky-top: #b9d8f2; --sky-mid: #e4eff8; --sky-glow: rgba(255, 214, 120, 0.35); }
+body[data-sky="rain-day"]     { --sky-top: #a3bbd4; --sky-mid: #dde6ef; --sky-glow: rgba(255, 255, 255, 0.35); }
+body[data-sky="storm-day"]    { --sky-top: #a9a6c8; --sky-mid: #e1e0ee; --sky-glow: rgba(255, 226, 122, 0.25); }
+body[data-sky$="-night"]      { --sky-top: #bcc2e4; --sky-mid: #e6e8f4; --sky-glow: rgba(244, 241, 222, 0.6); }
+body[data-sky="rain-night"], body[data-sky="storm-night"] { --sky-top: #a9b0cc; --sky-mid: #e0e3ee; --sky-glow: transparent; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) body[data-sky="dry-day"]     { --sky-top: #3b2a1c; --sky-mid: #1d1a1f; --sky-glow: rgba(240, 146, 63, 0.28); }
+  :root:where(:not([data-theme="light"])) body[data-sky="showers-day"] { --sky-top: #16314b; --sky-mid: #111a2a; --sky-glow: rgba(143, 188, 212, 0.18); }
+  :root:where(:not([data-theme="light"])) body[data-sky="rain-day"]    { --sky-top: #1a2d44; --sky-mid: #101828; --sky-glow: transparent; }
+  :root:where(:not([data-theme="light"])) body[data-sky="storm-day"]   { --sky-top: #24223d; --sky-mid: #121426; --sky-glow: rgba(255, 226, 122, 0.08); }
+  :root:where(:not([data-theme="light"])) body[data-sky$="-night"]     { --sky-top: #141c3a; --sky-mid: #0f1424; --sky-glow: rgba(244, 241, 222, 0.10); }
+  :root:where(:not([data-theme="light"])) body[data-sky="rain-night"],
+  :root:where(:not([data-theme="light"])) body[data-sky="storm-night"] { --sky-top: #111a2b; --sky-mid: #0e1320; --sky-glow: transparent; }
+}
+:root[data-theme="dark"] body[data-sky="dry-day"]     { --sky-top: #3b2a1c; --sky-mid: #1d1a1f; --sky-glow: rgba(240, 146, 63, 0.28); }
+:root[data-theme="dark"] body[data-sky="showers-day"] { --sky-top: #16314b; --sky-mid: #111a2a; --sky-glow: rgba(143, 188, 212, 0.18); }
+:root[data-theme="dark"] body[data-sky="rain-day"]    { --sky-top: #1a2d44; --sky-mid: #101828; --sky-glow: transparent; }
+:root[data-theme="dark"] body[data-sky="storm-day"]   { --sky-top: #24223d; --sky-mid: #121426; --sky-glow: rgba(255, 226, 122, 0.08); }
+:root[data-theme="dark"] body[data-sky$="-night"]     { --sky-top: #141c3a; --sky-mid: #0f1424; --sky-glow: rgba(244, 241, 222, 0.10); }
+:root[data-theme="dark"] body[data-sky="rain-night"],
+:root[data-theme="dark"] body[data-sky="storm-night"] { --sky-top: #111a2b; --sky-mid: #0e1320; --sky-glow: transparent; }
 .hero-text { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
 .maplibregl-popup-content { background: var(--surface) !important; color: var(--ink); border-radius: 8px !important; }
 .maplibregl-popup-tip { display: none; }

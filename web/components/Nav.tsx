@@ -13,7 +13,7 @@ export default function Nav() {
   const locale = useLocale();
   const path = usePathname();
   return (
-    <header className="border-b border-line bg-surface">
+    <header className="glass sticky top-0 z-20 border-b border-line">
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-4 py-2 text-sm">
         <Link href="/" className="mr-3 font-semibold text-ink">☂ {t("brand")}</Link>
         {PAGES.map((p) => {
