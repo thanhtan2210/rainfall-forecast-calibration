@@ -24,7 +24,7 @@ import json
 import os
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -182,7 +182,7 @@ def main() -> int:
     if not args.dsn:
         sys.exit("LỖI: thiếu RF_PG_DSN (file .env trên server; ops/remote.sh pg-setup)")
     data = Path(args.data_dir)
-    t0, started = time.time(), datetime.now(UTC)
+    t0, started = time.time(), datetime.now(timezone.utc)
     detail, status = {}, "ok"
     with psycopg.connect(args.dsn) as conn:
         conn.execute("SET TIME ZONE 'UTC'")

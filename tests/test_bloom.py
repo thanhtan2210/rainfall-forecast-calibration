@@ -11,7 +11,7 @@
 import json
 import random
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -45,7 +45,7 @@ def test_fp_rate():
 def test_sample_page():
     body = json.loads((ROOT / "docs/samples/nea_rainfall_date_2026-10-25_page1.json").read_text(encoding="utf-8"))
     body = body.get("response", body) if "data" not in body else body
-    now = datetime(2026, 10, 25, 14, tzinfo=UTC)
+    now = datetime(2026, 10, 25, 14, tzinfo=timezone.utc)
     d = pnl.Dedup()
     m1, _ = normalize_nea_page(body, "f1", now, "live")
     n1 = sum(d.is_new(m) for m in m1)
@@ -59,7 +59,7 @@ def test_sample_page():
 
 def simulate(dedup, seed=7):
     rnd = random.Random(seed)
-    t0 = datetime(2026, 11, 1, tzinfo=UTC)
+    t0 = datetime(2026, 11, 1, tzinfo=timezone.utc)
     stations = [f"S{i:03d}" for i in range(65)]
     truth: dict[tuple, float] = {}
     sent = []

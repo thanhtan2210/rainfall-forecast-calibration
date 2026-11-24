@@ -15,7 +15,7 @@ import json
 import sys
 import time
 import traceback
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from rainfall.common.spark_common import spark_session
@@ -25,7 +25,7 @@ STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "nea": streaming
 
 
 def now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def main() -> int:

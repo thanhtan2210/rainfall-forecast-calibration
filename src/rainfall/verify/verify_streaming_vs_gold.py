@@ -33,7 +33,7 @@ import argparse
 import io
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -52,14 +52,14 @@ def check_normalize(day: str) -> None:
     from rainfall.common.kafka_common import normalize_nea_page
     nb = backfill_nea_rainfall
     day_dir = ROOT / f"data/raw/nea/rainfall/date={day}"
-    ingest = datetime(2026, 1, 1, tzinfo=UTC)
+    ingest = datetime(2026, 1, 1, tzinfo=timezone.utc)
     obs, _, _ = nb.normalize_day(day_dir, ingest.isoformat())
     batch = {(r["station_id"], r["event_time"], r["value_mm"]) for r in obs.to_pylist()}
     live = set()
     for pf in sorted(day_dir.glob("page-*.json")):
         msgs, _ = normalize_nea_page(json.loads(pf.read_text(encoding="utf-8")), pf.stem, ingest, "live")
         for m in msgs:
-            live.add((m["station_id"], datetime.fromisoformat(m["event_time"]).astimezone(UTC), m["value_mm"]))
+            live.add((m["station_id"], datetime.fromisoformat(m["event_time"]).astimezone(timezone.utc), m["value_mm"]))
     check(f"normalize live == replay ({day})", live == batch, f"{len(live):,} và {len(batch):,} bản ghi, "
           f"chỉ ở live {len(live - batch)}, chỉ ở batch {len(batch - live)}")
 

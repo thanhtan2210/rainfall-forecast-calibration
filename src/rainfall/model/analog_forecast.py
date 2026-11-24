@@ -26,7 +26,7 @@ import argparse
 import io
 import sys
 import time
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -237,7 +237,7 @@ def live(args, data):
     an = Analog(vectors(lF[lib]), liss[lib], doy(liss[lib]), lR[lib], args)
     nn, n_fb = an.query(vectors(F), iss, doy(iss))
     fc = an.forecast(nn)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     recs = []
     for s, i, (p, mean, med, n) in zip(st, iss, fc):
         ni = B.EPOCH + timedelta(days=int(i))

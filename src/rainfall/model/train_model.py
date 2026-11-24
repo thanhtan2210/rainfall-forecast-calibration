@@ -32,7 +32,7 @@ import hashlib
 import io
 import json
 import sys
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -168,7 +168,7 @@ def main() -> None:
                  "log1p_obs_rain_<h>": "log(1 + tổng mưa silver.obs_rain_hourly h giờ kết thúc 07:00 SGT ngày phát hành); NULL → 0",
                  "obs_missing": "1 nếu một trong ba tổng obs là NULL", "lead_d_<l>": "one-hot hạn"},
              **params, "threshold_f1": float(thr), "train_end": args.train_end, "train_fingerprint": fp,
-             "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
              "sklearn_version": sklearn.__version__, "numpy_version": np.__version__,
              "source": "rainfall.model.baseline:fit_cal (lead_onehot=True), rainfall.model.train_model"}
 

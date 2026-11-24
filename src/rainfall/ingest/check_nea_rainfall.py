@@ -24,7 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from rainfall.common.paths import ROOT
@@ -109,7 +109,7 @@ def fetch_day(raw_dir: Path, day: date, api_key: str | None, sleep_s: float) -> 
     (day_dir / "_error.json").unlink(missing_ok=True)
     # Ngày hôm nay (SGT) còn đang tích lũy nên không đánh dấu hoàn tất.
     if day < datetime.now(SGT).date():
-        (day_dir / "_complete").write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+        (day_dir / "_complete").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
         return "complete"
     return "partial"
 
@@ -195,7 +195,7 @@ def analyze(raw_dir: Path) -> dict:
         }
         for sid, meta in sorted(station_meta.items())
     }
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     return {
         "generated_at": now.isoformat(),
         "source": RAINFALL_URL,

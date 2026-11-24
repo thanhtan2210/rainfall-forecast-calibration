@@ -15,7 +15,7 @@ import argparse
 import io
 import json
 import sys
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import duckdb
@@ -144,7 +144,7 @@ def main() -> int:
     best = {}
     for mo_, ce, et, val, it, iss_t, td in rows:
         for lead in range(1, 8):
-            cut = datetime.combine(td - timedelta(days=lead), datetime.min.time(), UTC).timestamp()
+            cut = datetime.combine(td - timedelta(days=lead), datetime.min.time(), timezone.utc).timestamp()
             if iss_t <= cut:
                 k = (mo_, ce, td, lead, et)
                 if k not in best or it > best[k][0]:

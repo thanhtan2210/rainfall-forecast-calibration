@@ -171,3 +171,7 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - Các script đều PASS: `verify_gold` 49/49, `verify_streaming_vs_gold` 13/13, `verify_serving` 10/10, `verify_model_versions` 9/9, `verify_nea` 6/6, `verify_postgres`, `verify_qc`, `verify_alerts`.
   - Code `serve`/`score` sau khi tách được chạy lại từ đầu vào một thư mục thử. Kết quả trùng production trên 125 297 hàng có cùng đầu vào (Δp = 0). `verify_serving` và `verify_model_versions` trên thư mục thử đều PASS.
   - Local: `pytest` 26 test (khoảng 10 s), `ruff check` sạch.
+- **Sự cố khi tổ chức lại (2026-11-24 04:45–04:52 UTC).**
+  - `ruff --fix` (luật UP017) đổi `timezone.utc` thành `datetime.UTC`, nhưng `datetime.UTC` chỉ có từ Python 3.11, còn image Spark chạy Python 3.10. Kết quả là chu kỳ Spark lỗi ngay khi import.
+  - Đã đổi lại thành `timezone.utc` và đặt `target-version = "py310"` cho ruff. Mất một chu kỳ, không mất dữ liệu.
+  - Bài học: sau mỗi lần build phải chạy thử một chu kỳ thật. Chu kỳ rỗng (không có lô mới) vẫn import đủ mọi module.
