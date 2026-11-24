@@ -52,11 +52,18 @@
    "all": "All year"
   },
   "time": "Time",
-  "day": "Day"
+  "day": "Day",
+  "region": {
+   "north": "north",
+   "south": "south",
+   "east": "east",
+   "west": "west",
+   "central": "centre"
+  }
  },
  "home": {
   "title": "Rain in Singapore today",
-  "rainingNow": "Raining at {n} / {total} stations",
+  "rainingNow": "Rain in the past hour at {n} / {total} stations",
   "dryNow": "No station has recorded rain in the past hour",
   "likelyToday": "{p} of stations likely to get ≥ 1 mm on {day}",
   "next7": "Next 7 days (island average)",
@@ -65,7 +72,20 @@
   "mapNow": "Rain in the past hour",
   "openNow": "Open the live rain map →",
   "openForecast": "Open the forecast map →",
-  "wettestToday": "Wettest since 00:00"
+  "wettestToday": "Wettest since 00:00",
+  "state": {
+   "dry": "Dry",
+   "showers": "Scattered showers this past hour",
+   "rain": "Rain in many areas this past hour",
+   "storm": "Heavy rain"
+  },
+  "rainingIn": "mostly in the {regions}",
+  "avgToday": "Avg rain since 00:00",
+  "wettestNow": "Wettest station",
+  "peakHour": "Wettest hour (24 h)",
+  "last24h": "Island-wide rain, past 24 hours",
+  "last24hNote": "Station average per hour (mm).",
+  "replay": "5-minute rain replay"
  },
  "now": {
   "title": "Rain now",
@@ -128,7 +148,9 @@
   "maxStation": "Wettest station",
   "clusters": "3 rainfall regions (clustered by climate and correlation)",
   "samePeriod": "same months",
-  "partialYear": "year to date"
+  "partialYear": "year to date",
+  "calendar": "Daily rain calendar (island average)",
+  "calendarNote": "Each cell is one day; darker means more rain. Hover for values."
  },
  "accuracy": {
   "title": "How good are these forecasts?",
@@ -178,5 +200,26 @@
   "auc30": "30-day AUC",
   "coverage": "Share of days with a valid label (90 days)",
   "completeness": "Forecast completeness by model and lead (30 days)"
+ },
+ "replay": {
+  "play": "Play",
+  "pause": "Pause",
+  "hours": "{n} h",
+  "wetStations": "{n} stations wet",
+  "slider": "Time"
+ },
+ "story": {
+  "monthTitle": "{month} {year} so far",
+  "wetter": "{pct} wetter than usual",
+  "drier": "{pct} drier than usual",
+  "monthNote": "Black mark: same-period average of the previous {n} years ({avg} mm). Ranked {rank} of {total} wettest years. Data up to {day}.",
+  "yearTitle": "{year} so far",
+  "wettestDay": "Wettest day (island average)",
+  "wetDays": "Days with ≥ 1 mm",
+  "longestDry": "Longest dry spell",
+  "currentDry": "Current dry streak",
+  "days": "{n} days",
+  "until": "ending {day}",
+  "more": "History and statistics →"
  }
 }

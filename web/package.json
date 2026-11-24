@@ -12,8 +12,8 @@
     "prebuild": "npm run copyworker",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:data",
-    "e2e": "playwright test --project e2e",
-    "test:data": "cross-env NODE_OPTIONS=--conditions=react-server playwright test --project data"
+    "e2e": "playwright test --project=e2e",
+    "test:data": "cross-env NODE_OPTIONS=--conditions=react-server playwright test --project=data"
   },
   "dependencies": {
     "maplibre-gl": "6.19.0",

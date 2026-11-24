@@ -1,10 +1,11 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import CalendarHeat from "@/components/CalendarHeat";
 import Legend from "@/components/Legend";
 import MonthlyChart from "@/components/MonthlyChart";
 import RainMap from "@/components/RainMap";
 import { Link } from "@/i18n/navigation";
 import { fmtDay, fmtNum, fmtPct } from "@/lib/format";
-import { historyMonthly, historyYears, stations, stationYear, wettestDays } from "@/lib/queries";
+import { historyMonthly, historyYears, islandDays, stations, stationYear, wettestDays } from "@/lib/queries";
 
 export const revalidate = 3600;
 
@@ -25,7 +26,7 @@ export default async function HistoryPage({ params, searchParams }:
   const [years, st] = await Promise.all([historyYears(), stations()]);
   const year = Number(sp.year) || years[0]?.year || new Date().getFullYear();
   const scope = sp.scope && (sp.scope === "island" || /^c:\d$/.test(sp.scope) || st.some((s) => s.station_id === sp.scope)) ? sp.scope : "island";
-  const [monthly, byStation, wettest] = await Promise.all([historyMonthly(scope), stationYear(year), wettestDays(year)]);
+  const [monthly, byStation, wettest, island] = await Promise.all([historyMonthly(scope), stationYear(year), wettestDays(year), islandDays()]);
   const mNames = Array.from({ length: 12 }, (_, i) => (locale === "vi" ? `T${i + 1}`
     : new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2020, i, 1)))));
   const yr = mNames.map((_, i) => monthly.find((r) => r.year === year && r.month === i + 1)?.rain_mm ?? null);
@@ -78,6 +79,17 @@ export default async function HistoryPage({ params, searchParams }:
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className="card p-4">
+        <h2 className="font-medium">{t("calendar")}</h2>
+        <p className="text-sm text-ink-2">{t("calendarNote")}</p>
+        <div className="mt-2 overflow-x-auto">
+          <div className="min-w-[640px]">
+            <CalendarHeat days={island} breaks={[0.5, 2, 5, 10, 20, 40]} locale={locale} monthLabels={mNames} />
+          </div>
+        </div>
+        <Legend breaks={[0.5, 2, 5, 10, 20, 40]} fmt={(x) => fmtNum(x, locale)} title="mm" />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

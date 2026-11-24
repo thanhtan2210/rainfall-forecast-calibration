@@ -162,3 +162,24 @@ export const forecastCompleteness = () =>
     FROM serving.forecast WHERE selection = 'parity' AND issue_date_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 30
       AND model_version IN (SELECT model_version FROM serving.model_registry WHERE role = 'current')
     GROUP BY lead_d ORDER BY lead_d`);
+
+// ---- trang chủ: mưa theo giờ toàn đảo, câu chuyện tháng này, phát lại 5 phút
+/** Mưa theo giờ 24 giờ qua, trung bình các trạm (hour_start_sgt: giờ SGT lưu dạng UTC). */
+export const islandHourly24 = () =>
+  query<{ h: string; mm: number; wet: number; n: number }>(`
+    SELECT hour_start_sgt AS h, avg(rain_mm) AS mm, avg((rain_mm > 0)::int)::float8 AS wet, count(*) AS n
+    FROM serving.obs_hourly
+    WHERE hour_start_sgt >= date_trunc('hour', now() AT TIME ZONE 'Asia/Singapore' - interval '23 hours') AT TIME ZONE 'UTC'
+    GROUP BY 1 HAVING count(*) >= 20 ORDER BY 1`);
+
+/** Mưa toàn đảo (trung bình trạm) theo ngày, mọi năm — lịch nhiệt và các con số "so với mọi năm". */
+export const islandDays = () =>
+  query<{ day: string; mm: number; wet: number }>(
+    "SELECT day_sgt::text AS day, mean_mm AS mm, wet_frac AS wet FROM serving.history_island_day WHERE n_stations >= 20 ORDER BY day_sgt");
+
+/** Mưa 5 phút mọi trạm trong `hours` giờ qua (phát lại trên bản đồ). */
+export const replay5min = (hours: number) =>
+  query<{ station_id: string; t: string; mm: number }>(`
+    SELECT station_id, event_time AS t, value_mm AS mm FROM serving.obs_5min
+    WHERE event_time > (SELECT max(event_time) FROM serving.obs_5min) - make_interval(hours => $1::int)
+      AND value_mm IS NOT NULL ORDER BY event_time`, [hours]);

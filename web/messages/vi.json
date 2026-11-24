@@ -52,11 +52,18 @@
    "all": "Cả năm"
   },
   "time": "Thời điểm",
-  "day": "Ngày"
+  "day": "Ngày",
+  "region": {
+   "north": "phía Bắc",
+   "south": "phía Nam",
+   "east": "phía Đông",
+   "west": "phía Tây",
+   "central": "Trung tâm"
+  }
  },
  "home": {
   "title": "Mưa ở Singapore hôm nay",
-  "rainingNow": "Đang mưa ở {n} / {total} trạm",
+  "rainingNow": "Có mưa trong 1 giờ qua ở {n} / {total} trạm",
   "dryNow": "Hiện không trạm nào ghi nhận mưa trong 1 giờ qua",
   "likelyToday": "{p} trạm có khả năng mưa ≥ 1 mm ngày {day}",
   "next7": "7 ngày tới (trung bình toàn đảo)",
@@ -65,7 +72,20 @@
   "mapNow": "Mưa 1 giờ qua",
   "openNow": "Xem bản đồ mưa hiện tại →",
   "openForecast": "Xem bản đồ dự báo →",
-  "wettestToday": "Mưa nhiều nhất từ 00:00"
+  "wettestToday": "Mưa nhiều nhất từ 00:00",
+  "state": {
+   "dry": "Trời khô ráo",
+   "showers": "Có mưa rải rác trong giờ qua",
+   "rain": "Mưa nhiều nơi trong giờ qua",
+   "storm": "Có mưa lớn"
+  },
+  "rainingIn": "nhiều nhất ở {regions}",
+  "avgToday": "Mưa TB từ 00:00",
+  "wettestNow": "Trạm mưa nhiều nhất",
+  "peakHour": "Giờ mưa to nhất (24 giờ)",
+  "last24h": "Mưa toàn đảo 24 giờ qua",
+  "last24hNote": "Trung bình các trạm theo từng giờ (mm).",
+  "replay": "Phát lại mưa 5 phút"
  },
  "now": {
   "title": "Mưa hiện tại",
@@ -128,7 +148,9 @@
   "maxStation": "Trạm cao nhất",
   "clusters": "3 vùng chế độ mưa (gom cụm theo khí hậu và tương quan)",
   "samePeriod": "cùng kỳ",
-  "partialYear": "năm chưa hết"
+  "partialYear": "năm chưa hết",
+  "calendar": "Lịch mưa từng ngày (trung bình toàn đảo)",
+  "calendarNote": "Mỗi ô là một ngày; màu càng đậm mưa càng nhiều. Rê chuột để xem số liệu."
  },
  "accuracy": {
   "title": "Dự báo này tốt đến đâu?",
@@ -178,5 +200,26 @@
   "auc30": "AUC 30 ngày",
   "coverage": "Tỷ lệ ngày có nhãn hợp lệ (90 ngày)",
   "completeness": "Độ đầy đủ dự báo theo mô hình và hạn (30 ngày)"
+ },
+ "replay": {
+  "play": "Phát",
+  "pause": "Dừng",
+  "hours": "{n} giờ",
+  "wetStations": "{n} trạm có mưa",
+  "slider": "Thời điểm"
+ },
+ "story": {
+  "monthTitle": "{month} {year} đến nay",
+  "wetter": "nhiều hơn {pct} so với mọi năm",
+  "drier": "ít hơn {pct} so với mọi năm",
+  "monthNote": "Vạch đen: trung bình cùng kỳ {n} năm trước ({avg} mm). Xếp thứ {rank}/{total} năm ẩm nhất. Số liệu tới {day}.",
+  "yearTitle": "Năm {year} đến nay",
+  "wettestDay": "Ngày mưa lớn nhất (TB toàn đảo)",
+  "wetDays": "Số ngày mưa ≥ 1 mm",
+  "longestDry": "Đợt khô dài nhất",
+  "currentDry": "Đang khô liên tiếp",
+  "days": "{n} ngày",
+  "until": "đến {day}",
+  "more": "Xem lịch sử và thống kê →"
  }
 }
