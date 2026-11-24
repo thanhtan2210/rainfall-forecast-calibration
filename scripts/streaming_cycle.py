@@ -34,7 +34,7 @@ def now() -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--steps", nargs="+", default=list(STEPS), choices=list(STEPS))
+    ap.add_argument("--steps", nargs="+", default=[s for s in STEPS if s != "met"], choices=list(STEPS))  # met: ngừng dùng từ 2026-11-24
     ap.add_argument("--log", default="/data/logs/cycle.jsonl")
     args = ap.parse_args()
 

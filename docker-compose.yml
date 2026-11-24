@@ -95,7 +95,7 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    command: ["python", "scripts/produce_nea_live.py", "--interval", "60"]
+    command: ["python", "scripts/produce_nea_live.py", "--interval", "60", "--no-met"]
     env_file:
       - path: .env
         required: false

@@ -21,8 +21,7 @@ from sync_postgres import ROOT, TABLES
 
 SUM_COLS = {"obs_daily": ["rain_mm", "n_readings"], "forecast": ["p_ge_1", "pred_mm", "pred_median_mm", "p_clim"],
             "score": ["p_ge_1", "obs_mm", "brier"], "skill_rolling": ["brier", "bss", "auc", "n"],
-            "qc": ["value", "n"], "met_hourly": ["t_mean", "ws_mean_ms", "n_t"],
-            "met_daily": ["t_mean", "rh_mean", "ws_mean_ms", "n_wind"],
+            "qc": ["value", "n"],
             "nea_forecast": ["p_ge_1", "lead_d", "hours"]}
 
 
