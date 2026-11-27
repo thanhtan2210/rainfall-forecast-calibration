@@ -275,6 +275,6 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
   `/etc/sudoers.d/rf-reboot` (systemctl reboot) đã xóa, không tạo lại.
 - Watchdog phần cứng đã bật trên server: `iTCO_wdt`, `RuntimeWatchdogSec=60`, `RebootWatchdogSec=5min`, `kernel.panic=10`
   → kernel treo hoặc panic thì máy tự khởi động lại, rồi cron `@reboot` nạp bù.
-- Cron `@reboot` (chờ 240 s) tự chạy `recover_gap`; `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
+- Cron `@reboot` (chờ 240 s) tự chạy `recover_gap` (bỏ qua nếu chu kỳ ok cuối cách < 45 phút, như sau reboot theo lịch); `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
 - `alert_heavy_rain`: `obs_latest` chỉ ghi khi `event_time` không cũ hơn → replay không đè mưa hiện tại.
 - Đã nạp bù 26–27/11: 26/11 đủ 24 giờ (86/88 trạm có nhãn hợp lệ), 27/11 đủ đến hiện tại; 2.109 dự báo phát hành 27/11.

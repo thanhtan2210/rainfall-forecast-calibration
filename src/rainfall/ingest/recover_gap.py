@@ -50,14 +50,16 @@ def main() -> None:
     data = Path(args.data_dir)
     if args.since:
         since = datetime.fromisoformat(args.since.replace("Z", "+00:00"))
+        gap_min = (now - since).total_seconds() / 60
     else:
         last = last_ok_cycle(data / "logs/cycle.jsonl")
         if last is None:
             print("không thấy chu kỳ ok nào trong cycle.jsonl — cần --since", file=sys.stderr)
             sys.exit(2)
+        # ngưỡng so với chu kỳ ok cuối (reboot theo lịch chỉ mất ~1 chu kỳ → bỏ qua); 1 giờ dự phòng chỉ để chọn ngày nạp bù
+        gap_min = (now - last).total_seconds() / 60
         since = last - timedelta(hours=1)
-    gap_min = (now - since).total_seconds() / 60
-    print(f"{now:%Y-%m-%dT%H:%MZ} khoảng mất từ {since.astimezone(UTC):%Y-%m-%dT%H:%MZ} ({gap_min:.0f} phút)", flush=True)
+    print(f"{now:%Y-%m-%dT%H:%MZ} chu kỳ ok cuối cách {gap_min:.0f} phút; nạp bù từ {since.astimezone(UTC):%Y-%m-%dT%H:%MZ}", flush=True)
     if gap_min < args.min_gap_min:
         print("ngắn hơn ngưỡng → không cần nạp bù", flush=True)
         return
