@@ -269,6 +269,7 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
 - `rainfall.ingest.recover_gap`: khoảng mất = chu kỳ ok cuối − 1 giờ → hiện tại; tải lại mưa NEA của các ngày SGT đó vào
   `data/recover/<mốc>/` (không đụng bronze lịch sử), replay `obs.rain`, rồi `refresh_previous_runs --back N`. Dự báo NEA
   của khoảng mất không lấy lại được.
+- Cron khởi động lại server 04:00 và 16:00 UTC (chờ khóa chu kỳ; cần sudoers NOPASSWD `systemctl reboot`, log `data/logs/reboot.log`).
 - Cron `@reboot` (chờ 240 s) tự chạy `recover_gap`; `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
 - `alert_heavy_rain`: `obs_latest` chỉ ghi khi `event_time` không cũ hơn → replay không đè mưa hiện tại.
 - Đã nạp bù 26–27/11: 26/11 đủ 24 giờ (86/88 trạm có nhãn hợp lệ), 27/11 đủ đến hiện tại; 2.109 dự báo phát hành 27/11.

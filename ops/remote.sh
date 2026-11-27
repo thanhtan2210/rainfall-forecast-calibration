@@ -21,6 +21,7 @@
 #   ops/remote.sh build-web | web-logs       # web Next.js (rf-web, 127.0.0.1:3100; Tailscale https://…:10000)
 #   ops/remote.sh reset                    # tạo lại sạch mọi container rainfall (chờ chu kỳ đang chạy xong)
 #   ops/remote.sh reset --reboot           # khởi động lại cả server (chờ chu kỳ; cần sudo không mật khẩu cho systemctl reboot)
+#   (cron) khởi động lại server mỗi 12 giờ, 04:00 và 16:00 UTC, chờ chu kỳ xong; cần sudoers NOPASSWD systemctl reboot
 #   ops/remote.sh recover [--since ISO]    # nạp bù sau sự cố: mưa NEA + Previous Runs của khoảng mất (cron @reboot tự chạy)
 #
 # Đổi server/thư mục: biến môi trường RF_HOST, RF_DIR (RF_DIR phải là đường dẫn tuyệt đối khi dùng install-schedule).
@@ -139,8 +140,9 @@ EOF
 20 0 * * * cd $DIR && flock -n /tmp/rf-prevruns.lock $PYRUN python -m rainfall.ingest.refresh_previous_runs >> data/logs/prevruns.log 2>&1 # rainfall
 30 22 * * * cd $DIR && flock -n /tmp/rf-history.lock $PYRUN python -m rainfall.batch.build_history_stats >> data/logs/history.log 2>&1 # rainfall
 45 22 * * * cd $DIR && flock -n /tmp/rf-blog.lock $PYRUN python -m rainfall.batch.build_blog_posts >> data/logs/blog.log 2>&1 # rainfall
+0 4,16 * * * cd $DIR && mkdir -p data/logs && { date -u; flock -w 1800 $LOCK sudo -n /usr/bin/systemctl reboot; } >> data/logs/reboot.log 2>&1 # rainfall
 @reboot sleep 240 && cd $DIR && mkdir -p data/logs && flock -n /tmp/rf-recover.lock $PYRUN python -m rainfall.ingest.recover_gap >> data/logs/recover.log 2>&1 # rainfall
-30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log blog.log recover.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
+30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log blog.log recover.log reboot.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
     ssh "$HOST" "{ crontab -l 2>/dev/null | grep -v '# rainfall\$' || true; cat; } | crontab - && crontab -l | grep '# rainfall'" <<< "$lines" ;;
   uninstall-schedule)
     ssh "$HOST" "crontab -l 2>/dev/null | grep -v '# rainfall\$' | crontab - ; echo 'đã gỡ các dòng # rainfall'" ;;
@@ -171,5 +173,5 @@ EOF
   dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
   tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
                   ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
-  *)              sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 1 ;;
+  *)              sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 1 ;;
 esac
