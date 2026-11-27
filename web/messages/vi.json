@@ -1,18 +1,19 @@
 {
  "meta": {
-  "title": "Mưa Singapore — quan trắc và dự báo hiệu chỉnh",
-  "short": "Mưa Singapore",
+  "title": "Rainline — mưa Singapore, nói bằng xác suất",
+  "short": "Rainline",
   "description": "Mưa thực đo tại ~110 trạm NEA, dự báo xác suất mưa 7 ngày đã hiệu chỉnh và độ tin cậy của dự báo."
  },
  "nav": {
-  "brand": "Mưa Singapore",
+  "brand": "Rainline",
   "home": "Tổng quan",
   "now": "Mưa hiện tại",
   "forecast": "Dự báo",
   "alerts": "Cảnh báo",
   "history": "Lịch sử",
   "accuracy": "Độ tin cậy",
-  "blog": "Bài viết"
+  "blog": "Bài viết",
+  "tagline": "Mưa Singapore, nói bằng xác suất"
  },
  "footer": {
   "text": "Dữ liệu: NEA (data.gov.sg), mô hình thời tiết qua Open-Meteo. Dự báo hiệu chỉnh bằng thống kê từ dữ liệu trạm; mang tính tham khảo, không thay thế cảnh báo chính thức của NEA. Giờ hiển thị: giờ Singapore (SGT, UTC+8)."

@@ -1,18 +1,19 @@
 {
  "meta": {
-  "title": "Singapore rain — observations and calibrated forecasts",
-  "short": "Singapore Rain",
+  "title": "Rainline — Singapore rain, in probabilities",
+  "short": "Rainline",
   "description": "Measured rain at ~110 NEA stations, calibrated 7-day rain probability forecasts, and how reliable they are."
  },
  "nav": {
-  "brand": "Singapore Rain",
+  "brand": "Rainline",
   "home": "Overview",
   "now": "Rain now",
   "forecast": "Forecast",
   "alerts": "Alerts",
   "history": "History",
   "accuracy": "Accuracy",
-  "blog": "Posts"
+  "blog": "Posts",
+  "tagline": "Singapore rain, in probabilities"
  },
  "footer": {
   "text": "Data: NEA (data.gov.sg), weather models via Open-Meteo. Forecasts are statistically calibrated against station data; for reference only, not a substitute for official NEA warnings. Times shown in Singapore time (SGT, UTC+8)."

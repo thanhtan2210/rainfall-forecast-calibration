@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>${lang === "vi" ? "Mưa Singapore — Bài viết" : "Singapore Rain — Posts"}</title>
+    <title>${lang === "vi" ? "Rainline — Bài viết" : "Rainline — Posts"}</title>
     <link>${base}/${lang}/blog</link>
     <description>${lang === "vi" ? "Tổng kết mưa, sự kiện mưa lớn và ghi chú" : "Rainfall summaries, heavy-rain events and notes"}</description>
     <language>${lang}</language>${items}

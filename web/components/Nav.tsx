@@ -1,5 +1,6 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
+import Logo from "@/components/Logo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { Link, usePathname } from "@/i18n/navigation";
 
@@ -15,7 +16,7 @@ export default function Nav() {
   return (
     <header className="glass sticky top-0 z-20 border-b border-line">
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-4 py-2 text-sm">
-        <Link href="/" className="mr-3 font-semibold text-ink">☂ {t("brand")}</Link>
+        <Link href="/" aria-label={t("brand")} className="mr-4 py-0.5"><Logo tagline={t("tagline")} /></Link>
         {PAGES.map((p) => {
           const active = HREF[p] === "/" ? path === "/" : path.startsWith(HREF[p]);
           return (
