@@ -262,3 +262,13 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
   - Markdown hiển thị bằng `react-markdown` + `remark-gfm`, không cho HTML thô.
   - Server Action tự kiểm Basic Auth (`requireAdmin`), vì action gọi được từ mọi đường dẫn chứ không riêng `/admin`.
 - **Kiểm thử.** e2e 26/26, gồm trọn vòng trình soạn (tạo nháp → nháp không công khai → đăng → hiện trên `/blog` → xóa) và RSS.
+
+## 19. Khôi phục sau sự cố server (2026-11-27)
+
+Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột ngột, không OOM, không tắt máy).
+- `rainfall.ingest.recover_gap`: khoảng mất = chu kỳ ok cuối − 1 giờ → hiện tại; tải lại mưa NEA của các ngày SGT đó vào
+  `data/recover/<mốc>/` (không đụng bronze lịch sử), replay `obs.rain`, rồi `refresh_previous_runs --back N`. Dự báo NEA
+  của khoảng mất không lấy lại được.
+- Cron `@reboot` (chờ 240 s) tự chạy `recover_gap`; `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
+- `alert_heavy_rain`: `obs_latest` chỉ ghi khi `event_time` không cũ hơn → replay không đè mưa hiện tại.
+- Đã nạp bù 26–27/11: 26/11 đủ 24 giờ (86/88 trạm có nhãn hợp lệ), 27/11 đủ đến hiện tại; 2.109 dự báo phát hành 27/11.

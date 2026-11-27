@@ -19,6 +19,9 @@
 #   ops/remote.sh dashboard | dashboard-stop   # Streamlit ở 127.0.0.1:8501 trên server
 #   ops/remote.sh tunnel                   # ssh -L 9092 (Kafka) và 8501 (dashboard) về máy local
 #   ops/remote.sh build-web | web-logs       # web Next.js (rf-web, 127.0.0.1:3100; Tailscale https://…:10000)
+#   ops/remote.sh reset                    # tạo lại sạch mọi container rainfall (chờ chu kỳ đang chạy xong)
+#   ops/remote.sh reset --reboot           # khởi động lại cả server (chờ chu kỳ; cần sudo không mật khẩu cho systemctl reboot)
+#   ops/remote.sh recover [--since ISO]    # nạp bù sau sự cố: mưa NEA + Previous Runs của khoảng mất (cron @reboot tự chạy)
 #
 # Đổi server/thư mục: biến môi trường RF_HOST, RF_DIR (RF_DIR phải là đường dẫn tuyệt đối khi dùng install-schedule).
 set -euo pipefail
@@ -71,6 +74,18 @@ case "$cmd" in
                   echo ">> build rf-web:local (chờ chu kỳ đang chạy nếu có)" >&2
                   tar -C "$REPO" --exclude=web/node_modules --exclude=web/.next --exclude='web/.env*' --exclude=web/test-results                       -cf - ops/docker/Dockerfile.web web                     | ssh "$HOST" "flock -w 1800 $LOCK docker build -q -f ops/docker/Dockerfile.web -t rf-web:local -"
                   ssh "$HOST" "cd $DIR && docker compose -f - --project-directory . up -d --no-deps web" < "$REPO/docker-compose.yml" ;;
+  reset)          if [ "${1:-}" = --reboot ]; then
+                    echo ">> khởi động lại server (chờ chu kỳ đang chạy nếu có)" >&2
+                    ssh "$HOST" "flock -w 1800 $LOCK sudo -n systemctl reboot" || {
+                      echo "không reboot được: cần sudo không mật khẩu, ví dụ /etc/sudoers.d/rf-reboot:" >&2
+                      echo "  thanhtan ALL=(root) NOPASSWD: /usr/bin/systemctl reboot" >&2; exit 1; }
+                    echo "đã gửi lệnh reboot; sau ~4 phút cron @reboot tự nạp bù (data/logs/recover.log)" >&2
+                  else
+                    echo ">> tạo lại kafka, spark, nea-producer, alert, web (chờ chu kỳ đang chạy nếu có)" >&2
+                    ssh "$HOST" "cd $DIR && flock -w 1800 $LOCK docker compose -f - --project-directory . up -d --force-recreate kafka spark nea-producer alert web"                       < "$REPO/docker-compose.yml"
+                    ssh "$HOST" "free -m | head -2; docker ps --filter name=rf- --format '{{.Names}}	{{.Status}}'"
+                  fi ;;
+  recover)        compose run --rm -T py python -m rainfall.ingest.recover_gap "$@" ;;
   web-logs)       ssh "$HOST" "docker logs --tail 100 rf-web" ;;
   up)             compose up -d "$@" ;;
   down)           compose down "$@" ;;
@@ -124,7 +139,8 @@ EOF
 20 0 * * * cd $DIR && flock -n /tmp/rf-prevruns.lock $PYRUN python -m rainfall.ingest.refresh_previous_runs >> data/logs/prevruns.log 2>&1 # rainfall
 30 22 * * * cd $DIR && flock -n /tmp/rf-history.lock $PYRUN python -m rainfall.batch.build_history_stats >> data/logs/history.log 2>&1 # rainfall
 45 22 * * * cd $DIR && flock -n /tmp/rf-blog.lock $PYRUN python -m rainfall.batch.build_blog_posts >> data/logs/blog.log 2>&1 # rainfall
-30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log blog.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
+@reboot sleep 240 && cd $DIR && mkdir -p data/logs && flock -n /tmp/rf-recover.lock $PYRUN python -m rainfall.ingest.recover_gap >> data/logs/recover.log 2>&1 # rainfall
+30 3 * * 0 cd $DIR/data/logs && for f in cycle.log sync.log openmeteo.log nea_forecast.log history.log prevruns.log blog.log recover.log; do [ -f \$f ] && tail -n 20000 \$f > \$f.tmp && mv \$f.tmp \$f; done # rainfall"
     ssh "$HOST" "{ crontab -l 2>/dev/null | grep -v '# rainfall\$' || true; cat; } | crontab - && crontab -l | grep '# rainfall'" <<< "$lines" ;;
   uninstall-schedule)
     ssh "$HOST" "crontab -l 2>/dev/null | grep -v '# rainfall\$' | crontab - ; echo 'đã gỡ các dòng # rainfall'" ;;
@@ -155,5 +171,5 @@ EOF
   dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
   tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
                   ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
-  *)              sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 1 ;;
+  *)              sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 1 ;;
 esac

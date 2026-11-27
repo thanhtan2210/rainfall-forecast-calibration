@@ -128,7 +128,9 @@ class Latest:
                     "%(rain_24h)s, %(today_sgt)s, %(rain_today)s, %(updated_at)s) ON CONFLICT (station_id) DO UPDATE SET "
                     "event_time = EXCLUDED.event_time, rain_5min = EXCLUDED.rain_5min, rain_1h = EXCLUDED.rain_1h, "
                     "rain_3h = EXCLUDED.rain_3h, rain_24h = EXCLUDED.rain_24h, today_sgt = EXCLUDED.today_sgt, "
-                    "rain_today = EXCLUDED.rain_today, updated_at = EXCLUDED.updated_at", rows)
+                    "rain_today = EXCLUDED.rain_today, updated_at = EXCLUDED.updated_at "
+                    # replay / nạp bù gửi bản ghi cũ vào cùng topic: không để số cũ đè lên mưa hiện tại
+                    "WHERE serving.obs_latest.event_time <= EXCLUDED.event_time", rows)
         return len(rows)
 
 
