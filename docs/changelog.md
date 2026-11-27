@@ -269,7 +269,12 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
 - `rainfall.ingest.recover_gap`: khoảng mất = chu kỳ ok cuối − 1 giờ → hiện tại; tải lại mưa NEA của các ngày SGT đó vào
   `data/recover/<mốc>/` (không đụng bronze lịch sử), replay `obs.rain`, rồi `refresh_previous_runs --back N`. Dự báo NEA
   của khoảng mất không lấy lại được.
-- Cron khởi động lại server 04:00 và 16:00 UTC (chờ khóa chu kỳ; cần sudoers NOPASSWD `systemctl reboot`, log `data/logs/reboot.log`).
+- Cron khởi động lại server 04:00 và 16:00 UTC (chờ khóa chu kỳ tối đa 30 phút; log `data/logs/reboot.log`, ghi stderr và mã lỗi
+  nếu thất bại). Lệnh reboot là script root `/usr/local/sbin/reboot-co-bao.sh` (tự báo Telegram trước khi reboot và khi lỗi);
+  sudoers chỉ cho đúng lệnh này, không tham số: `thanhtan ALL=(root) NOPASSWD: /usr/local/sbin/reboot-co-bao.sh ""`. Luật cũ
+  `/etc/sudoers.d/rf-reboot` (systemctl reboot) đã xóa, không tạo lại.
+- Watchdog phần cứng đã bật trên server: `iTCO_wdt`, `RuntimeWatchdogSec=60`, `RebootWatchdogSec=5min`, `kernel.panic=10`
+  → kernel treo hoặc panic thì máy tự khởi động lại, rồi cron `@reboot` nạp bù.
 - Cron `@reboot` (chờ 240 s) tự chạy `recover_gap`; `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
 - `alert_heavy_rain`: `obs_latest` chỉ ghi khi `event_time` không cũ hơn → replay không đè mưa hiện tại.
 - Đã nạp bù 26–27/11: 26/11 đủ 24 giờ (86/88 trạm có nhãn hợp lệ), 27/11 đủ đến hiện tại; 2.109 dự báo phát hành 27/11.
