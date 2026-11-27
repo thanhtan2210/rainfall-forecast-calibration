@@ -193,3 +193,26 @@ export const adminHealth = async () =>
            (SELECT count(*) FROM serving.obs_latest WHERE event_time < (SELECT max(event_time) FROM serving.obs_latest) - interval '60 minutes')::int AS silent,
            (SELECT count(*) FROM serving.obs_latest)::int AS n_stations,
            (SELECT max(synced_at) FROM serving.sync_state) AS last_sync`))[0];
+
+// ---- khí hậu tại trạm (trang trạm, tab Khí hậu)
+export type ClimMonth = { month: number; avg_mm: number; wet: number; heavy: number; n_years: number; y0: number; y1: number;
+  rec_mm: number | null; rec_day: string | null };
+/** Trung bình theo tháng các năm có ≥ 20 ngày số liệu; bỏ tháng hiện tại (chưa trọn). Kỷ lục = ngày mưa lớn nhất trong mọi năm. */
+export const stationClimate = (id: string) =>
+  query<ClimMonth>(`
+    SELECT month, avg(rain_mm) AS avg_mm, avg(wet_days)::float8 AS wet, avg(days_ge_25)::float8 AS heavy, count(*)::int AS n_years,
+           min(year) AS y0, max(year) AS y1,
+           (array_agg(max_day_mm ORDER BY max_day_mm DESC NULLS LAST))[1] AS rec_mm,
+           (array_agg(max_day ORDER BY max_day_mm DESC NULLS LAST))[1]::text AS rec_day
+    FROM serving.history_station_month
+    WHERE station_id = $1 AND n_days >= 20
+      AND (year, month) <> (extract(year FROM now() AT TIME ZONE 'Asia/Singapore')::int, extract(month FROM now() AT TIME ZONE 'Asia/Singapore')::int)
+    GROUP BY month ORDER BY month`, [id]);
+
+/** Mưa từ đầu tháng (giờ SGT) tới hôm qua tại trạm, chỉ ngày có nhãn hợp lệ. */
+export const stationMonthToDate = async (id: string) =>
+  (await query<{ mm: number | null; n: number }>(`
+    SELECT sum(rain_mm) AS mm, count(*)::int AS n FROM serving.obs_daily
+    WHERE station_id = $1 AND is_label_valid
+      AND day_sgt >= date_trunc('month', now() AT TIME ZONE 'Asia/Singapore')::date
+      AND day_sgt < (now() AT TIME ZONE 'Asia/Singapore')::date`, [id]))[0];

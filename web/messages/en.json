@@ -117,7 +117,8 @@
   "measure": "Show",
   "lead": "+{n} days",
   "lowNote": "Days 6–7: few models are available, so confidence is low.",
-  "how": "A 60 % chance means: on days forecast like this, the station actually got rain above the threshold about 6 times in 10."
+  "how": "A 60 % chance means: on days forecast like this, the station actually got rain above the threshold about 6 times in 10.",
+  "island": "island-wide (station average)"
  },
  "station": {
   "title": "{name} station",
@@ -390,5 +391,47 @@
    "db": "Database write failed."
   },
   "titlePh": "Post title"
+ },
+ "narr": {
+  "cat": {
+   "heavy": "Heavy rain, storms possible",
+   "likelyMod": "Moderate rain likely",
+   "likely": "Rain likely",
+   "chance": "Chance of showers",
+   "slight": "Slight chance of rain",
+   "dry": "Dry"
+  },
+  "sentence": "{cat}. Chance of at least 1 mm is {p1}",
+  "p10": ", over 10 mm {p10}",
+  "p25": ", over 25 mm {p25}",
+  "amount": ". Expected amount around {mm} mm.",
+  "vs": {
+   "above": " Higher than usual for this date ({clim}).",
+   "near": " Close to usual for this date ({clim}).",
+   "below": " Lower than usual for this date ({clim})."
+  },
+  "low": " Long lead, low confidence.",
+  "detailed": "Detailed forecast",
+  "hazard": "Alert in effect",
+  "hazardSince": "since {time}",
+  "hazardMore": "See alerts",
+  "today": {
+   "raining": "Raining since {start}, {mm} mm so far.",
+   "stopped": "Last rain {start}–{end}, {mm} mm. Now dry.",
+   "dry": "No rain since midnight.",
+   "nodata": "No data yet today.",
+   "episodes": "{n} rain spells, {mm} mm in total."
+  }
+ },
+ "climate": {
+  "title": "Station climate",
+  "note": "Monthly averages {from}–{to}, counting months with at least 20 days of data.",
+  "month": "Month",
+  "avg": "Avg rain",
+  "wetDays": "Wet days",
+  "heavyDays": "Days ≥ 25 mm",
+  "record": "Wettest day on record",
+  "thisMonth": "This month so far: {mm} mm, {pct} of the full-month average.",
+  "years": "{n} years"
  }
 }

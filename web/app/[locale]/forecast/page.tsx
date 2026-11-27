@@ -1,7 +1,8 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import ForecastMap from "@/components/ForecastMap";
+import ForecastStrip, { DetailedForecast } from "@/components/ForecastStrip";
 import { fmtDay } from "@/lib/format";
-import { forecastCurrent } from "@/lib/queries";
+import { alertsRecent, forecastCurrent, islandForecast } from "@/lib/queries";
 
 export const revalidate = 900;
 
@@ -15,7 +16,10 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
   setRequestLocale(locale);
   const t = await getTranslations("forecast");
   const tc = await getTranslations("common");
-  const rows = await forecastCurrent();
+  const tn = await getTranslations("narr");
+  const [rows, island, alerts] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent()]);
+  const act = alerts.filter((a) => a.active).sort((a, b) => (a.level === b.level ? b.rain_mm - a.rain_mm : a.level === "very_heavy" ? -1 : 1))[0];
+  const days = island.map((d) => ({ ...d, confidence: d.low_confidence ? "low" : "ok" }));
   return (
     <div className="space-y-3">
       <div>
@@ -27,7 +31,14 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
           </p>
         )}
       </div>
+      {days.length > 0 && <ForecastStrip days={days} hazard={act ? { level: act.level, since: act.episode_start, mm: act.rain_mm } : null} />}
       {rows.length === 0 ? <p>{tc("noData")}</p> : <ForecastMap rows={rows} />}
+      {days.length > 0 && (
+        <section className="card p-4">
+          <h2 className="font-medium">{tn("detailed")} · {t("island")}</h2>
+          <DetailedForecast days={days} />
+        </section>
+      )}
       <p className="text-sm text-ink-2">ⓘ {t("how")}</p>
     </div>
   );

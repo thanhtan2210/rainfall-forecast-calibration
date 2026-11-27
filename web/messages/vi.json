@@ -117,7 +117,8 @@
   "measure": "Hiển thị",
   "lead": "+{n} ngày",
   "lowNote": "Hạn 6–7 ngày: chỉ còn ít mô hình nên độ tin cậy thấp.",
-  "how": "Xác suất 60 % nghĩa là: trong những ngày dự báo như vậy, khoảng 6/10 ngày trạm thật sự có mưa ≥ ngưỡng."
+  "how": "Xác suất 60 % nghĩa là: trong những ngày dự báo như vậy, khoảng 6/10 ngày trạm thật sự có mưa ≥ ngưỡng.",
+  "island": "toàn đảo (trung bình các trạm)"
  },
  "station": {
   "title": "Trạm {name}",
@@ -390,5 +391,47 @@
    "db": "Lỗi khi ghi cơ sở dữ liệu."
   },
   "titlePh": "Tiêu đề bài"
+ },
+ "narr": {
+  "cat": {
+   "heavy": "Mưa to, có thể giông",
+   "likelyMod": "Nhiều khả năng mưa vừa",
+   "likely": "Nhiều khả năng mưa",
+   "chance": "Có thể mưa rào",
+   "slight": "Ít khả năng mưa",
+   "dry": "Khô ráo"
+  },
+  "sentence": "{cat}. Khả năng mưa từ 1 mm là {p1}",
+  "p10": ", mưa trên 10 mm {p10}",
+  "p25": ", trên 25 mm {p25}",
+  "amount": ". Lượng mưa dự kiến khoảng {mm} mm.",
+  "vs": {
+   "above": " Cao hơn mức thường gặp vào ngày này ({clim}).",
+   "near": " Gần mức thường gặp vào ngày này ({clim}).",
+   "below": " Thấp hơn mức thường gặp vào ngày này ({clim})."
+  },
+  "low": " Hạn xa, độ tin cậy thấp.",
+  "detailed": "Dự báo chi tiết",
+  "hazard": "Đang có cảnh báo",
+  "hazardSince": "từ {time}",
+  "hazardMore": "Xem cảnh báo",
+  "today": {
+   "raining": "Đang mưa từ {start}, đã được {mm} mm.",
+   "stopped": "Trận mưa gần nhất {start}–{end}, {mm} mm. Hiện đã tạnh.",
+   "dry": "Từ 00:00 đến giờ chưa mưa.",
+   "nodata": "Chưa có số liệu hôm nay.",
+   "episodes": "{n} đợt mưa, tổng {mm} mm."
+  }
+ },
+ "climate": {
+  "title": "Khí hậu tại trạm",
+  "note": "Trung bình theo tháng {from}–{to}, chỉ tính tháng có từ 20 ngày số liệu.",
+  "month": "Tháng",
+  "avg": "Mưa TB",
+  "wetDays": "Ngày mưa",
+  "heavyDays": "Ngày ≥ 25 mm",
+  "record": "Ngày mưa kỷ lục",
+  "thisMonth": "Tháng này đến nay: {mm} mm, {pct} so với trung bình cả tháng.",
+  "years": "{n} năm"
  }
 }
