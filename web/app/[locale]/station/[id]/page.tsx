@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Bars from "@/components/Bars";
 import ClimateTable from "@/components/ClimateTable";
 import ForecastStrip, { DetailedForecast } from "@/components/ForecastStrip";
+import { PinButton } from "@/components/MyStations";
 import { Link } from "@/i18n/navigation";
 import { bin, fmtDay, fmtNum, fmtPct, PROB_BREAKS, SEQ } from "@/lib/format";
 import { todayStatus } from "@/lib/narrative";
@@ -35,6 +36,7 @@ export default async function StationPage({ params, searchParams }:
   const th = await getTranslations("history");
   const tn = await getTranslations("narr");
   const tcl = await getTranslations("climate");
+  const tcsv = await getTranslations("csv");
   if (tab === "climate") {
     const [clim, mtd] = await Promise.all([stationClimate(id), stationMonthToDate(id)]);
     return (
@@ -127,6 +129,12 @@ export default async function StationPage({ params, searchParams }:
           </>
         )}
       </section>
+
+      <section className="text-sm text-ink-2">
+        <span className="mr-2 font-medium text-ink">⤓ {tcsv("title")}:</span>
+        <a download href={`/api/csv?type=daily&station=${id}`} className="mr-3 text-accent hover:underline">{tcsv("daily")}</a>
+        <a download href={`/api/csv?type=5min&station=${id}`} className="text-accent hover:underline">{tcsv("m5")}</a>
+      </section>
     </div>
   );
 }
@@ -144,7 +152,8 @@ function Header({ s, t, tc, tcl, tab }: { s: { station_id: string; station_name:
           {s.cluster != null && <> · {tc("cluster", { n: s.cluster + 1 })}</>}
         </p>
       </div>
-      <nav className="flex gap-1">
+      <nav className="flex flex-wrap gap-1">
+        <PinButton id={s.station_id} />
         <Link href={`/station/${s.station_id}`} className={pill(tab === "forecast")}>{t("next7")}</Link>
         <Link href={`/station/${s.station_id}?tab=climate`} className={pill(tab === "climate")}>{tcl("title")}</Link>
       </nav>

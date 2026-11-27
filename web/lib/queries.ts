@@ -216,3 +216,34 @@ export const stationMonthToDate = async (id: string) =>
     WHERE station_id = $1 AND is_label_valid
       AND day_sgt >= date_trunc('month', now() AT TIME ZONE 'Asia/Singapore')::date
       AND day_sgt < (now() AT TIME ZONE 'Asia/Singapore')::date`, [id]))[0];
+
+// ---- "trạm của tôi" (trang chủ) và tải CSV
+export type MyStation = Station & { rain_today: number | null; rain_1h: number | null; event_time: string | null; stale: boolean;
+  fc: { day: string; p1: number; p10: number | null; p25: number | null }[] };
+/** Mưa mới nhất + 3 ngày dự báo đầu cho các trạm được ghim (tối đa 3 mã, đã kiểm định dạng ở route). */
+export const myStations = (ids: string[]) =>
+  query<MyStation>(`
+    WITH m AS (SELECT max(event_time) t FROM serving.obs_latest)
+    SELECT s.station_id, s.station_name, s.lat, s.lon,
+           CASE WHEN o.today_sgt = (now() AT TIME ZONE 'Asia/Singapore')::date THEN o.rain_today ELSE 0 END AS rain_today,
+           o.rain_1h, o.event_time, coalesce(o.event_time < m.t - interval '60 minutes', true) AS stale,
+           coalesce((SELECT jsonb_agg(jsonb_build_object('day', f.target_day_sgt, 'p1', f.p_ge_1, 'p10', f.p_ge_10, 'p25', f.p_ge_25) ORDER BY f.lead_d)
+                     FROM web.forecast_current f WHERE f.station_id = s.station_id AND f.target_day_sgt >= (now() AT TIME ZONE 'Asia/Singapore')::date
+                       AND f.lead_d <= 4), '[]') AS fc
+    FROM serving.dim_station s LEFT JOIN serving.obs_latest o USING (station_id), m
+    WHERE s.station_id = ANY($1)`, [ids]);
+
+export const csvForecast = () =>
+  query<Record<string, unknown>>(`
+    SELECT station_id, station_name, issue_date_sgt::text, target_day_sgt::text, lead_d, round(p_ge_1::numeric, 4) AS p_ge_1,
+           round(p_ge_10::numeric, 4) AS p_ge_10, round(p_ge_25::numeric, 4) AS p_ge_25, round(pred_mm::numeric, 2) AS pred_mm,
+           round(p_clim::numeric, 4) AS p_clim, confidence, model_version
+    FROM web.forecast_current ORDER BY station_id, lead_d`);
+export const csvDaily = (id: string) =>
+  query<Record<string, unknown>>(`
+    SELECT station_id, day_sgt::text, round(rain_mm::numeric, 2) AS rain_mm, n_readings, is_label_valid, is_final
+    FROM serving.obs_daily WHERE station_id = $1 ORDER BY day_sgt`, [id]);
+export const csv5min = (id: string) =>
+  query<Record<string, unknown>>(`
+    SELECT station_id, to_char(event_time AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD"T"HH24:MI') AS event_time_sgt, value_mm
+    FROM serving.obs_5min WHERE station_id = $1 ORDER BY event_time`, [id]);

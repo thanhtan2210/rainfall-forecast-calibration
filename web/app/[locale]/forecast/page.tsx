@@ -1,7 +1,8 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import ForecastMap from "@/components/ForecastMap";
 import ForecastStrip, { DetailedForecast } from "@/components/ForecastStrip";
-import { fmtDay } from "@/lib/format";
+import { Link } from "@/i18n/navigation";
+import { bin, fmtDay, fmtPct, PROB_BREAKS, SEQ } from "@/lib/format";
 import { alertsRecent, forecastCurrent, islandForecast } from "@/lib/queries";
 
 export const revalidate = 900;
@@ -17,6 +18,7 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
   const t = await getTranslations("forecast");
   const tc = await getTranslations("common");
   const tn = await getTranslations("narr");
+  const tcsv = await getTranslations("csv");
   const [rows, island, alerts] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent()]);
   const act = alerts.filter((a) => a.active).sort((a, b) => (a.level === b.level ? b.rain_mm - a.rain_mm : a.level === "very_heavy" ? -1 : 1))[0];
   const days = island.map((d) => ({ ...d, confidence: d.low_confidence ? "low" : "ok" }));
@@ -39,6 +41,43 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
           <DetailedForecast days={days} />
         </section>
       )}
+      {rows.length > 0 && (() => {
+        const dayList = [...new Set(rows.map((r) => r.target_day_sgt))].sort();
+        const byStation = new Map<string, { name: string; p: Record<string, number> }>();
+        for (const r of rows) {
+          const e = byStation.get(r.station_id) ?? { name: r.station_name, p: {} };
+          e.p[r.target_day_sgt] = r.p_ge_1;
+          byStation.set(r.station_id, e);
+        }
+        return (
+          <details className="card p-4">
+            <summary className="cursor-pointer font-medium">▦ {tcsv("table")} · {tc("probability")} {tc("ge1")}</summary>
+            <div className="mt-3 max-h-[32rem] overflow-auto">
+              <table className="text-sm">
+                <thead className="sticky top-0 bg-surface text-left text-ink-2">
+                  <tr><th className="py-1 pr-3">{tc("station")}</th>
+                    {dayList.map((d) => <th key={d} className="px-2 text-center">{fmtDay(d, locale, { weekday: "short", day: "numeric", month: "numeric" })}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {[...byStation.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, e]) => (
+                    <tr key={id} className="border-t border-line">
+                      <td className="py-1 pr-3 whitespace-nowrap"><Link href={`/station/${id}`} className="hover:underline">{e.name}</Link></td>
+                      {dayList.map((d) => (
+                        <td key={d} className="px-2 text-center whitespace-nowrap">
+                          {e.p[d] == null ? "–" : <><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm" style={{ background: SEQ[bin(e.p[d], PROB_BREAKS)] }} />{fmtPct(e.p[d], locale)}</>}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        );
+      })()}
+      <p className="text-sm text-ink-2">
+        ⤓ <a download href="/api/csv?type=forecast" className="text-accent hover:underline">{tcsv("title")}: {tcsv("forecast")}</a>
+      </p>
       <p className="text-sm text-ink-2">ⓘ {t("how")}</p>
     </div>
   );

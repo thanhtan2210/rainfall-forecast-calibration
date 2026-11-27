@@ -61,7 +61,10 @@
    "east": "east",
    "west": "west",
    "central": "centre"
-  }
+  },
+  "searchArea": "Search an area or station (Jurong, Bedok…)",
+  "searchNone": "No matching station",
+  "searchMany": "{n} stations match, pick one:"
  },
  "home": {
   "title": "Rain in Singapore today",
@@ -433,5 +436,22 @@
   "record": "Wettest day on record",
   "thisMonth": "This month so far: {mm} mm, {pct} of the full-month average.",
   "years": "{n} years"
+ },
+ "my": {
+  "title": "My stations",
+  "empty": "No pinned stations yet. Open a station page and press ☆ Pin to follow it here (up to 3, saved in this browser).",
+  "pin": "Pin",
+  "pinned": "Pinned",
+  "unpin": "Unpin",
+  "rainingNow": "Raining, {mm} mm in the last hour",
+  "dryNow": "Not raining",
+  "today": "today {mm} mm"
+ },
+ "csv": {
+  "title": "Download data (CSV)",
+  "forecast": "Current forecast, all stations",
+  "daily": "Daily rain (all days on the system)",
+  "m5": "5-minute rain, last 7 days",
+  "table": "View as table"
  }
 }

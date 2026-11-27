@@ -61,7 +61,10 @@
    "east": "phía Đông",
    "west": "phía Tây",
    "central": "Trung tâm"
-  }
+  },
+  "searchArea": "Tìm khu vực hoặc trạm (Jurong, Bedok…)",
+  "searchNone": "Không có trạm nào khớp",
+  "searchMany": "{n} trạm khớp, chọn một:"
  },
  "home": {
   "title": "Mưa ở Singapore hôm nay",
@@ -433,5 +436,22 @@
   "record": "Ngày mưa kỷ lục",
   "thisMonth": "Tháng này đến nay: {mm} mm, {pct} so với trung bình cả tháng.",
   "years": "{n} năm"
+ },
+ "my": {
+  "title": "Trạm của tôi",
+  "empty": "Chưa ghim trạm nào. Mở trang một trạm và bấm ☆ Ghim để theo dõi ở đây (tối đa 3 trạm, lưu trên trình duyệt này).",
+  "pin": "Ghim",
+  "pinned": "Đã ghim",
+  "unpin": "Bỏ ghim",
+  "rainingNow": "Đang mưa, {mm} mm trong 1 giờ",
+  "dryNow": "Không mưa",
+  "today": "hôm nay {mm} mm"
+ },
+ "csv": {
+  "title": "Tải số liệu (CSV)",
+  "forecast": "Dự báo hiện tại, mọi trạm",
+  "daily": "Mưa ngày (mọi ngày có trên hệ thống)",
+  "m5": "Mưa 5 phút, 7 ngày",
+  "table": "Xem dạng bảng"
  }
 }

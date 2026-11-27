@@ -3,6 +3,7 @@ import LiveMap from "@/components/LiveMap";
 import PostCard from "@/components/PostCard";
 import ReplayMap from "@/components/ReplayMap";
 import Skyline from "@/components/Skyline";
+import MyStations from "@/components/MyStations";
 import StationSearch from "@/components/StationSearch";
 import WeatherIcon from "@/components/WeatherIcon";
 import { Link } from "@/i18n/navigation";
@@ -175,6 +176,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         </section>
         <section className="space-y-4">
           <StationSearch stations={st} />
+          <MyStations />
           <div className="card p-4">
             <h2 className="mb-2 font-medium">{t("wettestToday")}</h2>
             {wettest.length === 0 ? <p className="text-sm text-ink-2">—</p> : (
