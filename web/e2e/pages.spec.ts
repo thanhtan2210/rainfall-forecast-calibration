@@ -1,7 +1,7 @@
 /** Mở mọi trang ở cả hai ngôn ngữ: HTTP 200, không lỗi console, bản đồ dựng xong; /admin cần mật khẩu. */
 import { expect, test } from "@playwright/test";
 
-const PUBLIC = ["", "/now", "/forecast", "/alerts", "/history", "/accuracy", "/station/S06", "/blog", "/blog/month-2026-10", "/blog/heavy-rain-2026-11-06"];
+const PUBLIC = ["", "/now", "/forecast", "/alerts", "/history", "/accuracy", "/station/S06", "/station/S06?tab=climate", "/blog", "/blog?kind=outlook", "/blog/month-2026-10", "/blog/heavy-rain-2026-11-06"];
 const MAPS = new Set(["", "/now", "/forecast", "/alerts", "/history", "/blog/heavy-rain-2026-11-06"]);
 const ADMIN = ["/admin", "/admin/ops", "/admin/models", "/admin/data", "/admin/posts", "/admin/posts/new"];
 
@@ -50,6 +50,17 @@ test("RSS blog", async ({ request }) => {
   expect(r.status()).toBe(200);
   expect(r.headers()["content-type"]).toContain("rss");
   expect(await r.text()).toContain("<item>");
+});
+
+test("CSV và trạm của tôi", async ({ request }) => {
+  const fc = await request.get("/api/csv?type=forecast");
+  expect(fc.status()).toBe(200);
+  expect(fc.headers()["content-type"]).toContain("text/csv");
+  expect((await fc.text()).split(/\r?\n/)[0]).toContain("station_id,station_name");
+  expect((await request.get("/api/csv?type=daily&station=S06")).status()).toBe(200);
+  expect((await request.get("/api/csv?type=daily&station=bad;id")).status()).toBe(400);
+  const my = await (await request.get("/api/my?ids=S06,S24,zz-1")).json();
+  expect(my.map((r: { station_id: string }) => r.station_id).sort()).toEqual(["S06", "S24"]);
 });
 
 test("trình soạn: tạo nháp → đăng → hiện trên /blog → xóa", async ({ browser }) => {

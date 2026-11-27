@@ -5,8 +5,10 @@ import { query } from "@/lib/db";
 
 /** Blog: đọc bằng rf_reader (lib/db), ghi bằng rf_blog (RF_PG_BLOG_DSN, chỉ có quyền trên blog.post — sql/blog.sql). */
 
-export type Kind = "note" | "weekly" | "monthly" | "event";
-export const KINDS: Kind[] = ["note", "weekly", "monthly", "event"];
+export type Kind = "note" | "weekly" | "monthly" | "event" | "outlook";
+export const KINDS: Kind[] = ["note", "weekly", "monthly", "event", "outlook"];
+// nhận định dự báo ra mỗi ngày: chỉ hiện khi lọc đúng loại, không lẫn vào "Tất cả" / bài mới ở trang chủ
+const KIND_FILTER = "($1::text IS NULL AND kind <> 'outlook' OR kind = $1)";
 export type PostRow = {
   id: number; slug: string; kind: Kind; status: "draft" | "published";
   title_vi: string; title_en: string; summary_vi: string; summary_en: string; body_vi: string; body_en: string;
@@ -24,22 +26,31 @@ export const listPublished = (locale: string, opts: { kind?: string; limit?: num
   query<PostCard>(`
     SELECT id, slug, kind, tags, published_at, ${pick(lang(locale))},
            CASE WHEN kind = 'note' THEN NULL ELSE data END AS data
-    FROM blog.post WHERE status = 'published' AND published_at <= now() AND ($1::text IS NULL OR kind = $1)
+    FROM blog.post WHERE status = 'published' AND published_at <= now() AND ${KIND_FILTER}
     ORDER BY published_at DESC LIMIT $2 OFFSET $3`, [opts.kind ?? null, opts.limit ?? 24, opts.offset ?? 0]);
 
 export const countPublished = async (kind?: string) =>
-  (await query<{ n: number }>("SELECT count(*) AS n FROM blog.post WHERE status = 'published' AND published_at <= now() AND ($1::text IS NULL OR kind = $1)", [kind ?? null]))[0].n;
+  (await query<{ n: number }>(`SELECT count(*) AS n FROM blog.post WHERE status = 'published' AND published_at <= now() AND ${KIND_FILTER}`, [kind ?? null]))[0].n;
 
 export const getPublished = async (slug: string) =>
   (await query<PostRow>("SELECT * FROM blog.post WHERE slug = $1 AND status = 'published' AND published_at <= now()", [slug]))[0] ?? null;
 
 /** Bài trước / sau (theo thời gian đăng) để điều hướng cuối bài. */
-export const neighbours = (locale: string, publishedAt: string) =>
-  query<{ slug: string; title: string; dir: "prev" | "next" }>(`
-    (SELECT slug, ${pick(lang(locale))}, 'prev' AS dir FROM blog.post WHERE status = 'published' AND published_at < $1 ORDER BY published_at DESC LIMIT 1)
+export const neighbours = (locale: string, publishedAt: string, kind?: string) => {
+  // nhận định nối với nhận định; các loại khác bỏ qua nhận định
+  const same = kind === "outlook" ? "kind = 'outlook'" : "kind <> 'outlook'";
+  return query<{ slug: string; title: string; dir: "prev" | "next" }>(`
+    (SELECT slug, ${pick(lang(locale))}, 'prev' AS dir FROM blog.post WHERE status = 'published' AND ${same} AND published_at < $1 ORDER BY published_at DESC LIMIT 1)
     UNION ALL
-    (SELECT slug, ${pick(lang(locale))}, 'next' AS dir FROM blog.post WHERE status = 'published' AND published_at > $1 AND published_at <= now() ORDER BY published_at LIMIT 1)`,
+    (SELECT slug, ${pick(lang(locale))}, 'next' AS dir FROM blog.post WHERE status = 'published' AND ${same} AND published_at > $1 AND published_at <= now() ORDER BY published_at LIMIT 1)`,
   [publishedAt]);
+};
+
+/** Nhận định dự báo mới nhất (trang Dự báo). */
+export const latestOutlook = async (locale: string) =>
+  (await query<{ slug: string; title: string; summary: string; published_at: string }>(`
+    SELECT slug, ${pick(lang(locale))}, published_at FROM blog.post
+    WHERE kind = 'outlook' AND status = 'published' AND published_at <= now() ORDER BY published_at DESC LIMIT 1`))[0] ?? null;
 
 // ---- nội bộ (trình soạn)
 

@@ -3,6 +3,7 @@ import ForecastMap from "@/components/ForecastMap";
 import ForecastStrip, { DetailedForecast } from "@/components/ForecastStrip";
 import { Link } from "@/i18n/navigation";
 import { bin, fmtDay, fmtPct, PROB_BREAKS, SEQ } from "@/lib/format";
+import { latestOutlook } from "@/lib/blog";
 import { alertsRecent, forecastCurrent, islandForecast } from "@/lib/queries";
 
 export const revalidate = 900;
@@ -19,7 +20,7 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
   const tc = await getTranslations("common");
   const tn = await getTranslations("narr");
   const tcsv = await getTranslations("csv");
-  const [rows, island, alerts] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent()]);
+  const [rows, island, alerts, ol] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent(), latestOutlook(locale)]);
   const act = alerts.filter((a) => a.active).sort((a, b) => (a.level === b.level ? b.rain_mm - a.rain_mm : a.level === "very_heavy" ? -1 : 1))[0];
   const days = island.map((d) => ({ ...d, confidence: d.low_confidence ? "low" : "ok" }));
   return (
@@ -34,6 +35,13 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
         )}
       </div>
       {days.length > 0 && <ForecastStrip days={days} hazard={act ? { level: act.level, since: act.episode_start, mm: act.rain_mm } : null} />}
+      {ol && (
+        <Link href={`/blog/${ol.slug}`} className="card block p-4 hover:border-accent">
+          <div className="text-xs font-semibold uppercase tracking-wide text-accent">{t("outlook")} →</div>
+          <div className="mt-1 font-medium">{ol.title}</div>
+          <p className="text-sm text-ink-2">{ol.summary}</p>
+        </Link>
+      )}
       {rows.length === 0 ? <p>{tc("noData")}</p> : <ForecastMap rows={rows} />}
       {days.length > 0 && (
         <section className="card p-4">

@@ -121,7 +121,8 @@
   "lead": "+{n} days",
   "lowNote": "Days 6–7: few models are available, so confidence is low.",
   "how": "A 60 % chance means: on days forecast like this, the station actually got rain above the threshold about 6 times in 10.",
-  "island": "island-wide (station average)"
+  "island": "island-wide (station average)",
+  "outlook": "Today's forecast discussion"
  },
  "station": {
   "title": "{name} station",
@@ -326,7 +327,8 @@
    "note": "Notes",
    "weekly": "Weekly summary",
    "monthly": "Monthly summary",
-   "event": "Heavy rain"
+   "event": "Heavy rain",
+   "outlook": "Forecast discussion"
   },
   "autoBadge": "generated from data",
   "autoNote": "This post is generated automatically from NEA station readings and forecast scores; figures may change if stations send late data.",
@@ -336,7 +338,9 @@
   "chartYearsNote": "The dark bar is this post's year; the dashed line is the average of earlier years.",
   "chartHourly": "Island-wide average rain by hour (mm)",
   "chartMap": "Daily rainfall by station",
-  "dayTotal": "Daily rain"
+  "dayTotal": "Daily rain",
+  "chartOutlook": "Chance of rain, next 7 days (station average)",
+  "chartOutlookNote": "Dashed line is the usual level for that date; faded bars are long leads with low confidence."
  },
  "posts": {
   "title": "Posts",

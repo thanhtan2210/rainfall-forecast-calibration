@@ -27,7 +27,7 @@ export default async function PostPage({ params }: { params: Promise<{ locale: s
   const p = await getPublished(slug);
   if (!p) notFound();
   const t = await getTranslations("blog");
-  const nb = await neighbours(locale, p.published_at!);
+  const nb = await neighbours(locale, p.published_at!, p.kind);
   const title = text(p, "title", locale), summary = text(p, "summary", locale), body = text(p, "body", locale);
   return (
     <article className="mx-auto max-w-3xl space-y-5">

@@ -278,3 +278,17 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
 - Cron `@reboot` (chờ 240 s) tự chạy `recover_gap` (bỏ qua nếu chu kỳ ok cuối cách < 45 phút, như sau reboot theo lịch); `ops/remote.sh recover`, `reset` (tạo lại container), `reset --reboot`.
 - `alert_heavy_rain`: `obs_latest` chỉ ghi khi `event_time` không cũ hơn → replay không đè mưa hiện tại.
 - Đã nạp bù 26–27/11: 26/11 đủ 24 giờ (86/88 trạm có nhãn hợp lệ), 27/11 đủ đến hiện tại; 2.109 dự báo phát hành 27/11.
+
+## 20. Web: tính năng theo weather.gov / WMO / AccuWeather (2026-11-28)
+
+- Trang trạm: dải 7 ngày kiểu NWS (biểu tượng, % mưa, nhãn chữ; ô cảnh báo đứng đầu khi trạm đang có cảnh báo), dự báo
+  chi tiết bằng lời (so với khí hậu `p_clim`), câu tóm tắt mưa hôm nay (đợt mưa gộp chỗ ngắt ≤ 30 phút), tab Khí hậu
+  (12 tháng: mưa TB, ngày mưa, ngày ≥ 25 mm, ngày kỷ lục; tháng này so với TB), nút Ghim, tải CSV.
+- Trang Dự báo: dải 7 ngày và dự báo chi tiết toàn đảo, thẻ nhận định mới nhất, bảng trạm × ngày, CSV.
+- Trang chủ: ô tìm khu vực (danh sách chọn khi nhiều trạm khớp), khối "Trạm của tôi" (tối đa 3 trạm, localStorage,
+  `/api/my`).
+- `/api/csv?type=forecast|daily|5min&station=…`.
+- Blog: loại `outlook` (nhận định dự báo hằng ngày, kiểu Area Forecast Discussion), `build_blog_posts --only outlook`,
+  cron 02:10 UTC; không lẫn vào "Tất cả" / bài mới ở trang chủ / RSS, chỉ hiện khi lọc loại này. `sql/blog.sql` thay
+  ràng buộc `post_kind_check`.
+- Nhãn chữ dùng chung ngưỡng giữa web (`lib/narrative.ts`) và Python (`build_blog_posts.category`).

@@ -6,6 +6,7 @@ import { fmtTime } from "@/lib/format";
 // màu bìa theo loại bài (gradient + nhãn), không phải dữ liệu
 const COVER: Record<string, [string, string]> = {
   weekly: ["#2a78d6", "#7cc0cf"], monthly: ["#2c4f7c", "#5f8789"], event: ["#3b2f63", "#d03b3b"], note: ["#1baf7a", "#b9d3ee"],
+  outlook: ["#0e7490", "#38bdf8"],
 };
 
 /** Ảnh bìa: gradient theo loại + đường mưa thu nhỏ (cột) nếu bài có số liệu theo ngày / giờ. */

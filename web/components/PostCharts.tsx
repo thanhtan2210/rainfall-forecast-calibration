@@ -7,6 +7,7 @@ type Daily = { day: string; mm: number }[];
 type Data = {
   daily?: Daily; hourly?: { h: string; mm: number }[]; years?: { year: number; mm: number }[];
   stations?: { id: string; name: string; mm: number; lat: number; lon: number }[]; avg?: number | null;
+  outlook?: { day: string; p1: number; p10: number | null; clim: number | null; mm: number; low: boolean }[];
 };
 const sec = (s: string) => Math.floor(new Date(s.length === 10 ? `${s}T00:00:00Z` : s).getTime() / 1000);
 
@@ -38,6 +39,37 @@ function YearBars({ years, highlight, avg, locale }: { years: { year: number; mm
   );
 }
 
+/** Nhận định: khả năng mưa 7 ngày (cột; mờ khi độ tin cậy thấp), vạch đứt là mức thường gặp. SVG phía server. */
+function OutlookBars({ days, locale }: { days: NonNullable<Data["outlook"]>; locale: string }) {
+  const W = 720, H = 210, L = 40, B = 24;
+  const bw = (W - L) / days.length;
+  const y = (v: number) => 8 + (H - 8 - B) * (1 - v);
+  const dayLabel = (d: string) => new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="outlook">
+      {[0, 0.5, 1].map((v) => (
+        <g key={v}>
+          <line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--axis)" : "var(--grid)"} />
+          <text x={L - 6} y={y(v) + 4} fontSize={10} textAnchor="end" fill="var(--muted)">{Math.round(v * 100)}%</text>
+        </g>
+      ))}
+      {days.map((d, i) => {
+        const x = L + i * bw;
+        return (
+          <g key={d.day} opacity={d.low ? 0.55 : 1}>
+            <rect x={x + bw * 0.2} y={y(d.p1)} width={bw * 0.6} height={y(0) - y(d.p1)} rx={3} fill="var(--series-1)">
+              <title>{`${d.day}: ${Math.round(d.p1 * 100)}%`}</title>
+            </rect>
+            <text x={x + bw / 2} y={y(d.p1) - 4} fontSize={11} textAnchor="middle" fill="var(--ink)">{Math.round(d.p1 * 100)}%</text>
+            {d.clim != null && <line x1={x + bw * 0.12} x2={x + bw * 0.88} y1={y(d.clim)} y2={y(d.clim)} stroke="var(--ink)" strokeDasharray="4 3" />}
+            <text x={x + bw / 2} y={H - 7} fontSize={10} textAnchor="middle" fill="var(--muted)">{dayLabel(d.day)}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 /** Biểu đồ đi kèm bài tự động, theo loại: tuần (cột theo ngày), tháng (cột theo ngày + cùng tháng các năm), sự kiện (cột theo giờ + bản đồ). */
 export default async function PostCharts({ kind, data, locale, slug }: { kind: string; data: Data | null; locale: string; slug: string }) {
   if (!data || kind === "note") return null;
@@ -62,6 +94,13 @@ export default async function PostCharts({ kind, data, locale, slug }: { kind: s
         <section className={box}>
           <h2 className="font-medium">{t("chartHourly")}</h2>
           <Bars x={data.hourly.map((d) => sec(d.h))} y={data.hourly.map((d) => d.mm)} shifted height={170} />
+        </section>
+      )}
+      {kind === "outlook" && data.outlook && data.outlook.length > 0 && (
+        <section className={box}>
+          <h2 className="font-medium">{t("chartOutlook")}</h2>
+          <OutlookBars days={data.outlook} locale={locale} />
+          <p className="text-xs text-muted">{t("chartOutlookNote")}</p>
         </section>
       )}
       {data.stations && data.stations.length > 0 && (

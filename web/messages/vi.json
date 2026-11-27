@@ -121,7 +121,8 @@
   "lead": "+{n} ngày",
   "lowNote": "Hạn 6–7 ngày: chỉ còn ít mô hình nên độ tin cậy thấp.",
   "how": "Xác suất 60 % nghĩa là: trong những ngày dự báo như vậy, khoảng 6/10 ngày trạm thật sự có mưa ≥ ngưỡng.",
-  "island": "toàn đảo (trung bình các trạm)"
+  "island": "toàn đảo (trung bình các trạm)",
+  "outlook": "Nhận định dự báo hôm nay"
  },
  "station": {
   "title": "Trạm {name}",
@@ -326,7 +327,8 @@
    "note": "Ghi chú",
    "weekly": "Tổng kết tuần",
    "monthly": "Tổng kết tháng",
-   "event": "Mưa lớn"
+   "event": "Mưa lớn",
+   "outlook": "Nhận định dự báo"
   },
   "autoBadge": "tự động từ số liệu",
   "autoNote": "Bài này được tạo tự động từ số đo của các trạm NEA và điểm chấm dự báo; số liệu có thể được cập nhật khi trạm gửi bù.",
@@ -336,7 +338,9 @@
   "chartYearsNote": "Cột đậm là năm của bài; đường nét đứt là trung bình các năm trước.",
   "chartHourly": "Mưa trung bình toàn đảo theo giờ (mm)",
   "chartMap": "Lượng mưa cả ngày theo trạm",
-  "dayTotal": "Mưa cả ngày"
+  "dayTotal": "Mưa cả ngày",
+  "chartOutlook": "Khả năng mưa 7 ngày tới (trung bình các trạm)",
+  "chartOutlookNote": "Đường nét đứt là mức thường gặp vào ngày đó; cột mờ là hạn xa, độ tin cậy thấp."
  },
  "posts": {
   "title": "Bài viết",

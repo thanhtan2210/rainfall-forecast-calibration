@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS blog;
 CREATE TABLE IF NOT EXISTS blog.post (
     id           bigserial PRIMARY KEY,
     slug         text NOT NULL UNIQUE,                 -- đường dẫn /blog/<slug>
-    kind         text NOT NULL,                        -- 'note' (viết tay) | 'weekly' | 'monthly' | 'event'
+    kind         text NOT NULL,                        -- 'note' (viết tay) | 'weekly' | 'monthly' | 'event' | 'outlook'
     status       text NOT NULL DEFAULT 'draft',        -- 'draft' | 'published'
     title_vi     text NOT NULL DEFAULT '',
     title_en     text NOT NULL DEFAULT '',
@@ -21,9 +21,12 @@ CREATE TABLE IF NOT EXISTS blog.post (
     published_at timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now(),
-    CHECK (kind IN ('note', 'weekly', 'monthly', 'event')),
+    CHECK (kind IN ('note', 'weekly', 'monthly', 'event', 'outlook')),
     CHECK (status IN ('draft', 'published'))
 );
+-- bảng đã tạo trước khi có 'outlook' (nhận định dự báo hằng ngày): thay ràng buộc tên mặc định
+ALTER TABLE blog.post DROP CONSTRAINT IF EXISTS post_kind_check;
+ALTER TABLE blog.post ADD CONSTRAINT post_kind_check CHECK (kind IN ('note', 'weekly', 'monthly', 'event', 'outlook'));
 CREATE INDEX IF NOT EXISTS post_published ON blog.post (status, published_at DESC);
 
 GRANT USAGE ON SCHEMA blog TO rf_reader;
