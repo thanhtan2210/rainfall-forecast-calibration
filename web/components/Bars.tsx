@@ -53,8 +53,12 @@ export default function Bars({ x, y, unit = "mm", height = 180, shifted = false,
       ],
       cursor: { points: { show: false } },
       legend: { show: true, live: true },
+      // dòng giá trị chỉ hiện khi rê chuột (lúc khác chỉ là "—", chiếm chỗ vô ích)
+      hooks: { setCursor: [(u) => { const lg = u.root.querySelector<HTMLElement>(".u-legend"); if (lg) lg.style.visibility = u.cursor.idx == null ? "hidden" : "visible"; }] },
     };
     const u = new uPlot(opts, [x, y], el.current);
+    const lg = u.root.querySelector<HTMLElement>(".u-legend");
+    if (lg) lg.style.visibility = "hidden";
     const ro = new ResizeObserver(() => el.current && u.setSize({ width: el.current.clientWidth, height }));
     ro.observe(el.current);
     return () => { ro.disconnect(); u.destroy(); };

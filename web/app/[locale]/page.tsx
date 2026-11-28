@@ -1,5 +1,4 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import LiveMap from "@/components/LiveMap";
 import PostCard from "@/components/PostCard";
 import ReplayMap from "@/components/ReplayMap";
 import Skyline from "@/components/Skyline";
@@ -9,6 +8,7 @@ import WeatherIcon from "@/components/WeatherIcon";
 import { Link } from "@/i18n/navigation";
 import { fmtDay, fmtNum, fmtPct, fmtShiftedHour, fmtTime } from "@/lib/format";
 import { listPublished } from "@/lib/blog";
+import { category } from "@/lib/narrative";
 import { alertsRecent, islandDays, islandForecast, islandHourly24, latest, stations } from "@/lib/queries";
 import { forecastState, heroState, isNightHour, monthToDate, regionsRaining, sgtHour, yearRecords } from "@/lib/story";
 
@@ -21,6 +21,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const t = await getTranslations("home");
   const tc = await getTranslations("common");
   const ts = await getTranslations("story");
+  const tn = await getTranslations("narr");
   const [rows, fc, alerts, st, hourly, days] = await Promise.all([
     latest(), islandForecast(), alertsRecent(), stations(), islandHourly24(), islandDays()]);
   const posts = await listPublished(locale, { limit: 3 }).catch(() => []);
@@ -82,8 +83,8 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                 </div>
                 {d1 && (
                   <p className="text-sm opacity-90 sm:ml-auto sm:max-w-56 sm:text-right">
-                    {t("likelyToday", { p: fmtPct(d1.frac_likely_rain, locale),
-                      day: fmtDay(d1.target_day_sgt, locale, { weekday: "long", day: "numeric", month: "numeric" }) })}
+                    {t("nextDay", { day: fmtDay(d1.target_day_sgt, locale, { weekday: "long", day: "numeric", month: "numeric" }),
+                      cat: tn(`cat.${category(d1.p_ge_1, d1.p_ge_10, d1.p_ge_25)}`), p: fmtPct(d1.p_ge_1, locale) })}
                   </p>
                 )}
               </div>
@@ -108,9 +109,8 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           </section>
 
           {/* ô chỉ số */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <section className="grid grid-cols-3 gap-3">
             {[
-              { k: "avgToday", v: `${fmtNum(todayAvg, locale)} mm` },
               { k: "wettestNow", v: wettest[0] ? `${fmtNum(wettest[0].rain_today, locale)} mm` : "—", sub: wettest[0]?.station_name },
               { k: "peakHour", v: peak && peak.mm > 0 ? fmtShiftedHour(peak.h, locale) : "—", sub: peak && peak.mm > 0 ? `${fmtNum(peak.mm, locale)} mm` : undefined },
               { k: "alertsCount", v: String(active.length), warn: active.length > 0 },
@@ -147,7 +147,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                   <li key={f.target_day_sgt} className={`grid grid-cols-[5rem_2.25rem_1fr_auto] items-center gap-2 py-2.5 ${f.low_confidence ? "opacity-70" : ""}`}>
                     <span className="text-sm text-ink-2">{fmtDay(f.target_day_sgt, locale, { weekday: "short", day: "numeric", month: "numeric" })}</span>
                     <WeatherIcon state={fs} size={30} />
-                    <span className="text-sm font-medium">{t(`fc.${fs}`)}</span>
+                    <span className="text-sm font-medium leading-tight">{tn(`cat.${category(f.p_ge_1, f.p_ge_10, f.p_ge_25)}`)}</span>
                     <span className="text-right text-sm">
                       <b>{fmtPct(f.p_ge_1, locale)}</b>
                       <span className="block text-xs text-muted">~{fmtNum(f.pred_mm, locale)} mm</span>
@@ -192,10 +192,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
               </table>
             )}
           </div>
-          <div className="card p-4">
-            <h2 className="mb-2 font-medium">{t("mapNow")}</h2>
-            <LiveMap initial={rows} initialAlerts={active} height={220} fixedWin="rain_1h" />
-          </div>
         </section>
       </div>
 
@@ -230,7 +226,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                 <div className="absolute top-[-4px] h-6 w-0.5" style={{ left: `${(mtd.avg / Math.max(mtd.sum, mtd.avg * 1.5)) * 100}%`, background: "var(--ink)" }} />
               </div>
               <p className="mt-2 text-sm text-ink-2">
-                {ts("monthNote", { avg: fmtNum(mtd.avg, locale, 0), n: mtd.nYears, rank: mtd.rankWetter + 1, total: mtd.nYears + 1, day: dmy(mtd.lastDay) })}
+                {ts("monthNote", { avg: fmtNum(mtd.avg, locale, 0), n: mtd.nYears, day: dmy(mtd.lastDay) })}{" "}
+                {ts(mtd.rankWetter === 0 ? "rankWettest" : mtd.rankWetter === mtd.nYears ? "rankDriest" : "rankMid",
+                  { rank: mtd.rankWetter + 1, total: mtd.nYears + 1 })}
               </p>
             </div>
           )}

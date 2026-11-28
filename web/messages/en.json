@@ -104,7 +104,8 @@
    "chance": "chance of rain"
   },
   "latestPosts": "Latest posts",
-  "allPosts": "All posts →"
+  "allPosts": "All posts →",
+  "nextDay": "{day}: {cat} ({p})"
  },
  "now": {
   "title": "Rain now",
@@ -136,7 +137,10 @@
   "forecastP": "Forecast chance",
   "notFound": "Station not found",
   "skill": "Skill at this station (30 days)",
-  "hit": "Forecast ≥ 50 % and it rained"
+  "hit": "Forecast ≥ 50 % and it rained",
+  "dry48": "No rain in the last 48 hours.",
+  "pastSummary": "Last {n} days: rain on {wet} days. The forecast said 50% or more on {said} days, and it rained on {hit} of them.",
+  "pastShow": "Show each day"
  },
  "alerts": {
   "title": "Heavy-rain alerts",
@@ -297,9 +301,9 @@
  },
  "story": {
   "monthTitle": "{month} {year} so far",
-  "wetter": "{pct} wetter than usual",
-  "drier": "{pct} drier than usual",
-  "monthNote": "Black mark: same-period average of the previous {n} years ({avg} mm). Ranked {rank} of {total} wettest years. Data up to {day}.",
+  "wetter": "{pct} more than the same period on average",
+  "drier": "{pct} less than the same period on average",
+  "monthNote": "Black mark: average for the same period over the previous {n} years ({avg} mm). Data to {day}.",
   "yearTitle": "{year} so far",
   "wettestDay": "Wettest day (island average)",
   "wetDays": "Days with ≥ 1 mm",
@@ -307,7 +311,10 @@
   "currentDry": "Current dry streak",
   "days": "{n} days",
   "until": "ending {day}",
-  "more": "History and statistics →"
+  "more": "History and statistics →",
+  "rankWettest": "Wettest in {total} years.",
+  "rankDriest": "Driest in {total} years.",
+  "rankMid": "Ranked {rank} of {total} years for rainfall."
  },
  "theme": {
   "label": "Theme: {mode}",
@@ -428,7 +435,12 @@
    "dry": "No rain since midnight.",
    "nodata": "No data yet today.",
    "episodes": "{n} rain spells, {mm} mm in total."
-  }
+  },
+  "vsShort": {
+   "above": "above usual",
+   "below": "below usual"
+  },
+  "driest": "driest this week"
  },
  "climate": {
   "title": "Station climate",

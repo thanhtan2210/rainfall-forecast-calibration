@@ -9,22 +9,37 @@ const COVER: Record<string, [string, string]> = {
   outlook: ["#0e7490", "#38bdf8"],
 };
 
-/** Ảnh bìa: gradient theo loại + đường mưa thu nhỏ (cột) nếu bài có số liệu theo ngày / giờ. */
-function Cover({ kind, data }: { kind: string; data: Card["data"] }) {
-  const [a, b] = COVER[kind] ?? COVER.note;
-  const series = ((data?.daily ?? data?.hourly) as { mm: number }[] | undefined)?.map((d) => d.mm) ?? [];
-  const max = Math.max(1, ...series);
+// bài viết tay không có số liệu: chọn bảng màu + họa tiết theo slug để các bìa không giống hệt nhau
+const NOTE_PALETTES: [string, string][] = [["#1baf7a", "#b9d3ee"], ["#2a78d6", "#a7f3d0"], ["#7c3aed", "#93c5fd"], ["#0f766e", "#fde68a"]];
+function seeded(str: string) {
+  let h = 2166136261;
+  for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 1000) / 1000;
+}
+
+/** Ảnh bìa: gradient theo loại + cột số liệu (mưa theo ngày / giờ, hoặc xác suất 7 ngày của nhận định);
+ *  bài không có số liệu thì vẽ vệt mưa ngẫu nhiên theo slug. */
+function Cover({ kind, data, slug }: { kind: string; data: Card["data"]; slug: string }) {
+  const rnd = seeded(slug);
+  const [a, b] = kind === "note" ? NOTE_PALETTES[Math.floor(rnd() * NOTE_PALETTES.length)] : COVER[kind] ?? COVER.note;
+  const series = ((data?.daily ?? data?.hourly) as { mm: number }[] | undefined)?.map((d) => d.mm)
+    ?? (data?.outlook as { p1: number }[] | undefined)?.map((d) => d.p1) ?? [];
+  const max = Math.max(data?.outlook ? 1 : 0, ...series, 1e-9);
   const W = 320, H = 120, bw = series.length ? W / series.length : 0;
+  const id = `cv-${slug.replace(/[^a-z0-9-]/gi, "")}`;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id={`cv-${kind}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient></defs>
-      <rect width={W} height={H} fill={`url(#cv-${kind})`} />
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient></defs>
+      <rect width={W} height={H} fill={`url(#${id})`} />
       {series.map((v, i) => (
         <rect key={i} x={i * bw + bw * 0.18} width={bw * 0.64} y={H - 8 - (H - 28) * (v / max)} height={(H - 28) * (v / max)} rx={2} fill="#fff" opacity={0.55} />
       ))}
       {!series.length && (
-        <g stroke="#fff" strokeWidth={2} opacity={0.35} strokeLinecap="round">
-          {Array.from({ length: 14 }, (_, i) => <line key={i} x1={20 + i * 22} y1={30 + (i % 3) * 18} x2={14 + i * 22} y2={48 + (i % 3) * 18} />)}
+        <g stroke="#fff" strokeLinecap="round">
+          {Array.from({ length: 22 }, (_, i) => {
+            const x = rnd() * W, y = rnd() * (H - 30), len = 10 + rnd() * 18;
+            return <line key={i} x1={x + 6} y1={y} x2={x} y2={y + len} strokeWidth={1 + rnd() * 2} opacity={0.2 + rnd() * 0.35} />;
+          })}
         </g>
       )}
     </svg>
@@ -35,7 +50,7 @@ export default async function PostCard({ post, locale }: { post: Card; locale: s
   const t = await getTranslations("blog");
   return (
     <Link href={`/blog/${post.slug}`} className="card group block overflow-hidden transition-transform hover:-translate-y-0.5">
-      <Cover kind={post.kind} data={post.data} />
+      <Cover kind={post.kind} data={post.data} slug={post.slug} />
       <div className="space-y-1.5 p-4">
         <div className="flex items-center gap-2 text-xs text-ink-2">
           <span className="rounded-full px-2 py-0.5 font-medium" style={{ background: "color-mix(in srgb, var(--series-1) 14%, transparent)" }}>{t(`kind.${post.kind}`)}</span>

@@ -17,6 +17,11 @@ export default async function ForecastStrip({ days, hazard }: { days: StripDay[]
   const locale = await getLocale();
   const t = await getTranslations("narr");
   const tc = await getTranslations("common");
+  // ngày ít khả năng mưa nhất trong 5 ngày đầu (hạn 6–7 độ tin cậy thấp nên không xét)
+  // — chỉ đánh dấu khi thật sự khác: thấp hơn ngày cao nhất ít nhất 10 điểm phần trăm
+  const first5 = days.slice(0, 5);
+  const lo = first5.reduce<StripDay | null>((a, d) => (!a || d.p_ge_1 < a.p_ge_1 ? d : a), null);
+  const driest = lo && Math.max(...first5.map((d) => d.p_ge_1)) - lo.p_ge_1 >= 0.1 ? lo.target_day_sgt : null;
   return (
     <div className="flex snap-x gap-2 overflow-x-auto pb-1">
       {hazard && (
@@ -30,18 +35,28 @@ export default async function ForecastStrip({ days, hazard }: { days: StripDay[]
       )}
       {days.map((d) => {
         const n = narrateDay(d);
+        const isDriest = d.target_day_sgt === driest && days.length > 2;
         return (
-          <div key={d.target_day_sgt} className={`card flex w-32 shrink-0 snap-start flex-col items-center p-3 text-center ${n.low ? "opacity-70" : ""}`}>
+          <div key={d.target_day_sgt}
+            className={`card relative flex w-32 shrink-0 snap-start flex-col items-center p-3 text-center ${n.low ? "opacity-70" : ""} ${isDriest ? "ring-1 ring-[var(--status-good)]" : ""}`}>
             <span className="text-xs font-medium">{fmtDay(d.target_day_sgt, locale, { weekday: "short" })}</span>
-            <span className="text-[11px] text-muted">{fmtDay(d.target_day_sgt, locale, { day: "numeric", month: "numeric" })}</span>
+            <span className="text-xs text-muted">{fmtDay(d.target_day_sgt, locale, { day: "numeric", month: "numeric" })}</span>
             <WeatherIcon state={forecastState(d.p_ge_1, d.p_ge_10, d.p_ge_25)} size={40} />
             <span className="mt-1 flex items-center gap-1 text-xl font-semibold">
               <span className="inline-block h-3 w-3 rounded" style={{ background: SEQ[bin(d.p_ge_1, PROB_BREAKS)] }} />
               {fmtPct(d.p_ge_1, locale)}
             </span>
+            {/* so với mức thường gặp của ngày đó: phần "khác thường" mới đáng đọc */}
+            {n.vs && n.vs !== "near" && (
+              <span className="text-xs font-medium" style={{ color: n.vs === "above" ? "var(--series-1)" : "var(--status-good)" }}
+                title={t(`vs.${n.vs}`, { clim: fmtPct(n.clim, locale) }).trim()}>
+                {n.vs === "above" ? `↑ ${t("vsShort.above")}` : `↓ ${t("vsShort.below")}`}
+              </span>
+            )}
             <span className="mt-0.5 min-h-[2.2em] text-xs leading-tight text-ink-2">{t(`cat.${n.cat}`)}</span>
-            {d.p_ge_10 != null && <span className="text-[11px] text-muted">{tc("ge10")}: {fmtPct(d.p_ge_10, locale)}</span>}
-            {n.low && <span className="text-[10px] text-muted">{tc("lowConfidence")}</span>}
+            {d.p_ge_10 != null && <span className="text-xs text-muted">{tc("ge10")}: {fmtPct(d.p_ge_10, locale)}</span>}
+            {n.low && <span className="text-xs text-muted">{tc("lowConfidence")}</span>}
+            {isDriest && <span className="mt-1 rounded-full px-2 text-xs font-medium" style={{ color: "var(--status-good)" }}>{t("driest")}</span>}
           </div>
         );
       })}

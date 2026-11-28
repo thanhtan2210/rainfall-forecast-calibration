@@ -38,7 +38,7 @@ export default function Logo({ tagline }: { tagline?: string }) {
         <span className="block text-[1.05rem] font-bold tracking-tight text-ink">
           Rain<span style={{ color: "var(--series-1)" }}>line</span>
         </span>
-        {tagline && <span className="hidden text-[0.68rem] text-muted sm:block">{tagline}</span>}
+        {tagline && <span className="hidden text-xs text-muted lg:block">{tagline}</span>}
       </span>
     </span>
   );

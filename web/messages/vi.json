@@ -104,7 +104,8 @@
    "chance": "khả năng mưa"
   },
   "latestPosts": "Bài viết mới",
-  "allPosts": "Xem tất cả bài →"
+  "allPosts": "Xem tất cả bài →",
+  "nextDay": "{day}: {cat} ({p})"
  },
  "now": {
   "title": "Mưa hiện tại",
@@ -136,7 +137,10 @@
   "forecastP": "Xác suất đã báo",
   "notFound": "Không tìm thấy trạm",
   "skill": "Kỹ năng tại trạm (30 ngày)",
-  "hit": "Báo ≥ 50 % và có mưa"
+  "hit": "Báo ≥ 50 % và có mưa",
+  "dry48": "48 giờ qua không mưa.",
+  "pastSummary": "{n} ngày gần nhất: trạm có mưa {wet} ngày. Dự báo báo từ 50 % trở lên {said} ngày, trong đó {hit} ngày thật sự có mưa.",
+  "pastShow": "Xem từng ngày"
  },
  "alerts": {
   "title": "Cảnh báo mưa lớn",
@@ -297,9 +301,9 @@
  },
  "story": {
   "monthTitle": "{month} {year} đến nay",
-  "wetter": "nhiều hơn {pct} so với mọi năm",
-  "drier": "ít hơn {pct} so với mọi năm",
-  "monthNote": "Vạch đen: trung bình cùng kỳ {n} năm trước ({avg} mm). Xếp thứ {rank}/{total} năm ẩm nhất. Số liệu tới {day}.",
+  "wetter": "nhiều hơn {pct} so với trung bình cùng kỳ",
+  "drier": "ít hơn {pct} so với trung bình cùng kỳ",
+  "monthNote": "Vạch đen: trung bình cùng kỳ {n} năm trước ({avg} mm). Số liệu tới {day}.",
   "yearTitle": "Năm {year} đến nay",
   "wettestDay": "Ngày mưa lớn nhất (TB toàn đảo)",
   "wetDays": "Số ngày mưa ≥ 1 mm",
@@ -307,7 +311,10 @@
   "currentDry": "Đang khô liên tiếp",
   "days": "{n} ngày",
   "until": "đến {day}",
-  "more": "Xem lịch sử và thống kê →"
+  "more": "Xem lịch sử và thống kê →",
+  "rankWettest": "Ẩm nhất trong {total} năm.",
+  "rankDriest": "Khô nhất trong {total} năm.",
+  "rankMid": "Đứng thứ {rank}/{total} năm về lượng mưa."
  },
  "theme": {
   "label": "Giao diện: {mode}",
@@ -428,7 +435,12 @@
    "dry": "Từ 00:00 đến giờ chưa mưa.",
    "nodata": "Chưa có số liệu hôm nay.",
    "episodes": "{n} đợt mưa, tổng {mm} mm."
-  }
+  },
+  "vsShort": {
+   "above": "cao hơn thường lệ",
+   "below": "thấp hơn thường lệ"
+  },
+  "driest": "ít mưa nhất tuần"
  },
  "climate": {
   "title": "Khí hậu tại trạm",

@@ -56,6 +56,7 @@ export default async function StationPage({ params, searchParams }:
   const act = alerts.filter((a) => a.active && a.station_id === id)
     .sort((a, b) => (a.level === b.level ? 0 : a.level === "very_heavy" ? -1 : 1))[0];
   const hazard = act ? { level: act.level, since: act.episode_start, mm: act.rain_mm } : null;
+  const said = past.filter((p) => p.p >= 0.5).length;
   const hits = past.filter((p) => p.p >= 0.5 && p.y === 1).length;
   const wet = past.filter((p) => p.y === 1).length;
   return (
@@ -79,12 +80,14 @@ export default async function StationPage({ params, searchParams }:
           {now.kind === "nodata" && tn("today.nodata")}
           {now.eps.length > 1 && <> {tn("today.episodes", { n: now.eps.length, mm: fmtNum(today, locale) })}</>}
         </p>
-        {m5.length ? <Bars x={m5.map((r) => secs(r.t))} y={m5.map((r) => r.mm)} /> : <p className="text-ink-2">{tc("noData")}</p>}
+        {today > 0 && <Bars x={m5.map((r) => secs(r.t))} y={m5.map((r) => r.mm)} />}
       </section>
 
       <section className="card p-4">
         <h2 className="font-medium">{t("last48h")}</h2>
-        {hr.length ? <Bars x={hr.map((r) => secs(r.h))} y={hr.map((r) => r.mm)} shifted /> : <p className="text-ink-2">{tc("noData")}</p>}
+        {!hr.length ? <p className="text-sm text-ink-2">{tc("noData")}</p>
+          : hr.some((r) => (r.mm ?? 0) > 0) ? <Bars x={hr.map((r) => secs(r.h))} y={hr.map((r) => r.mm)} shifted />
+          : <p className="text-sm text-ink-2">{t("dry48")}</p>}
       </section>
 
       {fc.length > 0 && (
@@ -106,7 +109,9 @@ export default async function StationPage({ params, searchParams }:
         <p className="text-sm text-ink-2">{t("pastNote")}</p>
         {past.length === 0 ? <p className="text-ink-2">{tc("noData")}</p> : (
           <>
-            <p className="mt-1 text-sm">{t("hit")}: {hits} / {wet}</p>
+            <p className="mt-1 text-sm">{t("pastSummary", { n: past.length, wet, said, hit: hits })}</p>
+            <details className="mt-2">
+            <summary className="cursor-pointer text-sm text-accent">{t("pastShow")}</summary>
             <div className="mt-2 overflow-x-auto">
               <table className="text-sm">
                 <thead className="text-left text-ink-2">
@@ -126,6 +131,7 @@ export default async function StationPage({ params, searchParams }:
                 </tbody>
               </table>
             </div>
+            </details>
           </>
         )}
       </section>
