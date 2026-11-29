@@ -320,3 +320,26 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
 - Từ 28/11, bước áp mô hình cho `selection = 'latest'` không ghi ra hàng nào (0 dự báo mới), dù `gold.fcst_nwp_daily` latest đã đủ. Nguyên nhân chưa rõ.
 - Trong khi đó `parity` vẫn có dự báo đến 29/11.
 - Biện pháp tạm: `web.forecast_current`, bài nhận định và `region_forecast` lấy ngày phát hành mới nhất trên cả hai bản, ưu tiên `latest` khi cùng ngày.
+
+## 22. Hiệu chỉnh theo mùa và theo dõi sức khỏe mô hình (2026-11-29)
+
+**Thí nghiệm hiệu chỉnh lại** (`rainfall.model.experiment_recal`).
+- Chia dữ liệu: mô hình học trên ≤ 31/3/2025; học hiệu chỉnh trên 4/2025–3/2026; kiểm tra từ 4/2026 (90 350 hàng).
+- So ba cách: không hiệu chỉnh, Platt chung, Platt theo mùa gió (NE 12–3, SW 6–9, giao mùa 4–5 và 10–11).
+
+| Ngưỡng | ECE gốc → chung → mùa | BSS gốc → chung → mùa |
+|---|---|---|
+| ≥ 1 mm | 0,085 → 0,048 → 0,045 | +0,161 → +0,183 → +0,178 |
+| ≥ 10 mm | 0,042 → 0,051 → 0,045 | +0,087 → +0,080 → +0,083 |
+| ≥ 25 mm | 0,020 → 0,019 → 0,014 | +0,038 → +0,040 → +0,042 |
+
+**Kết luận: không đưa vào serving.**
+- Theo mùa không hơn Platt chung.
+- Ở 10 mm, hiệu chỉnh làm BSS giảm.
+- Phần lợi ở 1 mm chủ yếu do mô hình thí nghiệm học từ dữ liệu cũ (≤ 3/2025). Bản chính học đến 31/10/2026, nên lợi ích khi áp lên bản chính nhỏ hơn.
+- Đoạn kiểm tra chưa có mùa Đông Bắc. Xét lại khi huấn luyện cal-v2 (giai đoạn D).
+
+**Theo dõi.**
+- `web.model_health` tính trực tiếp từ `serving.score`, nên không cần cron: ECE 30 ngày theo ngưỡng và số ngày BSS âm liên tiếp của `<CURRENT>_latest` / `_parity`.
+- `/admin/models` hiện bảng này. Cảnh báo khi ECE > 0,05 hoặc BSS âm ≥ 14 ngày liền.
+- Lúc bật lên, cảnh báo xuất hiện ngay: 30 ngày tới 28/11 dự báo trung bình quá cao (P ≥ 1 mm 58 % so với thực tế 52 %; ≥ 10 mm 32 % so với 22 %; ≥ 25 mm 17 % so với 10 %). Điều này khớp với tháng 11/2026 khô hơn trung bình 27 %. Theo dõi tiếp và xử lý bằng huấn luyện lại, không vá bằng hiệu chỉnh.

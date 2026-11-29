@@ -290,7 +290,11 @@
   "byModel": "Completeness by model (mean over leads)",
   "coverageNote": "Worst 15 of {n} stations.",
   "completenessNote": "selection = parity (CURRENT), last 30 issue days",
-  "posts": "Posts"
+  "posts": "Posts",
+  "health": "CURRENT model health (30 days)",
+  "healthNote": "ECE = average gap between forecast probability and observed frequency (good: ≤ 0.05). Warns when ECE > 0.05 or daily BSS is negative for ≥ 14 days in a row.",
+  "healthSource": "Source",
+  "healthNeg": "Days of negative BSS in a row"
  },
  "replay": {
   "play": "Play",

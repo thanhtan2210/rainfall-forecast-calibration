@@ -105,3 +105,32 @@ SELECT (SELECT max(event_time) FROM serving.obs_latest) AS obs_latest_event,
 
 GRANT SELECT ON ALL TABLES IN SCHEMA web TO rf_reader;
 GRANT SELECT ON serving.model_registry TO rf_reader;
+
+-- Sức khỏe bản chính (trang /admin/models): ECE 30 ngày theo ngưỡng (10 khoảng xác suất) và số ngày BSS âm liên tiếp
+-- gần nhất (BSS ngày ≥ 1 mm của nguồn <CURRENT>_latest và _parity). Cảnh báo khi ECE > 0,05 hoặc ≥ 14 ngày BSS âm liền.
+CREATE OR REPLACE VIEW web.model_health AS
+WITH cur AS (SELECT model_version FROM serving.model_registry WHERE role = 'current' LIMIT 1),
+     s AS (SELECT sc.* FROM serving.score sc, cur
+           WHERE sc.source IN (cur.model_version || '_latest', cur.model_version || '_parity')
+             AND sc.target_day_sgt > (SELECT max(target_day_sgt) FROM serving.score) - 30),
+     long AS (SELECT source, 1 AS threshold_mm, p_ge_1 AS p, y_ge_1::int AS y FROM s WHERE p_ge_1 IS NOT NULL
+              UNION ALL SELECT source, 10, p_ge_10, y_ge_10::int FROM s WHERE p_ge_10 IS NOT NULL
+              UNION ALL SELECT source, 25, p_ge_25, y_ge_25::int FROM s WHERE p_ge_25 IS NOT NULL),
+     bins AS (SELECT source, threshold_mm, least(floor(p * 10), 9) AS b, count(*) AS n, avg(p) AS p, avg(y) AS f
+              FROM long GROUP BY 1, 2, 3),
+     ece AS (SELECT source, threshold_mm, sum(n * abs(p - f)) / sum(n) AS ece_30d, sum(n)::int AS n_30d
+             FROM bins GROUP BY 1, 2),
+     daily AS (SELECT sc.source, sc.target_day_sgt, 1 - sum(sc.brier) / nullif(sum(sc.brier_clim), 0) AS bss
+               FROM serving.score sc, cur
+               WHERE sc.source IN (cur.model_version || '_latest', cur.model_version || '_parity')
+                 AND sc.target_day_sgt > (SELECT max(target_day_sgt) FROM serving.score) - 60
+               GROUP BY 1, 2),
+     lastpos AS (SELECT source, max(target_day_sgt) FILTER (WHERE bss >= 0) AS last_ok, max(target_day_sgt) AS last_day
+                 FROM daily GROUP BY 1),
+     neg AS (SELECT l.source, (SELECT count(*) FROM daily d WHERE d.source = l.source
+                                AND d.target_day_sgt > coalesce(l.last_ok, '1900-01-01'::date))::int AS neg_days
+             FROM lastpos l)
+SELECT e.source, e.threshold_mm, e.ece_30d, e.n_30d, n.neg_days,
+       CASE WHEN e.ece_30d > 0.05 OR n.neg_days >= 14 THEN 'warn' ELSE 'ok' END AS status
+FROM ece e JOIN neg n USING (source);
+GRANT SELECT ON web.model_health TO rf_reader;

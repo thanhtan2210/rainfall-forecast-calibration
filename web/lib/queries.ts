@@ -256,3 +256,8 @@ export const csv5min = (id: string) =>
   query<Record<string, unknown>>(`
     SELECT station_id, to_char(event_time AT TIME ZONE 'Asia/Singapore', 'YYYY-MM-DD"T"HH24:MI') AS event_time_sgt, value_mm
     FROM serving.obs_5min WHERE station_id = $1 ORDER BY event_time`, [id]);
+
+/** Sức khỏe bản chính 30 ngày (web.model_health): ECE theo ngưỡng, số ngày BSS âm liền. */
+export const modelHealth = () =>
+  query<{ source: string; threshold_mm: number; ece_30d: number; n_30d: number; neg_days: number; status: "ok" | "warn" }>(
+    "SELECT source, threshold_mm, ece_30d, n_30d, neg_days, status FROM web.model_health ORDER BY source, threshold_mm");

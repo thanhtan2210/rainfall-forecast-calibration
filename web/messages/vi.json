@@ -290,7 +290,11 @@
   "byModel": "Độ đầy đủ theo mô hình (TB các hạn)",
   "coverageNote": "15 trạm kém nhất trong {n} trạm.",
   "completenessNote": "selection = parity (CURRENT), 30 ngày phát hành gần nhất",
-  "posts": "Bài viết"
+  "posts": "Bài viết",
+  "health": "Sức khỏe bản chính (30 ngày)",
+  "healthNote": "ECE = độ lệch trung bình giữa xác suất dự báo và tần suất thực (tốt: ≤ 0,05). Cảnh báo khi ECE > 0,05 hoặc BSS ngày âm ≥ 14 ngày liền.",
+  "healthSource": "Nguồn",
+  "healthNeg": "Ngày BSS âm liền"
  },
  "replay": {
   "play": "Phát",
