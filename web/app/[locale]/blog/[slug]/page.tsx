@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import HowToRead from "@/components/HowToRead";
 import Markdown from "@/components/Markdown";
 import PostCharts from "@/components/PostCharts";
 import { Link } from "@/i18n/navigation";
@@ -42,10 +43,16 @@ export default async function PostPage({ params }: { params: Promise<{ locale: s
           ))}
         </div>
         {(title.fallback || body.fallback) && <p className="text-xs text-muted">{t("fallback")}</p>}
-        {summary.v && <p className="text-lg text-ink-2">{summary.v}</p>}
+        {summary.v && (
+          <aside className="rounded-xl border-l-4 border-[var(--series-1)] bg-surface p-4">
+            <div className="text-xs font-semibold uppercase tracking-wide text-accent">{t("tldr")}</div>
+            <p className="mt-1 text-lg leading-snug">{summary.v}</p>
+          </aside>
+        )}
       </header>
       <PostCharts kind={p.kind} data={p.data as never} locale={locale} slug={p.slug} />
       {body.v && <div className="card p-5 sm:p-6"><Markdown>{body.v}</Markdown></div>}
+      {p.kind !== "note" && <HowToRead />}
       {p.auto && <p className="text-xs text-muted">{t("autoNote")}</p>}
       <nav className="grid gap-3 sm:grid-cols-2">
         {(["prev", "next"] as const).map((d) => {

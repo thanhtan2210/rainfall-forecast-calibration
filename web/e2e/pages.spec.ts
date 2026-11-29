@@ -98,3 +98,12 @@ test("trình soạn: tạo nháp → đăng → hiện trên /blog → xóa", as
     await ctx.close();
   }
 });
+
+test("Dự báo: bảng theo vùng và ô đọc số liệu", async ({ page }) => {
+  await page.goto("/vi/forecast");
+  await expect(page.getByRole("heading", { name: /Theo vùng/ })).toBeVisible();
+  await expect(page.locator("tbody tr th", { hasText: "Tây" })).toBeVisible();
+  await page.getByRole("radio", { name: /mưa to/ }).click();
+  await expect(page.getByRole("radio", { name: /mưa to/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Đọc số liệu thế nào?")).toBeVisible();
+});

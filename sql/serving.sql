@@ -73,3 +73,22 @@ CREATE TABLE IF NOT EXISTS serving.obs_latest (
     rain_today double precision,               -- từ 00:00 SGT của today_sgt
     updated_at timestamptz NOT NULL
 );
+
+-- Dự báo theo vùng (rainfall.serving.region_forecast, sau bản tin 08:00 SGT): P(≥ ngưỡng ở ít nhất một trạm của vùng).
+CREATE TABLE IF NOT EXISTS serving.forecast_region (
+    issue_date_sgt date NOT NULL,
+    target_day_sgt date NOT NULL,
+    lead_d         integer NOT NULL,
+    region         text NOT NULL,              -- north | south | east | west | central
+    model_version  text NOT NULL,
+    n_stations     integer NOT NULL,
+    p_ge_1         double precision,
+    p_ge_10        double precision,
+    p_ge_25        double precision,
+    clim_ge_1      double precision,           -- tần suất cùng tháng của vùng (train) — tham chiếu BSS
+    clim_ge_10     double precision,
+    clim_ge_25     double precision,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (issue_date_sgt, target_day_sgt, region, model_version)
+);
+GRANT SELECT ON serving.forecast_region TO rf_reader;

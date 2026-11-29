@@ -12,6 +12,11 @@ export function category(p1: number, p10: number | null, p25: number | null): Ca
   return "dry";
 }
 
+/** Xác suất bằng lời thường: 0 ít khả năng · 1 có thể · 2 khá chắc · 3 gần như chắc chắn (cùng ngưỡng với build_blog_posts.chance_word). */
+export function chanceWord(p: number): 0 | 1 | 2 | 3 {
+  return p < 0.2 ? 0 : p < 0.4 ? 1 : p < 0.7 ? 2 : 3;
+}
+
 /** So xác suất với khí hậu của ngày đó: cao hơn / gần / thấp hơn mức thường gặp. */
 export function vsClim(p: number, clim: number | null | undefined): "above" | "near" | "below" | null {
   if (clim == null || !(clim > 0)) return null;

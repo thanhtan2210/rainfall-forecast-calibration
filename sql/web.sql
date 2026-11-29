@@ -19,11 +19,12 @@ CREATE TABLE IF NOT EXISTS serving.model_registry (
 -- Lần phát hành mới nhất của CURRENT, mỗi (trạm, hạn) một dòng; hàng không có mô hình nào thì lấy dòng raw-clim-shrink-v1
 -- của cùng lần phát hành. Dùng selection = 'latest' (lần chạy mô hình mới nhất): 'parity' chỉ có số liệu khi backfill
 -- Open-Meteo Previous Runs (bản ghi Single Runs live không vào parity), nên trễ vài ngày; trên cùng khóa 10–11/2026
--- latest có BSS bằng hoặc cao hơn parity ở 4/6 hạn (docs/changelog.md mục 15).
+-- latest có BSS bằng hoặc cao hơn parity ở 4/6 hạn (docs/changelog.md mục 15). Ngày phát hành mới nhất lấy trên CẢ HAI
+-- (ưu tiên latest khi cùng ngày): khi latest bị trễ (11/2026: latest dừng ở 27/11 trong khi parity đã có 29/11) web vẫn mới.
 CREATE OR REPLACE VIEW web.forecast_current AS
 WITH cur AS (SELECT model_version FROM serving.model_registry WHERE role = 'current' LIMIT 1),
      iss AS (SELECT max(f.issue_date_sgt) AS d FROM serving.forecast f, cur
-             WHERE f.model_version = cur.model_version AND f.selection = 'latest')
+             WHERE f.model_version = cur.model_version AND f.selection IN ('latest', 'parity'))
 SELECT DISTINCT ON (f.station_id, f.lead_d)
        f.station_id, s.station_name, s.lat, s.lon, f.issue_time, f.issue_date_sgt, f.target_day_sgt, f.lead_d,
        f.model_version, f.method, f.confidence, f.n_models, f.station_active,
@@ -32,8 +33,8 @@ FROM serving.forecast f
 JOIN iss ON f.issue_date_sgt = iss.d
 JOIN serving.dim_station s USING (station_id)
 CROSS JOIN cur
-WHERE f.selection = 'latest' AND f.model_version IN (cur.model_version, 'raw-clim-shrink-v1')
-ORDER BY f.station_id, f.lead_d, (f.model_version = cur.model_version) DESC;
+WHERE f.selection IN ('latest', 'parity') AND f.model_version IN (cur.model_version, 'raw-clim-shrink-v1')
+ORDER BY f.station_id, f.lead_d, (f.model_version = cur.model_version) DESC, (f.selection = 'latest') DESC;
 
 -- Tóm tắt toàn đảo theo ngày mục tiêu (chỉ trạm đang hoạt động)
 CREATE OR REPLACE VIEW web.island_forecast AS

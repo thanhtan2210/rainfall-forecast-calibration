@@ -347,7 +347,8 @@
   "chartMap": "Lượng mưa cả ngày theo trạm",
   "dayTotal": "Mưa cả ngày",
   "chartOutlook": "Khả năng mưa 7 ngày tới (trung bình các trạm)",
-  "chartOutlookNote": "Đường nét đứt là mức thường gặp vào ngày đó; cột mờ là hạn xa, độ tin cậy thấp."
+  "chartOutlookNote": "Đường nét đứt là mức thường gặp vào ngày đó; cột mờ là hạn xa, độ tin cậy thấp.",
+  "tldr": "Tóm lại"
  },
  "posts": {
   "title": "Bài viết",
@@ -415,16 +416,16 @@
    "slight": "Ít khả năng mưa",
    "dry": "Khô ráo"
   },
-  "sentence": "{cat}. Khả năng mưa từ 1 mm là {p1}",
-  "p10": ", mưa trên 10 mm {p10}",
-  "p25": ", trên 25 mm {p25}",
+  "sentence": "{cat}. Khả năng có mưa {p1}, tức là {word}",
+  "p10": ". Mưa vừa trở lên (trên 10 mm, đường ướt) {p10}",
+  "p25": ", mưa to (trên 25 mm, dễ đọng nước) {p25}",
   "amount": ". Lượng mưa dự kiến khoảng {mm} mm.",
   "vs": {
-   "above": " Cao hơn mức thường gặp vào ngày này ({clim}).",
-   "near": " Gần mức thường gặp vào ngày này ({clim}).",
-   "below": " Thấp hơn mức thường gặp vào ngày này ({clim})."
+   "above": " Cao hơn mọi năm vào thời điểm này ({clim}).",
+   "near": " Gần như mọi năm vào thời điểm này ({clim}).",
+   "below": " Thấp hơn mọi năm vào thời điểm này ({clim})."
   },
-  "low": " Hạn xa, độ tin cậy thấp.",
+  "low": " Còn xa nên khó đoán trước, chỉ để tham khảo.",
   "detailed": "Dự báo chi tiết",
   "hazard": "Đang có cảnh báo",
   "hazardSince": "từ {time}",
@@ -440,7 +441,13 @@
    "above": "cao hơn thường lệ",
    "below": "thấp hơn thường lệ"
   },
-  "driest": "ít mưa nhất tuần"
+  "driest": "ít mưa nhất tuần",
+  "word": {
+   "0": "ít khả năng",
+   "1": "có thể",
+   "2": "khá chắc",
+   "3": "gần như chắc chắn"
+  }
  },
  "climate": {
   "title": "Khí hậu tại trạm",
@@ -469,5 +476,44 @@
   "daily": "Mưa ngày (mọi ngày có trên hệ thống)",
   "m5": "Mưa 5 phút, 7 ngày",
   "table": "Xem dạng bảng"
+ },
+ "howto": {
+  "title": "Đọc số liệu thế nào?",
+  "chance": {
+   "q": "“Khả năng mưa 60 %” nghĩa là gì?",
+   "a": "Nếu có 10 ngày giống hệt hôm nay thì khoảng 6 ngày sẽ có mưa (từ 1 mm trở lên) tại trạm đó. Dưới 20 %: ít khả năng; 20–40 %: có thể; 40–70 %: khá chắc; trên 70 %: gần như chắc chắn."
+  },
+  "amount": {
+   "q": "1 mm, 10 mm, 25 mm mưa là bao nhiêu?",
+   "a": "1 mm: mưa nhỏ, vừa đủ ướt mặt đất. 10 mm: mưa vừa, đường ướt, nên mang ô. 25 mm trở lên: mưa to, có thể đọng nước ở chỗ trũng."
+  },
+  "usual": {
+   "q": "“So với mọi năm” là so với gì?",
+   "a": "Là tỷ lệ ngày có mưa vào đúng thời điểm này trong năm, tính từ nhiều năm số liệu trạm. Singapore mưa nhiều nên “mọi năm” thường đã khoảng 50–60 %; điều đáng chú ý là khi dự báo cao hoặc thấp hơn hẳn mức đó."
+  },
+  "far": {
+   "q": "Vì sao ngày thứ 6–7 ghi “khó đoán trước”?",
+   "a": "Mưa ở Singapore chủ yếu là mưa rào, giông hình thành nhanh và rất cục bộ. Càng xa ngày dự báo càng gần với mức “mọi năm”, nên chỉ nên xem như tham khảo."
+  },
+  "station": {
+   "q": "Vì sao trạm gần nhau có số khác nhau?",
+   "a": "Một cơn giông có thể đổ 30 mm ở một khu mà cách vài km vẫn khô. Con số “toàn đảo” là trung bình các trạm, nên thấp hơn lượng mưa ở nơi mưa to nhất."
+  }
+ },
+ "region": {
+  "title": "Theo vùng: khả năng có mưa ở ít nhất một nơi trong vùng",
+  "note": "Dễ đoán đúng hơn dự báo từng trạm, nhất là với mưa to: mưa giông thường chỉ trúng vài trạm, nhưng ít khi bỏ qua cả một vùng.",
+  "region": {
+   "north": "Bắc",
+   "south": "Nam",
+   "east": "Đông",
+   "west": "Tây",
+   "central": "Trung tâm"
+  },
+  "th1": "có mưa",
+  "th10": "mưa vừa (> 10 mm)",
+  "th25": "mưa to (> 25 mm)",
+  "show": "Mức",
+  "heavyRisk": "Nguy cơ mưa to"
  }
 }

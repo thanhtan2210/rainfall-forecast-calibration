@@ -292,3 +292,31 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
   cron 02:10 UTC; không lẫn vào "Tất cả" / bài mới ở trang chủ / RSS, chỉ hiện khi lọc loại này. `sql/blog.sql` thay
   ràng buộc `post_kind_check`.
 - Nhãn chữ dùng chung ngưỡng giữa web (`lib/narrative.ts`) và Python (`build_blog_posts.category`).
+
+## 21. Bài viết dễ hiểu và dự báo theo vùng (2026-11-29)
+
+**Bài viết (giai đoạn A).**
+- Mỗi bài tự động có 2–3 câu "Tóm lại" bằng lời thường, lưu ở `summary_*` và hiện thành khung nổi bật đầu bài.
+- Xác suất được diễn đạt bằng lời, cùng ngưỡng ở Python (`chance_word`) và web (`chanceWord`): < 20 % ít khả năng · 20–40 % có thể · 40–70 % khá chắc · ≥ 70 % gần như chắc chắn.
+- Bỏ thuật ngữ: "khí hậu" → "mọi năm", "mô hình thô" → "các mô hình thời tiết", "độ tin cậy thấp" → "khó đoán trước". BSS được giải thích bằng lời.
+- Ô "Đọc số liệu thế nào?" (`components/HowToRead.tsx`) có ở cuối các bài tự động và trên trang Dự báo.
+- Tóm tắt của 3 bài viết tay được viết lại trực tiếp trên DB.
+
+**Dự báo theo vùng `cal-region` (giai đoạn B).** Dự báo xác suất có mưa ≥ 1 / 10 / 25 mm ở *ít nhất một trạm* trong mỗi vùng Bắc / Nam / Đông / Tây / Trung tâm, hạn 1–5.
+- Mô hình (`rainfall.model.region_model`): logistic trên feature gộp của trạm trong vùng (trung bình và lớn nhất log1p mưa của từng mô hình, tỷ lệ ≥ 1 / 10 mm, tháng, mưa quan trắc, hạn, vùng).
+- Backtest: train ≤ 31/5/2026, test 1/6–21/11/2026, so với tần suất theo (vùng, tháng):
+
+| Ngưỡng | BSS vùng | BSS trạm (cùng kiểu feature) | Vùng, hạn 1 → 5 |
+|---|---|---|---|
+| ≥ 1 mm | +0,292 | +0,203 | 0,33 → 0,24 |
+| ≥ 10 mm | +0,225 | +0,095 | 0,27 → 0,17 |
+| ≥ 25 mm | +0,114 | +0,028 | 0,15 → 0,07 |
+
+- Đạt tiêu chí của kế hoạch (BSS vùng ở 25 mm, hạn 1–3, cao hơn mức trạm ≥ 0,05). Bản lưu `cal-region-all-2e450618` huấn luyện trên mọi ngày có nhãn (`--final`).
+- Chạy hằng ngày: cron 03:05 UTC `rainfall.serving.region_forecast` → `serving.forecast_region`. Bài nhận định dời sang 03:10 UTC; phần "Tóm lại" nhắc vùng có P(≥ 25 mm) ≥ 35 % ở hạn 1–3.
+- Web: bảng vùng × ngày trên trang Dự báo (`components/RegionTable.tsx`), chọn được mức mưa.
+
+**Sửa lỗi: dự báo trên web bị trễ.**
+- Từ 28/11, bước áp mô hình cho `selection = 'latest'` không ghi ra hàng nào (0 dự báo mới), dù `gold.fcst_nwp_daily` latest đã đủ. Nguyên nhân chưa rõ.
+- Trong khi đó `parity` vẫn có dự báo đến 29/11.
+- Biện pháp tạm: `web.forecast_current`, bài nhận định và `region_forecast` lấy ngày phát hành mới nhất trên cả hai bản, ưu tiên `latest` khi cùng ngày.

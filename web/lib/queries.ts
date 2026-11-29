@@ -37,6 +37,15 @@ export type IslandFc = { target_day_sgt: string; lead_d: number; issue_date_sgt:
 export const islandForecast = () =>
   query<IslandFc>("SELECT target_day_sgt::text, lead_d, issue_date_sgt::text, n_stations, p_ge_1, p_ge_10, p_ge_25, frac_likely_rain, pred_mm, low_confidence FROM web.island_forecast ORDER BY lead_d");
 
+export type RegionFc = { target_day_sgt: string; lead_d: number; region: string; n_stations: number;
+  p_ge_1: number; p_ge_10: number; p_ge_25: number; clim_ge_25: number | null };
+/** Dự báo theo vùng (cal-region) của ngày phát hành mới nhất: P(≥ ngưỡng ở ít nhất một trạm của vùng). */
+export const regionForecast = () =>
+  query<RegionFc>(`SELECT target_day_sgt::text, lead_d, region, n_stations, p_ge_1, p_ge_10, p_ge_25, clim_ge_25
+    FROM serving.forecast_region WHERE issue_date_sgt = (SELECT max(issue_date_sgt) FROM serving.forecast_region)
+      AND target_day_sgt > (now() AT TIME ZONE 'Asia/Singapore')::date - 1
+    ORDER BY lead_d, region`);
+
 export const alertsRecent = () =>
   query<Alert>("SELECT station_id, station_name, lat, lon, level, episode_start, event_time, window_min, rain_mm, threshold_mm, detected_time, status, active FROM web.alert_recent ORDER BY event_time DESC");
 

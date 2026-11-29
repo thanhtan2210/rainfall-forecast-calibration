@@ -347,7 +347,8 @@
   "chartMap": "Daily rainfall by station",
   "dayTotal": "Daily rain",
   "chartOutlook": "Chance of rain, next 7 days (station average)",
-  "chartOutlookNote": "Dashed line is the usual level for that date; faded bars are long leads with low confidence."
+  "chartOutlookNote": "Dashed line is the usual level for that date; faded bars are long leads with low confidence.",
+  "tldr": "In short"
  },
  "posts": {
   "title": "Posts",
@@ -415,16 +416,16 @@
    "slight": "Slight chance of rain",
    "dry": "Dry"
   },
-  "sentence": "{cat}. Chance of at least 1 mm is {p1}",
-  "p10": ", over 10 mm {p10}",
-  "p25": ", over 25 mm {p25}",
-  "amount": ". Expected amount around {mm} mm.",
+  "sentence": "{cat}. Chance of rain {p1}, which is {word}",
+  "p10": ". Moderate rain or more (over 10 mm, wet roads) {p10}",
+  "p25": ", heavy rain (over 25 mm, possible pooling) {p25}",
+  "amount": ". Expected rainfall around {mm} mm.",
   "vs": {
-   "above": " Higher than usual for this date ({clim}).",
-   "near": " Close to usual for this date ({clim}).",
-   "below": " Lower than usual for this date ({clim})."
+   "above": " Higher than usual for this time of year ({clim}).",
+   "near": " About usual for this time of year ({clim}).",
+   "below": " Lower than usual for this time of year ({clim})."
   },
-  "low": " Long lead, low confidence.",
+  "low": " Still far off and hard to call, so treat as a rough guide.",
   "detailed": "Detailed forecast",
   "hazard": "Alert in effect",
   "hazardSince": "since {time}",
@@ -440,7 +441,13 @@
    "above": "above usual",
    "below": "below usual"
   },
-  "driest": "driest this week"
+  "driest": "driest this week",
+  "word": {
+   "0": "unlikely",
+   "1": "possible",
+   "2": "likely",
+   "3": "very likely"
+  }
  },
  "climate": {
   "title": "Station climate",
@@ -469,5 +476,44 @@
   "daily": "Daily rain (all days on the system)",
   "m5": "5-minute rain, last 7 days",
   "table": "View as table"
+ },
+ "howto": {
+  "title": "How to read these numbers",
+  "chance": {
+   "q": "What does a “60% chance of rain” mean?",
+   "a": "Out of 10 days just like this one, about 6 would bring rain (at least 1 mm) at that station. Under 20%: unlikely; 20–40%: possible; 40–70%: likely; over 70%: very likely."
+  },
+  "amount": {
+   "q": "How much is 1, 10 or 25 mm of rain?",
+   "a": "1 mm: light rain, just wets the ground. 10 mm: moderate rain, wet roads, bring an umbrella. 25 mm or more: heavy rain, water may pool in low spots."
+  },
+  "usual": {
+   "q": "“Compared with usual” — usual for what?",
+   "a": "The share of days with rain at this time of year, from many years of station records. Singapore is wet, so “usual” is often already 50–60%; what matters is when the forecast is clearly above or below it."
+  },
+  "far": {
+   "q": "Why are days 6–7 marked “hard to call”?",
+   "a": "Singapore rain is mostly showers and thunderstorms that form quickly and locally. The further ahead, the closer the forecast gets to “usual”, so treat it as a rough guide."
+  },
+  "station": {
+   "q": "Why do nearby stations differ?",
+   "a": "A thunderstorm can drop 30 mm on one area while a few km away stays dry. The “island-wide” figure is an average of stations, so it is lower than at the wettest spot."
+  }
+ },
+ "region": {
+  "title": "By region: chance of rain somewhere in the region",
+  "note": "Easier to get right than a single station, especially for heavy rain: storms often miss most stations, but rarely a whole region.",
+  "region": {
+   "north": "North",
+   "south": "South",
+   "east": "East",
+   "west": "West",
+   "central": "Central"
+  },
+  "th1": "any rain",
+  "th10": "moderate (> 10 mm)",
+  "th25": "heavy (> 25 mm)",
+  "show": "Level",
+  "heavyRisk": "Heavy-rain risk"
  }
 }

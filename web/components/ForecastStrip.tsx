@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import WeatherIcon from "@/components/WeatherIcon";
 import { Link } from "@/i18n/navigation";
 import { bin, fmtDay, fmtNum, fmtPct, PROB_BREAKS, SEQ } from "@/lib/format";
-import { narrateDay } from "@/lib/narrative";
+import { chanceWord, narrateDay } from "@/lib/narrative";
 import { forecastState } from "@/lib/story";
 
 export type StripDay = { target_day_sgt: string; p_ge_1: number; p_ge_10: number | null; p_ge_25: number | null; pred_mm: number;
@@ -82,7 +82,7 @@ export async function DetailedForecast({ days }: { days: StripDay[] }) {
           <div key={d.target_day_sgt} className="grid gap-1 py-2 sm:grid-cols-[10rem_1fr]">
             <dt className="font-semibold">{name}</dt>
             <dd className="text-sm text-ink-2">
-              {t("sentence", { cat: t(`cat.${n.cat}`), p1: pct(n.p1) })}
+              {t("sentence", { cat: t(`cat.${n.cat}`), p1: pct(n.p1), word: t(`word.${chanceWord(n.p1)}`) })}
               {n.p10 != null && n.p10 >= 0.05 && t("p10", { p10: pct(n.p10) })}
               {n.p25 != null && n.p25 >= 0.05 && t("p25", { p25: pct(n.p25) })}
               {t("amount", { mm: fmtNum(n.mm, locale) })}

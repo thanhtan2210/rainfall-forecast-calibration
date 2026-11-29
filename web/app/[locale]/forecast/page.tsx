@@ -1,10 +1,12 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import ForecastMap from "@/components/ForecastMap";
 import ForecastStrip, { DetailedForecast } from "@/components/ForecastStrip";
+import HowToRead from "@/components/HowToRead";
 import { Link } from "@/i18n/navigation";
 import { bin, fmtDay, fmtPct, PROB_BREAKS, SEQ } from "@/lib/format";
 import { latestOutlook } from "@/lib/blog";
-import { alertsRecent, forecastCurrent, islandForecast } from "@/lib/queries";
+import { alertsRecent, forecastCurrent, islandForecast, regionForecast } from "@/lib/queries";
+import RegionTable from "@/components/RegionTable";
 
 export const revalidate = 900;
 
@@ -20,7 +22,7 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
   const tc = await getTranslations("common");
   const tn = await getTranslations("narr");
   const tcsv = await getTranslations("csv");
-  const [rows, island, alerts, ol] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent(), latestOutlook(locale)]);
+  const [rows, island, alerts, ol, regions] = await Promise.all([forecastCurrent(), islandForecast(), alertsRecent(), latestOutlook(locale), regionForecast()]);
   const act = alerts.filter((a) => a.active).sort((a, b) => (a.level === b.level ? b.rain_mm - a.rain_mm : a.level === "very_heavy" ? -1 : 1))[0];
   const days = island.map((d) => ({ ...d, confidence: d.low_confidence ? "low" : "ok" }));
   return (
@@ -49,6 +51,8 @@ export default async function ForecastPage({ params }: { params: Promise<{ local
           <DetailedForecast days={days} />
         </section>
       )}
+      {regions.length > 0 && <RegionTable rows={regions} />}
+      <HowToRead />
       {rows.length > 0 && (() => {
         const dayList = [...new Set(rows.map((r) => r.target_day_sgt))].sort();
         const byStation = new Map<string, { name: string; p: Record<string, number> }>();

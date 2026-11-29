@@ -1,6 +1,6 @@
 /** Dự báo bằng lời và dòng thời gian mưa (lib/narrative.ts) trên dữ liệu tổng hợp — không cần Postgres. */
 import { expect, test } from "@playwright/test";
-import { category, episodes, narrateDay, todayStatus, vsClim } from "@/lib/narrative";
+import { category, chanceWord, episodes, narrateDay, todayStatus, vsClim } from "@/lib/narrative";
 
 test("nhãn theo ngưỡng", () => {
   expect(category(0.05, 0, 0)).toBe("dry");
@@ -38,4 +38,8 @@ test("trạng thái hôm nay", () => {
   expect(raining.kind).toBe("raining");
   expect(raining.total).toBe(3);
   expect(todayStatus([slot(1, 0, 1), slot(1, 5, 0), slot(1, 10, 0), slot(1, 15, 0), slot(1, 20, 0)]).kind).toBe("stopped");
+});
+
+test("xác suất bằng lời (cùng ngưỡng với Python chance_word)", () => {
+  expect([0.1, 0.2, 0.39, 0.4, 0.69, 0.7].map(chanceWord)).toEqual([0, 1, 1, 2, 2, 3]);
 });

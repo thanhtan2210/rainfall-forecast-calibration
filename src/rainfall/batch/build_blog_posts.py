@@ -48,6 +48,30 @@ def dm(d: date, lang: str) -> str:
     return f"{d.day}/{d.month}" if lang == "vi" else f"{d.day} {MONTH_EN[d.month - 1][:3]}"
 
 
+def chance_word(p: float, lang: str) -> str:
+    """Xác suất bằng lời thường (cùng ngưỡng với web/lib/narrative.ts chanceWord)."""
+    i = 0 if p < 0.2 else 1 if p < 0.4 else 2 if p < 0.7 else 3
+    return (["ít khả năng", "có thể", "khá chắc", "gần như chắc chắn"] if lang == "vi"
+            else ["unlikely", "possible", "likely", "very likely"])[i]
+
+
+def vs_normal(ratio: float | None, lang: str) -> str:
+    """"nhiều mưa hơn / ít mưa hơn / gần như mọi năm" — không kèm số."""
+    if ratio is None:
+        return ""
+    k = "near" if abs(ratio - 1) < 0.1 else "wet" if ratio > 1 else "dry"
+    return {"vi": {"near": "gần như mọi năm", "wet": "nhiều mưa hơn mọi năm", "dry": "ít mưa hơn mọi năm"},
+            "en": {"near": "about normal", "wet": "wetter than usual", "dry": "drier than usual"}}[lang][k]
+
+
+def rank_text(rank: int, total: int, lang: str) -> str:
+    if rank == 1:
+        return f"Ẩm nhất trong {total} năm" if lang == "vi" else f"The wettest in {total} years"
+    if rank == total:
+        return f"Khô nhất trong {total} năm" if lang == "vi" else f"The driest in {total} years"
+    return f"Đứng thứ {rank}/{total} năm, xếp từ nhiều mưa đến ít mưa" if lang == "vi" else f"Ranked {rank} of {total} years, wettest first"
+
+
 def compare(ratio: float | None, lang: str) -> str:
     if ratio is None:
         return ""
@@ -134,8 +158,8 @@ def weekly(cur, monday: date, nm: dict) -> dict | None:
         wmax = days[wd]
         if lang == "vi":
             title = f"Tuần {rng['vi']}: {num(total, lang)} mm mưa" + (f", {cmp_}" if cmp_ else "")
-            summary = (f"Trung bình các trạm nhận {num(total, lang)} mm trong tuần, {wet}/7 ngày có mưa đáng kể. "
-                       f"Ngày mưa nhiều nhất là {dm(wd, lang)} ({num(wmax['mm'], lang)} mm).")
+            summary = (f"Tuần này {vs_normal(ratio, lang) + ', với' if ratio else 'có'} {num(total, lang)} mm mưa, {wet}/7 ngày có mưa. "
+                       f"Mưa nhiều nhất ngày {dm(wd, lang)} ({num(wmax['mm'], lang)} mm trung bình cả đảo).")
             body = [f"Trong tuần từ {rng['vi']}, lượng mưa trung bình của các trạm đo NEA là **{num(total, lang)} mm**"
                     + (f", {cmp_} cùng kỳ {len(clim)} năm trước ({num(avg, lang)} mm)." if avg else ".")]
             body.append(f"- **{wet}/7 ngày** có mưa trung bình toàn đảo từ 1 mm trở lên.")
@@ -146,13 +170,14 @@ def weekly(cur, monday: date, nm: dict) -> dict | None:
                 body += [f"{i + 1}. {s['name']}: {num(s['mm'], lang)} mm" for i, s in enumerate(top)]
             if fc:
                 body.append("\n### Dự báo tuần này đúng đến đâu?\n")
-                body.append(f"Với dự báo trước 1 ngày, xác suất mưa ≥ 1 mm trung bình là **{pct(fc['p'], lang)}**, còn thực tế "
-                            f"**{pct(fc['freq'], lang)}** số trạm-ngày có mưa ≥ 1 mm. Điểm kỹ năng BSS là **{num(fc['bss'], lang, 2)}** "
-                            f"({'tốt hơn' if fc['bss'] > 0 else 'kém hơn'} đoán theo khí hậu; {fc['n']} lượt chấm).")
+                body.append(f"Dự báo trước 1 ngày cho khả năng có mưa trung bình **{pct(fc['p'], lang)}**; thực tế "
+                            f"**{pct(fc['freq'], lang)}** số lần đo (trạm × ngày) có mưa từ 1 mm. Nhìn chung dự báo "
+                            f"**{'tốt hơn' if fc['bss'] > 0 else 'kém hơn'}** cách đoán đơn giản theo mọi năm "
+                            f"(điểm kỹ năng {num(fc['bss'], lang, 2)}, trên 0 là có ích; {fc['n']} lượt chấm).")
         else:
             title = f"Week of {rng['en']}: {num(total, lang)} mm of rain" + (f", {cmp_}" if cmp_ else "")
-            summary = (f"Stations averaged {num(total, lang)} mm this week, with {wet} of 7 days wet. "
-                       f"The wettest day was {dm(wd, lang)} ({num(wmax['mm'], lang)} mm).")
+            summary = (f"This week brought {num(total, lang)} mm of rain{', ' + vs_normal(ratio, lang) if ratio else ''}, "
+                       f"with rain on {wet} of 7 days. The wettest day was {dm(wd, lang)} ({num(wmax['mm'], lang)} mm island average).")
             body = [f"Over the week of {rng['en']}, NEA stations averaged **{num(total, lang)} mm** of rain"
                     + (f", {cmp_} for the same dates over the past {len(clim)} years ({num(avg, lang)} mm)." if avg else ".")]
             body.append(f"- **{wet} of 7 days** had an island-wide average of at least 1 mm.")
@@ -163,9 +188,10 @@ def weekly(cur, monday: date, nm: dict) -> dict | None:
                 body += [f"{i + 1}. {s['name']}: {num(s['mm'], lang)} mm" for i, s in enumerate(top)]
             if fc:
                 body.append("\n### How did the forecast do?\n")
-                body.append(f"One day ahead, the average forecast chance of ≥ 1 mm was **{pct(fc['p'], lang)}**, while "
-                            f"**{pct(fc['freq'], lang)}** of station-days actually got ≥ 1 mm. The Brier skill score was "
-                            f"**{num(fc['bss'], lang, 2)}** ({'better' if fc['bss'] > 0 else 'worse'} than guessing from climate; {fc['n']} scores).")
+                body.append(f"One day ahead, the forecast gave an average chance of rain of **{pct(fc['p'], lang)}**; in the end "
+                            f"**{pct(fc['freq'], lang)}** of readings (station × day) had at least 1 mm. Overall the forecast did "
+                            f"**{'better' if fc['bss'] > 0 else 'worse'}** than simply guessing from past years "
+                            f"(skill score {num(fc['bss'], lang, 2)}; above 0 means useful; {fc['n']} scores).")
         post[f"title_{lang}"], post[f"summary_{lang}"], post[f"body_{lang}"] = title, summary, "\n".join(body)
     return post
 
@@ -199,8 +225,8 @@ def monthly(cur, first: date, nm: dict) -> dict | None:
         cmp_ = compare(ratio, lang)
         if lang == "vi":
             title = f"Mưa {mname['vi']}: {num(total, lang, 0)} mm" + (f", {cmp_}" if cmp_ else "")
-            summary = (f"{mname['vi'].capitalize()} xếp thứ {rank}/{len(clim) + 1} về lượng mưa trong {len(clim) + 1} năm gần nhất, "
-                       f"{wet} ngày có mưa, đợt khô dài nhất {best} ngày.")
+            summary = (f"{mname['vi'].capitalize()} {vs_normal(ratio, lang) + ', với' if ratio else 'có'} {num(total, lang, 0)} mm mưa. "
+                       f"{rank_text(rank, len(clim) + 1, lang)}. {wet} ngày có mưa, đợt khô dài nhất {best} ngày.")
             body = [f"Trong {mname['vi']}, lượng mưa trung bình của các trạm đo NEA là **{num(total, lang, 0)} mm**"
                     + (f", {cmp_} cùng tháng {len(clim)} năm trước ({num(avg, lang, 0)} mm)." if avg else ".")
                     + f" Tháng này xếp **thứ {rank}/{len(clim) + 1}** từ nhiều mưa nhất đến ít mưa nhất."]
@@ -214,8 +240,8 @@ def monthly(cur, first: date, nm: dict) -> dict | None:
                 body += [f"{i + 1}. {s['name']}: {num(s['mm'], lang)} mm" for i, s in enumerate(top)]
         else:
             title = f"{mname['en']} rainfall: {num(total, lang, 0)} mm" + (f", {cmp_}" if cmp_ else "")
-            summary = (f"{mname['en']} ranks {rank} of {len(clim) + 1} years for rainfall, with {wet} wet days "
-                       f"and a longest dry spell of {best} days.")
+            summary = (f"{mname['en']} brought {num(total, lang, 0)} mm of rain{', ' + vs_normal(ratio, lang) if ratio else ''}. "
+                       f"{rank_text(rank, len(clim) + 1, lang)}. Rain fell on {wet} days; the longest dry spell lasted {best} days.")
             body = [f"In {mname['en']}, NEA stations averaged **{num(total, lang, 0)} mm** of rain"
                     + (f", {cmp_} for the same month over the past {len(clim)} years ({num(avg, lang, 0)} mm)." if avg else ".")
                     + f" That ranks **{rank} of {len(clim) + 1}** from wettest to driest."]
@@ -263,8 +289,8 @@ def events(cur, since: date, until: date, min_stations: int, nm: dict) -> list[d
             when = f"{t0s:%H:%M}–{t1s:%H:%M}"
             if lang == "vi":
                 title = f"Mưa lớn diện rộng ngày {dmy(d, lang)}: cảnh báo ở {n_st} trạm"
-                summary = (f"Mưa lớn vượt ngưỡng ở {n_st} trạm trong khoảng {when}; trung bình toàn đảo {num(mean, lang)} mm, "
-                           f"nhiều nhất {num(top[0][1], lang)} mm tại {nm.get(top[0][0], top[0][0])}." if top else "")
+                summary = (f"Mưa to ở {n_st} trạm trong khoảng {when}. Nơi mưa nhiều nhất là {nm.get(top[0][0], top[0][0])} "
+                           f"với {num(top[0][1], lang)} mm; trung bình cả đảo {num(mean, lang)} mm." if top else "")
                 body = [f"Ngày **{dmy(d, lang)}**, mưa lớn vượt ngưỡng cảnh báo ở **{n_st} trạm**, từ {t0s:%H:%M} đến {t1s:%H:%M} (giờ Singapore). "
                         f"Lượng mưa trung bình cả ngày của các trạm là **{num(mean, lang)} mm**."]
                 if peak_h:
@@ -276,8 +302,8 @@ def events(cur, since: date, until: date, min_stations: int, nm: dict) -> list[d
                     body += [f"{i + 1}. {nm.get(s, s)}: {num(mm, lang)} mm" for i, (s, mm, _, _) in enumerate(top)]
             else:
                 title = f"Widespread heavy rain on {dmy(d, lang)}: alerts at {n_st} stations"
-                summary = (f"Heavy-rain alerts at {n_st} stations between {when}; island average {num(mean, lang)} mm, "
-                           f"up to {num(top[0][1], lang)} mm at {nm.get(top[0][0], top[0][0])}." if top else "")
+                summary = (f"Heavy rain hit {n_st} stations between {when}. The wettest spot was {nm.get(top[0][0], top[0][0])} "
+                           f"with {num(top[0][1], lang)} mm; the island averaged {num(mean, lang)} mm." if top else "")
                 body = [f"On **{dmy(d, lang)}**, heavy rain crossed the alert threshold at **{n_st} stations** between {t0s:%H:%M} "
                         f"and {t1s:%H:%M} (Singapore time). Stations averaged **{num(mean, lang)} mm** over the day."]
                 if peak_h:
@@ -309,47 +335,62 @@ WEEKDAY = {"vi": ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sá
 TXT = {
     "vi": {
         "title": "Nhận định dự báo {issue}: {day} {cat}",
-        "summary": "Khả năng mưa toàn đảo {p1} ({day}); ngày nhiều khả năng mưa nhất trong 5 ngày tới là {wday} ({wp}).",
-        "h_sum": "## Tóm tắt\n",
-        "lead": "Bản tin phát hành lúc 08:00 ngày {issue}. {day}: **{cat}**, khả năng mưa từ 1 mm trung bình các trạm là **{p1}**, "
-                "{frac} có xác suất từ 50 % trở lên{p10}.",
-        "p10": ", mưa trên 10 mm {p10}",
-        "vs": {"above": "Mức này **cao hơn** mức thường gặp vào thời điểm này trong năm ({clim}).",
-               "near": "Mức này **gần** mức thường gặp vào thời điểm này trong năm ({clim}).",
-               "below": "Mức này **thấp hơn** mức thường gặp vào thời điểm này trong năm ({clim})."},
-        "region": "\n## Theo vùng\n\nNhiều khả năng mưa nhất ở **{hi}** ({hp}), ít nhất ở {lo} ({lp}).",
-        "raw": "\n## Các mô hình thô\n\nLượng mưa trung bình các trạm theo từng mô hình dao động từ {lo} mm ({lom}) đến {hi} mm ({him}). ",
-        "agree": "Các mô hình **khá đồng thuận**.",
-        "disagree": "Các mô hình **chênh nhau khá nhiều**, nên bớt tin vào con số lượng mưa.",
+        "sum_day": "{day}: {cat} (khả năng mưa {p1}).",
+        "sum_week": "Trong 5 ngày tới, dễ mưa nhất là {wday} ({wp}), ít mưa nhất là {dday} ({dp}).",
+        "sum_heavy": "Có thể có mưa to (trên 25 mm, dễ đọng nước) vào {days}.",
+        "sum_noheavy": "Chưa thấy dấu hiệu mưa to.",
+        "sum_region": "Đáng chú ý: mưa to có thể xảy ra ở {where}.",
+        "sum_flat": "Khả năng mưa các ngày gần như nhau, khoảng {p}.",
+        "h_sum": "## Chi tiết\n",
+        "lead": "Bản tin lúc 08:00 ngày {issue}. {day}: **{cat}**. Khả năng có mưa (từ 1 mm) trung bình ở các trạm là **{p1}**, "
+                "tức là **{word}**; {frac} có khả năng mưa từ 50 % trở lên{p10}.",
+        "p10": ". Khả năng mưa vừa trở lên (trên 10 mm, đủ ướt đường) là {p10}",
+        "vs": {"above": "Mức này **cao hơn** mọi năm vào thời điểm này ({clim}).",
+               "near": "Mức này **gần như** mọi năm vào thời điểm này ({clim}).",
+               "below": "Mức này **thấp hơn** mọi năm vào thời điểm này ({clim})."},
+        "region": "\n## Theo vùng\n\nDễ mưa nhất ở **{hi}** ({hp}), ít mưa nhất ở {lo} ({lp}).",
+        "raw": "\n## Các mô hình thời tiết nói gì\n\nNăm mô hình máy tính của các trung tâm thời tiết lớn dự báo lượng mưa trung bình "
+               "từ {lo} mm ({lom}) đến {hi} mm ({him}). ",
+        "agree": "Các mô hình **khá đồng ý với nhau**, nên dự báo đáng tin hơn.",
+        "disagree": "Các mô hình **chênh nhau khá nhiều**, nên đừng quá tin vào con số lượng mưa.",
         "h_week": "\n## 7 ngày tới\n",
-        "table": "| Ngày | Khả năng mưa | Trên 10 mm | Thường gặp | Nhận định |\n|---|---|---|---|---|",
-        "low": " (độ tin cậy thấp)",
-        "driest": "\nTrong 5 ngày tới, ngày ít khả năng mưa nhất là {day} ({p}).",
-        "check": "\n## Hôm qua dự báo đúng đến đâu?\n\nDự báo cho {day} báo khả năng mưa trung bình **{p}**; thực tế **{obs}** số trạm "
-                 "có mưa từ 1 mm ({n} trạm có số liệu đủ).",
+        "table": "| Ngày | Khả năng mưa | Mưa vừa (> 10 mm) | Mọi năm | Nhận định |\n|---|---|---|---|---|",
+        "low": " (khó đoán trước)",
+        "check": "\n## Hôm qua dự báo đúng đến đâu?\n\nDự báo cho {day} cho khả năng mưa trung bình **{p}**; thực tế **{obs}** số trạm "
+                 "có mưa từ 1 mm ({n} trạm có đủ số liệu). {verdict}",
+        "close": "Dự báo khá sát.", "over": "Dự báo hơi cao so với thực tế.", "under": "Thực tế mưa nhiều hơn dự báo.",
     },
     "en": {
         "title": "Forecast discussion {issue}: {day}, {cat}",
-        "summary": "Island-wide chance of rain {p1} on {day}; the wettest of the next 5 days looks like {wday} ({wp}).",
-        "h_sum": "## Summary\n",
-        "lead": "Issued 08:00 on {issue}. {day}: **{cat}**, with an average station chance of at least 1 mm of **{p1}**; "
-                "{frac} at 50% or more{p10}.",
-        "p10": ", and over 10 mm at {p10}",
+        "sum_day": "{day}: {cat} ({p1} chance of rain).",
+        "sum_week": "Over the next 5 days, rain is most likely on {wday} ({wp}) and least likely on {dday} ({dp}).",
+        "sum_heavy": "Heavy rain (over 25 mm, possible flooding) could fall on {days}.",
+        "sum_noheavy": "No sign of heavy rain so far.",
+        "sum_region": "Worth watching: heavy rain is possible in {where}.",
+        "sum_flat": "The chance of rain is about the same every day, around {p}.",
+        "h_sum": "## Details\n",
+        "lead": "Issued 08:00 on {issue}. {day}: **{cat}**. The average chance of rain (at least 1 mm) across stations is **{p1}**, "
+                "which is **{word}**; {frac} at 50% or more{p10}.",
+        "p10": ". The chance of moderate rain or more (over 10 mm, enough to wet the roads) is {p10}",
         "vs": {"above": "That is **higher than** usual for this time of year ({clim}).",
-               "near": "That is **close to** usual for this time of year ({clim}).",
+               "near": "That is **about** usual for this time of year ({clim}).",
                "below": "That is **lower than** usual for this time of year ({clim})."},
         "region": "\n## By region\n\nRain is most likely in **{hi}** ({hp}) and least likely in {lo} ({lp}).",
-        "raw": "\n## Raw models\n\nStation-average rainfall by model ranges from {lo} mm ({lom}) to {hi} mm ({him}). ",
-        "agree": "The models **broadly agree**.",
-        "disagree": "The models **disagree noticeably**, so treat the amounts with caution.",
+        "raw": "\n## What the weather models say\n\nFive computer models from major weather centres predict average rainfall "
+               "from {lo} mm ({lom}) to {hi} mm ({him}). ",
+        "agree": "The models **broadly agree**, so the forecast is more reliable.",
+        "disagree": "The models **disagree noticeably**, so don't lean too hard on the amounts.",
         "h_week": "\n## Next 7 days\n",
-        "table": "| Day | Chance of rain | Over 10 mm | Usual | Outlook |\n|---|---|---|---|---|",
-        "low": " (low confidence)",
-        "driest": "\nOver the next 5 days, the least likely day for rain is {day} ({p}).",
+        "table": "| Day | Chance of rain | Moderate (> 10 mm) | Usual | Outlook |\n|---|---|---|---|---|",
+        "low": " (hard to call)",
         "check": "\n## How did yesterday's forecast do?\n\nThe forecast for {day} gave an average chance of **{p}**; in the end **{obs}** "
-                 "of stations had at least 1 mm ({n} stations with complete data).",
+                 "of stations had at least 1 mm ({n} stations with complete data). {verdict}",
+        "close": "The forecast was close.", "over": "The forecast was a little too high.", "under": "It rained more than forecast.",
     },
 }
+
+
+REGION_HEAVY = 0.35   # P(mưa ≥ 25 mm ở đâu đó trong vùng) đủ đáng nhắc trong "Tóm lại" (tần suất nền ~ 21 %)
 
 
 def category(p1: float, p10: float | None, p25: float | None) -> str:
@@ -385,18 +426,38 @@ def frac_text(lang: str, f: float) -> str:
     return f"khoảng {pct(f, lang)} số trạm" if lang == "vi" else f"about {pct(f, lang)} of stations are"
 
 
+def summary_text(lang: str, days: list[dict], heavy_regions: list[tuple] | None = None) -> str:
+    """Đoạn "Tóm lại" 2–3 câu bằng lời thường: ngày đầu, ngày dễ / ít mưa nhất trong 5 ngày, mưa to."""
+    T = TXT[lang]
+    P = lambda x: pct(x, lang)  # noqa: E731
+    wd = lambda d: f"{WEEKDAY[lang][d.weekday()]} {dm(d, lang)}"  # noqa: E731
+    d1, week = days[0], days[:5]
+    out = [T["sum_day"].format(day=wd(d1["day"]), cat=CAT[lang][category(d1["p1"], d1["p10"], d1["p25"])], p1=P(d1["p1"]))]
+    wet, dry = max(week, key=lambda d: d["p1"]), min(week, key=lambda d: d["p1"])
+    if wet["p1"] - dry["p1"] >= 0.1:
+        out.append(T["sum_week"].format(wday=wd(wet["day"]), wp=P(wet["p1"]), dday=wd(dry["day"]), dp=P(dry["p1"])))
+    else:
+        out.append(T["sum_flat"].format(p=P(sum(d["p1"] for d in week) / len(week))))
+    heavy = [wd(d["day"]) for d in week if (d["p25"] or 0) >= 0.15]
+    if heavy_regions:   # (ngày, vùng, P≥25) từ cal-region, hạn 1–3, P ≥ REGION_HEAVY
+        where = "; ".join(f"{REGION_NAME[lang][r]} {wd(d)} ({P(p)})" for d, r, p in heavy_regions[:3])
+        out.append(T["sum_region"].format(where=where))
+    else:
+        out.append(T["sum_heavy"].format(days=", ".join(heavy)) if heavy else T["sum_noheavy"])
+    return " ".join(out)
+
+
 def outlook_text(lang: str, issue: date, days: list[dict], regions: list[tuple[str, float]], raw: dict[str, float],
-                 check: dict | None, y: date) -> tuple[str, str, str]:
+                 check: dict | None, y: date, heavy_regions: list[tuple] | None = None) -> tuple[str, str, str]:
     """Tiêu đề, tóm tắt, thân bài Markdown (hàm thuần, kiểm ở tests/test_blog_outlook.py)."""
     T = TXT[lang]
     P = lambda x: pct(x, lang)  # noqa: E731
     wd = lambda d: f"{WEEKDAY[lang][d.weekday()]} {dm(d, lang)}"  # noqa: E731
     cat = lambda d: CAT[lang][category(d["p1"], d["p10"], d["p25"])]  # noqa: E731
-    d1, week = days[0], days[:5]
-    wettest, driest = max(week, key=lambda d: d["p1"]), min(week, key=lambda d: d["p1"])
+    d1 = days[0]
     title = T["title"].format(issue=dmy(issue, lang), day=wd(d1["day"]), cat=cat(d1))
-    summary = T["summary"].format(p1=P(d1["p1"]), day=wd(d1["day"]), wday=wd(wettest["day"]), wp=P(wettest["p1"]))
-    body = [T["h_sum"], T["lead"].format(issue=dmy(issue, lang), day=wd(d1["day"]), cat=cat(d1), p1=P(d1["p1"]), frac=frac_text(lang, d1["frac"]),
+    summary = summary_text(lang, days, heavy_regions)
+    body = [T["h_sum"], T["lead"].format(issue=dmy(issue, lang), day=wd(d1["day"]), cat=cat(d1), p1=P(d1["p1"]), word=chance_word(d1["p1"], lang), frac=frac_text(lang, d1["frac"]),
                                          p10=T["p10"].format(p10=P(d1["p10"])) if d1["p10"] is not None else "")]
     v = vs_clim(d1["p1"], d1["clim"])
     if v:
@@ -412,21 +473,28 @@ def outlook_text(lang: str, issue: date, days: list[dict], regions: list[tuple[s
     for d in days:
         body.append(f"| {wd(d['day'])} | {P(d['p1'])} | {P(d['p10']) if d['p10'] is not None else '–'} | "
                     f"{P(d['clim']) if d['clim'] else '–'} | {cat(d)}{T['low'] if d['low'] else ''} |")
-    body.append(T["driest"].format(day=wd(driest["day"]), p=P(driest["p1"])))
     if check:
-        body.append(T["check"].format(day=wd(y), p=P(check["p"]), obs=P(check["obs"]), n=check["n"]))
+        diff = check["p"] - check["obs"]
+        verdict = T["close"] if abs(diff) < 0.15 else T["over"] if diff > 0 else T["under"]
+        body.append(T["check"].format(day=wd(y), p=P(check["p"]), obs=P(check["obs"]), n=check["n"], verdict=verdict))
     return title, summary, "\n".join(body)
+
+
+def latest_issue(cur) -> tuple:
+    """Ngày phát hành mới nhất của bản chính trên cả 'latest' và 'parity' (ưu tiên latest khi cùng ngày) — như web.forecast_current."""
+    cur.execute("""SELECT f.issue_date_sgt, f.selection FROM serving.forecast f JOIN serving.model_registry r
+                   ON r.model_version = f.model_version AND r.role = 'current' WHERE f.selection IN ('latest', 'parity')
+                   ORDER BY f.issue_date_sgt DESC, (f.selection = 'latest') DESC LIMIT 1""")
+    return cur.fetchone() or (None, None)
 
 
 def outlook(cur, nm: dict) -> dict | None:
     """Nhận định cho lần phát hành mới nhất của bản chính (CURRENT, selection latest)."""
-    cur.execute("""SELECT max(f.issue_date_sgt) FROM serving.forecast f JOIN serving.model_registry r
-                   ON r.model_version = f.model_version AND r.role = 'current' WHERE f.selection = 'latest'""")
-    issue = cur.fetchone()[0]
+    issue, sel = latest_issue(cur)
     if issue is None:
         return None
-    base = """FROM serving.forecast f JOIN serving.model_registry r ON r.model_version = f.model_version AND r.role = 'current'
-              WHERE f.selection = 'latest' AND f.issue_date_sgt = %s"""
+    base = f"""FROM serving.forecast f JOIN serving.model_registry r ON r.model_version = f.model_version AND r.role = 'current'
+              WHERE f.selection = '{sel}' AND f.issue_date_sgt = %s"""
     cur.execute(f"""SELECT target_day_sgt, lead_d, avg(p_ge_1), avg(p_ge_10), avg(p_ge_25), avg(p_clim), avg(pred_mm),
                            avg((p_ge_1 >= 0.5)::int), bool_or(confidence = 'low'), count(*) {base}
                     GROUP BY 1, 2 ORDER BY 2""", (issue,))
@@ -455,8 +523,21 @@ def outlook(cur, nm: dict) -> dict | None:
                                   "p10": None if d["p10"] is None else round(d["p10"], 3),
                                   "clim": None if d["clim"] is None else round(d["clim"], 3), "mm": round(d["mm"], 1), "low": d["low"]}
                                  for d in days]}}
+    heavy_regions = []
+    try:
+        cur.execute("""SELECT target_day_sgt, region, p_ge_25 FROM serving.forecast_region
+                       WHERE issue_date_sgt = %s AND lead_d <= 3 AND p_ge_25 >= %s
+                       ORDER BY target_day_sgt, p_ge_25 DESC""", (issue, REGION_HEAVY))
+        seen = set()
+        for d_, r_, p_ in cur.fetchall():       # mỗi ngày giữ vùng cao nhất
+            if d_ not in seen:
+                seen.add(d_)
+                heavy_regions.append((d_, r_, p_))
+    except psycopg.errors.UndefinedTable:
+        cur.connection.rollback()
     for lang in ("vi", "en"):
-        post[f"title_{lang}"], post[f"summary_{lang}"], post[f"body_{lang}"] = outlook_text(lang, issue, days, regions, raw, check, y)
+        post[f"title_{lang}"], post[f"summary_{lang}"], post[f"body_{lang}"] = outlook_text(lang, issue, days, regions, raw, check, y,
+                                                                                         heavy_regions)
     return post
 
 
