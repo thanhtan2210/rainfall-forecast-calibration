@@ -77,4 +77,4 @@ def test_summary_flat_and_heavy():
 def test_summary_mentions_heavy_region():
     days = _days()
     s = summary_text("vi", days, [(days[1]["day"], "west", 0.44)])
-    assert "mưa to có thể xảy ra ở phía Tây Chủ nhật 29/11 (44 %)" in s and "Chưa thấy" not in s
+    assert "mưa to có thể xảy ra ở đâu đó phía Tây Chủ nhật 29/11 (44 %)" in s and "Chưa thấy" not in s

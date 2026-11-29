@@ -339,7 +339,7 @@ TXT = {
         "sum_week": "Trong 5 ngày tới, dễ mưa nhất là {wday} ({wp}), ít mưa nhất là {dday} ({dp}).",
         "sum_heavy": "Có thể có mưa to (trên 25 mm, dễ đọng nước) vào {days}.",
         "sum_noheavy": "Chưa thấy dấu hiệu mưa to.",
-        "sum_region": "Đáng chú ý: mưa to có thể xảy ra ở {where}.",
+        "sum_region": "Đáng chú ý: mưa to có thể xảy ra ở đâu đó {where}.",
         "sum_flat": "Khả năng mưa các ngày gần như nhau, khoảng {p}.",
         "h_sum": "## Chi tiết\n",
         "lead": "Bản tin lúc 08:00 ngày {issue}. {day}: **{cat}**. Khả năng có mưa (từ 1 mm) trung bình ở các trạm là **{p1}**, "
@@ -366,7 +366,7 @@ TXT = {
         "sum_week": "Over the next 5 days, rain is most likely on {wday} ({wp}) and least likely on {dday} ({dp}).",
         "sum_heavy": "Heavy rain (over 25 mm, possible flooding) could fall on {days}.",
         "sum_noheavy": "No sign of heavy rain so far.",
-        "sum_region": "Worth watching: heavy rain is possible in {where}.",
+        "sum_region": "Worth watching: heavy rain is possible somewhere in {where}.",
         "sum_flat": "The chance of rain is about the same every day, around {p}.",
         "h_sum": "## Details\n",
         "lead": "Issued 08:00 on {issue}. {day}: **{cat}**. The average chance of rain (at least 1 mm) across stations is **{p1}**, "
@@ -440,7 +440,7 @@ def summary_text(lang: str, days: list[dict], heavy_regions: list[tuple] | None 
         out.append(T["sum_flat"].format(p=P(sum(d["p1"] for d in week) / len(week))))
     heavy = [wd(d["day"]) for d in week if (d["p25"] or 0) >= 0.15]
     if heavy_regions:   # (ngày, vùng, P≥25) từ cal-region, hạn 1–3, P ≥ REGION_HEAVY
-        where = "; ".join(f"{REGION_NAME[lang][r]} {wd(d)} ({P(p)})" for d, r, p in heavy_regions[:3])
+        where = {"vi": "; ở đâu đó ", "en": "; somewhere in "}[lang].join(f"{REGION_NAME[lang][r]} {wd(d)} ({P(p)})" for d, r, p in heavy_regions[:3])
         out.append(T["sum_region"].format(where=where))
     else:
         out.append(T["sum_heavy"].format(days=", ".join(heavy)) if heavy else T["sum_noheavy"])
