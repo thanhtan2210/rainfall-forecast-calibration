@@ -6,7 +6,7 @@ GRANT USAGE ON SCHEMA web TO rf_reader;
 ALTER DEFAULT PRIVILEGES IN SCHEMA web GRANT SELECT ON TABLES TO rf_reader;
 -- view thường: xóa rồi tạo lại mỗi lần (CREATE OR REPLACE không đổi được kiểu cột); materialized view giữ nguyên —
 -- đổi định nghĩa của chúng thì DROP MATERIALIZED VIEW thủ công trước
-DROP VIEW IF EXISTS web.island_forecast, web.forecast_current, web.alert_recent, web.station_month_clim, web.ops_cycles,
+DROP VIEW IF EXISTS web.model_health, web.island_forecast, web.forecast_current, web.alert_recent, web.station_month_clim, web.ops_cycles,
     web.ops_freshness CASCADE;
 
 -- Bản mô hình: CURRENT / SHADOW (rainfall.serving.sync_postgres ghi lại từ models/cal-v1-pooled mỗi lần đồng bộ)

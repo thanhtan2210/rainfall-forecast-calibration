@@ -160,4 +160,23 @@ def make_serve(ctx):
         print(f"[serve {batch_id} {sel}] {len(issues)} ngày phát hành bị chạm ({min(issues)} → {max(issues)}), "
               f"{n_new:,} dự báo mới, {time.time() - t0:.1f} s", flush=True)
 
+    def catch_up(days_back: int = 3) -> None:
+        """Bù ngày phát hành bị lỡ: serve() chỉ chạy khi gold.fcst_nwp_daily của ngày đó THAY ĐỔI, và bỏ qua khi quan
+        trắc chưa tới giờ cắt (07:50 SGT). Lần chạy mô hình cuối dùng được cho bản tin ngày D thường đến tối D−1 — trước
+        giờ cắt — nên ngày D không bao giờ được chạm lại (11/2026: latest kẹt ở 27/11). Mỗi chu kỳ: ngày phát hành
+        trong `days_back` ngày qua có đầu vào đủ (is_complete) mà chưa có hàng của CURRENT ở forecast_out → serve lại
+        (MERGE chỉ thêm hàng thiếu, chạy lại vô hại)."""
+        lo = F.date_sub(F.current_date(), days_back)
+        have = (spark.read.format("delta").load(paths["fo"])
+                .where((F.col("issue_date_sgt") >= lo) & (F.col("model_version") == mv))
+                .select("selection", "issue_date_sgt").distinct())
+        want = (spark.read.format("delta").load(src["fd"])
+                .where((F.col("issue_date_sgt") >= lo) & (F.col("issue_date_sgt") <= F.current_date()) & F.col("is_complete"))
+                .select("selection", "issue_date_sgt").distinct())
+        miss = want.join(have, ["selection", "issue_date_sgt"], "left_anti")
+        if miss.limit(1).count():
+            print("[serve bù] " + ", ".join(f"{r[0]} {r[1]}" for r in miss.orderBy("issue_date_sgt").collect()), flush=True)
+            serve(miss, -2)
+
+    serve.catch_up = catch_up
     return serve

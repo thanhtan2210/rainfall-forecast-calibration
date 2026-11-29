@@ -72,6 +72,11 @@ def main() -> None:
         issue, sel = latest_issue(cur)
         if args.issue:
             issue = date.fromisoformat(args.issue)
+            cur.execute("""SELECT f.selection FROM serving.forecast f JOIN serving.model_registry r
+                           ON r.model_version = f.model_version AND r.role = 'current'
+                           WHERE f.issue_date_sgt = %s AND f.selection IN ('latest', 'parity')
+                           ORDER BY (f.selection = 'latest') DESC LIMIT 1""", (issue,))
+            sel = (cur.fetchone() or (sel,))[0]
         if issue is None:
             sys.exit("chưa có bản tin")
         base = f"""FROM serving.forecast f JOIN serving.model_registry r ON r.model_version = f.model_version AND r.role = 'current'

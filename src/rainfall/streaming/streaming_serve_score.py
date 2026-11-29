@@ -176,6 +176,7 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
                  if has_nea else None)
     if args.trigger == "available-now":
         start(q_serve_src, serve, "serve").awaitTermination()
+        serve.catch_up()
         start(q_score_src, score, "score").awaitTermination()
         if q_nea_src is not None:
             start(q_nea_src, score, "score_nea").awaitTermination()

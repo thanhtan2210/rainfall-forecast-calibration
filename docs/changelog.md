@@ -343,3 +343,12 @@ Server treo cứng 12:33 UTC 26/11 → 10:33 UTC 27/11 (nhật ký dừng đột
 - `web.model_health` tính trực tiếp từ `serving.score`, nên không cần cron: ECE 30 ngày theo ngưỡng và số ngày BSS âm liên tiếp của `<CURRENT>_latest` / `_parity`.
 - `/admin/models` hiện bảng này. Cảnh báo khi ECE > 0,05 hoặc BSS âm ≥ 14 ngày liền.
 - Lúc bật lên, cảnh báo xuất hiện ngay: 30 ngày tới 28/11 dự báo trung bình quá cao (P ≥ 1 mm 58 % so với thực tế 52 %; ≥ 10 mm 32 % so với 22 %; ≥ 25 mm 17 % so với 10 %). Điều này khớp với tháng 11/2026 khô hơn trung bình 27 %. Theo dõi tiếp và xử lý bằng huấn luyện lại, không vá bằng hiệu chỉnh.
+
+## 23. Sửa lỗi `latest` bị kẹt và đính chính (2026-11-29)
+
+- Nguyên nhân (xác nhận bằng giờ batch trong cycle.log): serve() chỉ chạy khi `gold.fcst_nwp_daily` đổi và bỏ qua khi quan trắc chưa tới giờ cắt 23:50Z; 9 batch chạm 29/11 đều chạy 07:18–22:18Z ngày 28. Sửa: `catch_up()` mỗi chu kỳ; chu kỳ 05:30Z đã tự bù `latest 2026-11-26`.
+- Dự báo `latest` 26, 28, 29/11 được ghi MUỘN (xem `created_time`), vẫn nằm trong điểm `_latest`.
+- Sự cố tự gây: áp `web.sql` bằng superuser làm đổi owner các view; sync lỗi quyền một lần (chu kỳ 05:15Z). Đã trả về rf_writer; `model_health` thêm vào DROP VIEW. Áp SQL bằng rf_writer, không dùng superuser.
+- Đính chính mục 21: BSS vùng và trạm khác mốc tham chiếu và tần suất nền, không so trực tiếp được; số đáng tin là BSS vùng so với khí hậu của vùng. `--final` huấn luyện cả đoạn test nên bản lưu không còn đoạn test độc lập.
+- Đính chính mục 22: "do tháng 11 khô" là giả thuyết, chưa kiểm.
+- Previous Runs (kiểm 1 điểm, 3 ngày, hạn 1/3/5): RH, điểm sương, mây, áp suất có ở 5 mô hình (AIFS không có ở 3/2024); CAPE chỉ GFS, GEM; 850/700 hPa lỗi 400.
