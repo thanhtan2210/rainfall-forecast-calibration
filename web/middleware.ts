@@ -19,7 +19,17 @@ export default function middleware(req: NextRequest) {
   if (/^\/(vi|en)\/admin(\/|$)/.test(req.nextUrl.pathname) && !adminAllowed(req)) {
     return new NextResponse("Unauthorized", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="rainfall-admin"' } });
   }
-  return intl(req);
+  const res = intl(req);
+  // Sau proxy (Tailscale, Cloudflare Tunnel) Next thấy host nội bộ localhost:3100 → Location tuyệt đối sai;
+  // dựng lại theo tên miền trình duyệt gửi lên (x-forwarded-host / host); Next bắt buộc Location tuyệt đối.
+  const loc = res.headers.get("location");
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (loc && host) {
+    const u = new URL(loc, req.url);
+    const proto = req.headers.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    res.headers.set("location", `${proto.split(",")[0]}://${host.split(",")[0]}${u.pathname}${u.search}${u.hash}`);
+  }
+  return res;
 }
 
 export const config = { matcher: ["/((?!api|_next|_vercel|.*\\..*).*)"] };
