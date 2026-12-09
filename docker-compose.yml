@@ -1,10 +1,16 @@
 # Hạ tầng streaming tối thiểu (docs/streaming_setup.md): Kafka 1 broker KRaft + Spark local[2] với Delta Lake.
 # Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver heap 1 GB.
 #
-#   docker compose up -d                     # dựng và chạy
-#   python scripts/create_topics.py          # tạo 4 topic (chạy lại được)
-#   docker compose exec -d spark /app/spark-submit-obs-rain.sh --trigger "10 seconds"
-#   docker compose down                      # dừng (giữ dữ liệu Kafka và Delta)
+#
+# Chạy trên server quantumenia (bản dữ liệu chính): KHÔNG chạy compose trực tiếp, dùng ops/remote.sh từ máy local
+# (Git Bash). Code được build vào image rf-spark:local / rf-py:local; server chỉ giữ data/ và models/ ở
+# ~/projects/rainfall-forecast-calibration (mọi đường dẫn ./data, ./models dưới đây tính theo thư mục đó).
+#
+#   ops/remote.sh build                  # build image từ code local
+#   ops/remote.sh up                     # dựng kafka + spark
+#   ops/remote.sh py ingest.create_topics
+#   ops/remote.sh spark-d /app/ops/spark-submit-obs-rain.sh --trigger "10 seconds"
+#   ops/remote.sh down                   # dừng (giữ dữ liệu Kafka và Delta)
 name: rainfall
 
 services:
@@ -12,9 +18,9 @@ services:
     image: apache/kafka:3.8.0
     container_name: rf-kafka
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 640m             # heap 256m + metaspace/thread/direct; dữ liệu topic nằm ở page cache của hệ điều hành
     ports:
-      - "9092:9092"          # cho producer chạy trên máy host
+      - "127.0.0.1:9092:9092"   # chỉ trên server; từ máy local dùng ssh -L 9092:localhost:9092
     environment:
       CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
       KAFKA_NODE_ID: 1
@@ -30,7 +36,10 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+      KAFKA_HEAP_OPTS: "-Xmx256m -Xms128m"   # 1 broker, ~26 nghìn bản ghi/ngày live; replay đo ở docs/streaming_setup.md
+      KAFKA_NUM_NETWORK_THREADS: 2           # mặc định 3/8: thừa cho 1 producer + 1 consumer
+      KAFKA_NUM_IO_THREADS: 2
+      KAFKA_LOG_CLEANER_DEDUPE_BUFFER_SIZE: 16777216   # 16 MB thay vì 128 MB (chỉ cho topic compact nhỏ)
       KAFKA_LOG_DIRS: /var/lib/kafka/data   # mặc định của image là /tmp/kafka-logs (mất khi tạo lại container)
     volumes:
       - kafka-data:/var/lib/kafka/data
@@ -42,8 +51,9 @@ services:
       start_period: 15s
 
   spark:
-    # Spark 3.5.3 (Scala 2.12) ↔ delta-spark 3.2.1 ↔ spark-sql-kafka-0-10 3.5.3; phiên bản ghim trong scripts/spark-submit-obs-rain.sh
-    image: apache/spark:3.5.3-scala2.12-java17-python3-ubuntu
+    # Spark 3.5.3 (Scala 2.12) ↔ delta-spark 3.2.1 ↔ spark-sql-kafka-0-10 3.5.3; phiên bản ghim trong ops/spark-submit-obs-rain.sh
+    # apache/spark:3.5.3-scala2.12-java17-python3-ubuntu + package rainfall ở /app/src (ops/docker/Dockerfile.spark)
+    image: rf-spark:local
     container_name: rf-spark
     restart: unless-stopped
     user: root
@@ -56,10 +66,72 @@ services:
       HOME: /tmp
     volumes:
       - ./data/delta:/data/delta       # bảng Delta nằm ở data/delta/ trên máy host
-      - ./scripts:/app:ro
+      - ./data/logs:/data/logs         # log chu kỳ (rainfall.streaming.streaming_cycle → cycle.jsonl)
       - spark-ivy:/ivy                 # cache jar tải bằng --packages (chỉ tải lần đầu)
-      - ./models:/models:ro            # mô hình đã lưu (scripts/train_model.py) cho job áp mô hình
-      - ./data/gold/station_cell_map:/data/ref/station_cell_map:ro   # trạm ↔ ô lưới (scripts/build_station_cell_map.py)
+      - ./models:/models:ro            # mô hình đã lưu (rainfall.model.train_model) cho job áp mô hình
+      - ./data/gold/station_cell_map:/data/ref/station_cell_map:ro   # trạm ↔ ô lưới (rainfall.batch.build_station_cell_map)
+
+  # Script Python (producer, backfill, train, verify, dashboard). Chạy một lần rồi xóa: ops/remote.sh py <module> ...
+  py:
+    image: rf-py:local                 # ops/docker/Dockerfile.py
+    profiles: ["tools"]                # không tự bật khi `up`
+    network_mode: host                 # tới Kafka ở localhost:9092; dashboard ở 127.0.0.1:8501 của server
+    user: "1000:1000"                  # = thanhtan trên server, để file ghi ra vẫn sửa/xóa được không cần root
+    env_file:                          # RF_PG_DSN, DATA_GOV_SG_API_KEY... (chỉ có trên server; ops/remote.sh pg-setup)
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+
+  # Producer NEA live (60 s/lần) → obs.rain, ref.stations. Chạy thường trực, nhẹ; Spark xử lý theo chu kỳ (cron).
+  nea-producer:
+    image: rf-py:local
+    container_name: rf-nea-producer
+    restart: unless-stopped
+    mem_limit: 160m
+    network_mode: host
+    user: "1000:1000"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["python", "-m", "rainfall.ingest.produce_nea_live", "--interval", "60"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+
+  # Cảnh báo mưa lớn gần thời gian thực: obs.rain → alerts.rain + serving.alert (rainfall.serving.alert_heavy_rain).
+  alert:
+    image: rf-py:local
+    container_name: rf-alert
+    restart: unless-stopped
+    mem_limit: 128m
+    network_mode: host
+    user: "1000:1000"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: ["python", "-m", "rainfall.serving.alert_heavy_rain"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+
+  # Web Next.js (web/, ops/docker/Dockerfile.web): 127.0.0.1:3100, chỉ đọc Postgres (rf_reader).
+  # Truy cập qua Tailscale: sudo tailscale serve --bg --https=10000 http://127.0.0.1:3100 (một lần; 443 = Kuma, 8443 = Grafana).
+  web:
+    image: rf-web:local
+    container_name: rf-web
+    restart: unless-stopped
+    mem_limit: 256m
+    network_mode: host
+    env_file:
+      - .env                           # RF_PG_READER_DSN, RF_WEB_ADMIN_PASSWORD
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=160"
 
 volumes:
   kafka-data:

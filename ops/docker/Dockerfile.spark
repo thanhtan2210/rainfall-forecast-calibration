@@ -1,0 +1,10 @@
+# Image Spark có sẵn package rainfall (src/ → /app/src, PYTHONPATH) và script spark-submit (ops/ → /app/ops).
+# Code nằm trong image, không nằm trên đĩa server; dữ liệu (/data/delta, /models, /data/ref/station_cell_map) mount từ thư
+# mục project trên server (docker-compose.yml). Build qua ops/remote.sh build (gửi ngữ cảnh build từ máy local qua ssh).
+# Job chạy bằng đường dẫn file của module: SPARK_APP=/app/src/rainfall/streaming/<job>.py /app/ops/spark-submit-obs-rain.sh
+FROM apache/spark:3.5.3-scala2.12-java17-python3-ubuntu
+USER root
+COPY src/ /app/src/
+COPY ops/spark-submit-obs-rain.sh ops/spark-submit-fcst-nwp.sh /app/ops/
+RUN chmod +x /app/ops/*.sh
+ENV PYTHONPATH=/app/src

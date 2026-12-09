@@ -1,0 +1,22 @@
+# Web Next.js (web/), output standalone. Build: ops/remote.sh build-web (giữ khóa chu kỳ: next build cần ~1 GB RAM).
+# Chạy: service `web` trong docker-compose.yml, 127.0.0.1:3100, đọc Postgres bằng rf_reader (RF_PG_READER_DSN).
+FROM node:24-alpine AS deps
+WORKDIR /w
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+FROM node:24-alpine AS build
+WORKDIR /w
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /w/node_modules ./node_modules
+COPY web/ ./
+RUN npm run build
+
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3100 HOSTNAME=127.0.0.1
+COPY --from=build /w/.next/standalone ./
+COPY --from=build /w/.next/static ./.next/static
+COPY --from=build /w/public ./public
+USER node
+CMD ["node", "server.js"]

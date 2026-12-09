@@ -1,0 +1,9 @@
+.git
+data
+models
+.venv*
+**/__pycache__
+**/*.pyc
+.env
+logs
+*.zip

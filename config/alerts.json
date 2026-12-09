@@ -1,0 +1,9 @@
+{
+  "_comment": "Ngưỡng cảnh báo mưa lớn theo trạm (rainfall.serving.alert_heavy_rain). window_min: cửa sổ cộng dồn kết thúc tại mốc 5 phút hiện tại; một cảnh báo cho mỗi (trạm, mức, đợt mưa); đợt mới khi trạm khô > dry_gap_min phút.",
+  "levels": [
+    {"level": "heavy", "window_min": 60, "threshold_mm": 30.0},
+    {"level": "very_heavy", "window_min": 180, "threshold_mm": 70.0}
+  ],
+  "dry_gap_min": 60,
+  "late_after_min": 180
+}

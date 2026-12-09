@@ -1,1 +1,4 @@
-*.sh text eol=lf
+# LF cho mọi file văn bản (script .sh chạy trên Linux; tránh cảnh báo CRLF trên Windows)
+* text=auto eol=lf
+*.png binary
+*.parquet binary

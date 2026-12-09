@@ -1,0 +1,44 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "copyworker": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\"",
+    "predev": "npm run copyworker",
+    "prebuild": "npm run copyworker",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:data",
+    "e2e": "playwright test --project=e2e",
+    "test:data": "cross-env NODE_OPTIONS=--conditions=react-server playwright test --project=data"
+  },
+  "dependencies": {
+    "maplibre-gl": "6.19.0",
+    "next": "15.5.29",
+    "next-intl": "4.16.0",
+    "pg": "8.23.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "server-only": "0.0.1",
+    "uplot": "1.6.32"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "22.20.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "cross-env": "10.1.0",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

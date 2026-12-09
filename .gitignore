@@ -7,3 +7,6 @@ logs/
 models/
 .venv*/
 data/
+
+# cấu hình / log của VS Code (máy local)
+.vscode/

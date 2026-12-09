@@ -6,13 +6,13 @@ Không ghi số liệu chưa đo được; "chưa kiểm tra" nghĩa là chưa g
 Ghi chú môi trường: container cloud (2026-10-18, 2026-10-24) chặn mọi host. Từ 2026-10-25 chạy
 trên máy cá nhân (Windows, Python 3.11), gọi được cả data.gov.sg lẫn Open-Meteo.
 
-Script kiểm tra NEA rainfall: `scripts/check_nea_rainfall.py` (chỉ dùng thư viện chuẩn Python).
+Script kiểm tra NEA rainfall: `rainfall.ingest.check_nea_rainfall` (chỉ dùng thư viện chuẩn Python).
 
 | Nguồn | Vai trò | Host | Trạng thái |
 |---|---|---|---|
 | NEA rainfall (data.gov.sg) | Ground truth mưa, 5 phút, theo trạm | `api-open.data.gov.sg` | **Đã kiểm tra 2026-10-25** — dùng được |
-| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | Chưa kiểm tra |
-| NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | Chưa kiểm tra |
+| NEA wind speed / direction, air temp, RH | Ground truth gió + feature, 1 phút | `api-open.data.gov.sg` | **Đã kiểm tra 2026-11-23** — dùng được từ 2017; **ngừng dùng từ 2026-11-24** (dữ liệu đã tải vẫn giữ trên server) |
+| NEA 2h nowcast / 24h forecast / 4-day outlook | Nguồn dự báo bổ sung | `api-open.data.gov.sg` | 24h, 4 ngày: **đã kiểm tra 2026-11-23** — dùng được từ 2017 (`rainfall.ingest.check_nea_forecast`); 2h nowcast chưa |
 | Open-Meteo Previous Runs | Dự báo quá khứ theo hạn 1–7 ngày | `previous-runs-api.open-meteo.com` | **Đã kiểm tra 2026-10-25** — dùng được từ 01/2024 |
 | Open-Meteo Forecast | Dự báo live | `api.open-meteo.com` | Chưa kiểm tra |
 | Himawari-9 (NOAA trên AWS, SNS→SQS) | Push stream, mức 3 | `noaa-himawari9.s3.amazonaws.com` | Chưa kiểm tra |
@@ -36,7 +36,7 @@ Xác nhận từ trang dataset (ảnh chụp do người dùng gửi, 2026-10-25
 
 ### Đo thực tế (2026-10-25, 14 ngày 2026-10-12 → 2026-10-25, chưa dùng API key)
 
-Lệnh: `python scripts/check_nea_rainfall.py --sleep 1.5`. Kết quả chi tiết:
+Lệnh: `python -m rainfall.ingest.check_nea_rainfall --sleep 1.5`. Kết quả chi tiết:
 `data/interim/nea_rainfall_check/summary.json`.
 
 - **Không cần API key** vẫn gọi được (HTTP 200). Chưa đo hạn mức có/không key.
@@ -57,7 +57,7 @@ Lệnh: `python scripts/check_nea_rainfall.py --sleep 1.5`. Kết quả chi ti�
 
 ### Lịch sử (mẫu ngày 15 mỗi tháng, 12/2016 → 10/2026)
 
-Lệnh: `python scripts/check_nea_rainfall.py --sample-monthly 2016-12 2026-10 --sleep 1.5`.
+Lệnh: `python -m rainfall.ingest.check_nea_rainfall --sample-monthly 2016-12 2026-10 --sleep 1.5`.
 
 Chạy 48 phút 47 s cho 119 ngày mẫu. Bảng đầy đủ: `data/interim/nea_rainfall_check/summary.json`.
 
@@ -126,8 +126,8 @@ Kết luận tạm:
 
 ## Backfill bronze (số đo ngày 2026-10-26)
 
-Script: `scripts/backfill_nea_rainfall.py`, `scripts/backfill_openmeteo_previous_runs.py`; thống kê:
-`python scripts/bronze_stats.py nea|openmeteo` (cần `.venv`, xem `requirements.txt`). Dữ liệu nằm
+Script: `rainfall.ingest.backfill_nea_rainfall`, `rainfall.ingest.backfill_openmeteo_previous_runs`; thống kê:
+`python -m rainfall.batch.bronze_stats nea|openmeteo` (cần `.venv`, xem `requirements.txt`). Dữ liệu nằm
 ở `data/bronze/` (không commit). Thiết kế: `docs/data_flows.md`. Môi trường: Windows, Python 3.11,
 pyarrow 26.0.
 
@@ -149,7 +149,7 @@ Cả hai chỉ là tài liệu API, không có số liệu theo trạm → **kh�
 Cập nhật 2026-10-27: backfill chạy lại từ 2026-10-26 16:54 UTC với thứ tự mới (2024-01-25 → hôm qua, rồi cũ hơn), vẫn
 **không có `DATA_GOV_SG_API_KEY`**. Đo trong 15,5 phút đầu: 38 ngày, tức ~25 giây/ngày (~0.5 request/giây, 3 luồng,
 khoảng cách ≥ 1.8 s), 2 lần 429 (bộ điều tốc tự giãn lên 2.3 s), 0 lỗi; ước tính còn ~23 giờ cho ~3 430 ngày. Các số
-dưới đây đo lúc dừng lần 1 (2026-10-26 16:14 UTC); tính lại bằng `scripts/bronze_stats.py nea`.
+dưới đây đo lúc dừng lần 1 (2026-10-26 16:14 UTC); tính lại bằng `rainfall.batch.bronze_stats nea`.
 
 - **Chưa có `DATA_GOV_SG_API_KEY`** trong môi trường nên chạy không key. Bộ điều tốc chung giữ
   khoảng cách ≥ 1.8 s giữa hai request, 3 ngày tải song song; tự giãn thêm khi gặp 429.
@@ -193,3 +193,24 @@ AIFS: 379 giờ đầu chuỗi (2025-02-01 → 2025-02-16 18Z; dữ liệu thậ
 IFS: 214 giờ đầu chuỗi (2024-01-25 → 2024-02-02 21Z) và một khoảng trống 243 giờ (2024-02-19 22Z → 2024-03-01 00Z) ở N=0.
 Các khoảng trống của GEM (≤ 0.49%) và JMA (1.32%) chưa định vị. Tỷ lệ thiếu cao hơn ở N lớn của AIFS/IFS
 cho thấy phần lớn thiếu là dữ liệu chưa tồn tại ở đầu chuỗi chứ không phải lỗi tải.
+
+
+## NEA gió / nhiệt / ẩm 1 phút (kiểm tra 2026-11-23; ngừng dùng 2026-11-24, script đã xóa)
+
+- Endpoint `v2/real-time/api/{air-temperature, relative-humidity, wind-speed, wind-direction}`; cùng định dạng rainfall,
+  `?date=` phân trang 25 phút/trang (mới nhất trước) → ~58 trang/biến/ngày.
+- 17 trạm, **trùng mã và vị trí với trạm mưa** (17/17 nhiệt/ẩm, 16/17 gió) → ghép trực tiếp theo station_id.
+- Đầy đủ 20–22/11/2026: phủ phút trung vị 99,8 % (gió hướng 99,4 %), không trùng, không null, không giá trị ngoài miền.
+- Gió: `Wind Speed AVG(S)10M M1M` (trung bình 10 phút, cập nhật mỗi phút), **knot**; hướng là hướng gió thổi TỪ, độ.
+- Độ trễ endpoint latest: gió ~3,7 phút, ẩm ~4,7 phút, nhiệt ~5,8 phút (max ~8 phút) → trang 1 (25 phút) đủ cho poll 60 s.
+- Lịch sử (01/06 mỗi năm): 11–17 trạm, nhịp 60 s từ 2017; 2016 chỉ có nhiệt độ và mốc lệch giây (:59 → làm tròn về phút).
+
+
+## NEA dự báo 24 giờ / 4 ngày (kiểm tra 2026-11-23, `rainfall.ingest.check_nea_forecast`)
+
+- `twenty-four-hr-forecast`, `four-day-outlook`; `?date=D` trả mọi lần phát hành trong ngày D (một trang).
+- Dự báo là MÃ thời tiết (TL, SH, LR, RA, PS, CL, PC…), không có xác suất. 24h: 3–4 khoảng × 5 vùng + phần chung;
+  4 ngày: một mã toàn đảo cho mỗi ngày D+1..D+4, kèm nhiệt/ẩm/gió.
+- Mẫu 94 ngày 2017–2026: 24h thiếu 3, 4 ngày thiếu 4. Phát hành 24h ~6–12 lần/ngày (05:30, 11:30, 17:30, 23:30 là chính),
+  4 ngày 2 lần (~05:00, ~17:00). Công bố sau giờ phát hành ~9 phút (p90 12).
+- Luôn có bản 4 ngày trước 08:00 SGT và bản 24h trước 18:00 SGT. Bản 4 ngày báo mưa ở 91 % số ngày.
