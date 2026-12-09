@@ -1,0 +1,4 @@
+# Biên dịch bằng XeLaTeX (cần fontspec + font TeX Gyre Termes). Overleaf cũng đọc file này.
+$pdf_mode = 5;
+$bibtex_use = 2;
+@default_files = ('main.tex');

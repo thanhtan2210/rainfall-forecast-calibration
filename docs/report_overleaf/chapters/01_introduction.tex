@@ -1,0 +1,154 @@
+\section{Tổng quan đề tài}
+\label{sec:tongquan}
+
+\subsection{Đặt vấn đề}
+
+\subsubsection{Bối cảnh}
+Ở vùng nhiệt đới, phần lớn lượng mưa đến từ mưa dông đối lưu: hình thành và tan trong vài giờ, trên phạm vi vài kilômét.
+Các trung tâm dự báo lớn (ECMWF, NOAA/NCEP, CMC Canada, JMA) chạy mô hình dự báo số (NWP) toàn cầu nhiều lần mỗi ngày với
+độ phân giải 9--25\,km. Singapore rộng khoảng $50\times27$\,km nên chỉ nằm trong 3--7 ô lưới của mỗi mô hình
+(Bảng~\ref{tab:cells}). Hệ quả có thể kiểm được trực tiếp trên dữ liệu: dự báo thô gần như giống nhau giữa các trạm, và
+trên tập kiểm định, từng mô hình báo ``$\ge$1\,mm'' ở 56--88\,\% số (trạm, ngày), trong khi chỉ 35,1\,\% số (trạm, ngày)
+thực sự đạt ngưỡng này\footnote{Tần suất báo mưa = recall $\times$ tần suất nền / precision, tính từ bảng đầy đủ trong
+\code{docs/baseline_results.md}: GEM $0{,}722\times0{,}351/0{,}453=0{,}56$, IFS $0{,}943\times0{,}351/0{,}401=0{,}83$,
+AIFS $0{,}991\times0{,}351/0{,}395=0{,}88$.} (Mục~\ref{sec:kynang}).
+
+Singapore công bố công khai mạng trạm đo mưa dày: khoảng 90 trạm của Cơ quan Môi trường Quốc gia (NEA) gửi tổng mưa 5
+phút qua \textit{data.gov.sg}~\cite{nea_rainfall}, lịch sử từ 12/2016. Kho Previous Runs của Open-Meteo~\cite{openmeteo}
+lưu dự báo quá khứ của nhiều mô hình theo từng hạn 1--7 ngày từ 01/2024. Hai nguồn này cho đủ hai nửa của bài toán hậu xử
+lý thống kê: \textit{dự báo quá khứ} và \textit{quan trắc tương ứng}.
+
+\subsubsection{Vì sao đây là bài toán dữ liệu lớn}
+Bốn đặc trưng dưới đây đều được đo trên dữ liệu thật, không phải giả định:
+\begin{itemize}
+  \item \textbf{Velocity:} số liệu mưa đến mỗi 5 phút theo hai đợt lệch nhau (khoảng 4 trạm sau 1,5--2,5 phút, phần còn
+        lại sau 6,5--7,5 phút); mỗi ngày có 18 lần chạy mô hình mới (4 chu kỳ/ngày cho IFS, GFS, JMA, AIFS; 2 cho GEM).
+  \item \textbf{Volume:} riêng giai đoạn 01/2024--10/2026 đã có 18,3 triệu bản ghi mưa 5 phút và 21,6 triệu bản ghi dự báo
+        theo giờ. Toàn bộ lịch sử 12/2016--12/2026 cỡ $10 \times 365 \times 288 \times (48..90)$ trạm, tức 50--95 triệu
+        bản ghi quan trắc. Thư mục dữ liệu trên server hiện chiếm 4,3\,GB.
+  \item \textbf{Veracity:} NEA ghi rõ dữ liệu ``có thể thiếu và có thể được sửa sau''; trạm mở/đóng theo thời gian (113 mã
+        trạm khác nhau trong lịch sử); 28 ngày API không có dữ liệu.
+  \item \textbf{Variety:} quan trắc dạng sự kiện theo trạm; dự báo dạng lưới theo (mô hình, lần chạy, giờ hiệu lực); danh
+        mục trạm thay đổi chậm; bản tin dự báo NEA dạng chữ theo vùng.
+\end{itemize}
+
+\subsubsection{Các giải pháp hiện có và điểm còn thiếu}
+\begin{itemize}
+  \item \textbf{Dự báo thô của các mô hình NWP} (qua Open-Meteo): miễn phí, cập nhật nhiều lần mỗi ngày, nhưng là giá trị
+        trung bình ô lưới. Dùng trực tiếp để dự báo ``ngày có mưa $\ge$1\,mm'' thì kém hơn climatology ở cả 5 mô hình
+        (Bảng~\ref{tab:bss}).
+  \item \textbf{Bản tin chính thức của NEA} (24 giờ theo vùng, 4 ngày toàn đảo): dạng chữ (``Thundery showers''), không có
+        xác suất và không theo trạm. Khi quy về 0/1 tại trạm, Brier Skill Score âm (Bảng~\ref{tab:online}).
+  \item \textbf{MOS cổ điển} của NOAA~\cite{glahn1972}: hồi quy từ đầu ra mô hình sang biến tại trạm, huấn luyện theo lô.
+        Đây là nền tảng phương pháp của đề tài, nhưng hệ thống gốc không có tầng xử lý dòng và không xử lý dữ liệu đến muộn
+        hay bị sửa.
+  \item \textbf{Kiến trúc Lambda}~\cite{marz2015}: hai đường batch và speed song song. Cùng một logic phải viết hai lần, và
+        hai cài đặt có thể cho kết quả khác nhau (Mục~\ref{sec:lambda-kappa}).
+\end{itemize}
+
+\subsubsection{Phát biểu bài toán}
+Tại thời điểm phát hành $I$ (08:00 giờ Singapore mỗi ngày), với mỗi trạm $s$ và hạn $d\in\{1,\dots,7\}$ ngày, dự báo
+\begin{itemize}
+  \item xác suất $P\big(R(s,I+d)\ge \tau\big)$ với $\tau\in\{1, 10, 25\}$\,mm, và lượng mưa ngày $R(s,I+d)$,
+\end{itemize}
+trong đó ngày tính theo giờ Singapore (SGT, UTC+8), và \textbf{chỉ được dùng thông tin đã thực sự có tại thời điểm $I$}.
+Ngưỡng 1\,mm là mục tiêu chính; 10 và 25\,mm được thêm sau MVP. Bốn nhiệm vụ của đề được ánh xạ như Bảng~\ref{tab:nhiemvu}.
+
+\begin{table}[H]
+\centering
+\caption{Bốn nhiệm vụ của đề và cách thực hiện}
+\label{tab:nhiemvu}
+\small
+\begin{tabularx}{\textwidth}{|L{4.2cm}|Y|}
+\hline
+\textbf{Nhiệm vụ} & \textbf{Cách thực hiện trong đề tài}\\ \hline
+1. Dữ liệu cảm biến quá khứ & NEA rainfall 5 phút theo trạm (data.gov.sg), đủ 12/2016--12/2026 \\ \hline
+2. Dự báo quá khứ & Open-Meteo Previous Runs, 5 mô hình $\times$ 24 ô lưới, hạn 0--7 ngày, từ 01/2024 \\ \hline
+3. Mô hình mưa cục bộ & Hiệu chỉnh MOS gộp trạm (\code{cal-v1-pooled}); so với dự báo thô, climatology, persistence, bản tin NEA \\ \hline
+4. Dự báo tuần tới & Mỗi lần chạy mô hình mới $\rightarrow$ áp mô hình (3) $\rightarrow$ trang web công khai có bản đồ và dải 7 ngày \\ \hline
+\end{tabularx}
+\end{table}
+
+Ba khó khăn chính, mỗi khó khăn dẫn tới một quyết định thiết kế:
+\begin{enumerate}
+  \item \textbf{Rò rỉ thông tin theo thời gian.} Giá trị \code{previous_dayN} của Open-Meteo trộn nhiều lần chạy và không ghi
+        lần chạy nào sinh ra nó. Gán sai thời điểm khởi tạo thì mô hình được huấn luyện trên dự báo ``chưa tồn tại'' tại
+        lúc phát hành, cho kết quả kiểm định đẹp giả tạo. $\Rightarrow$ Quy tắc B (Mục~\ref{sec:quytac}).
+  \item \textbf{Dữ liệu đến muộn và bị sửa.} Watermark của xử lý dòng thông thường âm thầm loại các bản ghi này.
+        $\Rightarrow$ MERGE lũy đẳng theo khóa tự nhiên (Mục~\ref{sec:mau-xu-ly}).
+  \item \textbf{Live và lịch sử phải cho cùng kết quả.} Mô hình học trên lịch sử nhưng phục vụ trên dữ liệu live; mọi khác
+        biệt trong cách xử lý hai loại dữ liệu làm lệch phân phối đặc trưng. $\Rightarrow$ Kiến trúc Kappa: một đường xử lý,
+        kiểm chứng bằng so sánh với một pipeline batch độc lập (Mục~\ref{sec:verify}).
+\end{enumerate}
+
+\subsection{Luận điểm chính và cách chứng minh}
+\label{sec:luandiem}
+Báo cáo bảo vệ sáu luận điểm. Mỗi luận điểm được chứng minh bằng một trong ba loại bằng chứng, ghi rõ ở cột cuối:
+\textit{(lập luận)} suy ra từ định nghĩa và giả thiết đã nêu; \textit{(kiểm chứng)} một script tính lại độc lập và so từng
+khóa, in PASS/FAIL; \textit{(đo)} số đo thực nghiệm, kèm cỡ mẫu và, khi có, khoảng tin cậy.
+
+\begin{table}[H]
+\centering
+\caption{Sáu luận điểm của báo cáo và nơi chứng minh}
+\label{tab:luandiem}
+\small
+\begin{tabularx}{\textwidth}{|c|Y|L{4.6cm}|}
+\hline
+\textbf{} & \textbf{Luận điểm} & \textbf{Bằng chứng}\\ \hline
+L1 & Dự báo thô của mô hình NWP không dùng trực tiếp được cho dự báo mưa tại trạm. & (đo) Bảng~\ref{tab:bss}, \ref{tab:auc}, \ref{tab:online} \\ \hline
+L2 & Kết quả silver/gold không phụ thuộc thứ tự đến và số lần giao của bản ghi; do đó live, replay, đến muộn và sửa số liệu đều cho cùng kết quả. & (lập luận) Mệnh đề~\ref{prop:order}; (kiểm chứng) Bảng~\ref{tab:verify} \\ \hline
+L3 & Dữ liệu huấn luyện không rò rỉ thông tin từ tương lai. & (lập luận) Mệnh đề~\ref{prop:ruleB}; (kiểm chứng) \code{verify_gold} \\ \hline
+L4 & Pipeline streaming cho kết quả trùng từng khóa với pipeline batch tham chiếu viết độc lập. & (kiểm chứng) Bảng~\ref{tab:verify} \\ \hline
+L5 & Mô hình hiệu chỉnh có kỹ năng vượt climatology và vượt rất xa dự báo thô ngoài mẫu; kỹ năng giảm theo hạn, theo mùa và trực tuyến thấp hơn offline. & (đo) Mục~\ref{sec:kynang}, \ref{sec:online} \\ \hline
+L6 & Hệ thống chạy liên tục trên một máy 5,8\,GB RAM dùng chung, tự phục hồi sau sự cố. & (đo) Mục~\ref{sec:vanhanh} \\ \hline
+\end{tabularx}
+\end{table}
+
+L5 được phát biểu kèm giới hạn có chủ ý. Kỹ năng offline (BSS 0,180) và trực tuyến (BSS 0,078 trên 42 ngày) khác nhau,
+và báo cáo trình bày cả hai thay vì chọn con số đẹp hơn.
+
+\subsection{Mục tiêu}
+\begin{itemize}
+  \item \textbf{Thu thập và lưu trữ} toàn bộ lịch sử mưa 5 phút và dự báo lịch sử của 5 mô hình vào lakehouse
+        bronze/silver/gold; chạy tiếp được sau khi bị ngắt, chạy lại không sinh trùng lặp.
+  \item \textbf{Xây dựng pipeline xử lý dòng} Kafka $\rightarrow$ Spark Structured Streaming $\rightarrow$ Delta Lake theo
+        hướng Kappa: cùng một mã cho dữ liệu live và dữ liệu phát lại; chứng minh bằng kiểm chứng tự động rằng kết quả
+        streaming trùng kết quả batch.
+  \item \textbf{Huấn luyện mô hình hiệu chỉnh} có kỹ năng vượt dự báo thô, climatology và persistence, kiểm định theo thời
+        gian và không rò rỉ thông tin.
+  \item \textbf{Phục vụ và chấm điểm liên tục}: áp mô hình cho mỗi lần phát hành, chấm điểm khi ngày mục tiêu kết thúc, công
+        bố dự báo và kỹ năng thật trên một trang web công khai.
+  \item \textbf{Vận hành liên tục trên phần cứng hạn chế}: một server Linux 4 luồng, 5,8\,GB RAM, dùng chung với dự án khác.
+\end{itemize}
+
+\subsection{Phạm vi}
+\begin{itemize}
+  \item \textbf{Vị trí:} Singapore. Logic xử lý không gắn cứng Singapore; chỉ bộ đọc nguồn dữ liệu là riêng.
+  \item \textbf{Biến dự báo:} mưa ngày, ngưỡng 1/10/25\,mm. Gió, nhiệt, ẩm đã thử thu thập rồi ngừng (Mục~\ref{sec:tongket}).
+  \item \textbf{Hạn:} 1--5 ngày dùng mô hình MOS chính; 6--7 ngày dùng mô hình riêng, gắn nhãn độ tin cậy thấp
+        (Mục~\ref{sec:han67}).
+  \item \textbf{Ngoài phạm vi:} tự chạy mô hình NWP, nowcasting bằng radar, học sâu, cảnh báo ngập.
+  \item \textbf{Hạ tầng:} một broker Kafka, Spark \code{local[2]}, Postgres và web trong Docker trên một server; thiết kế cho
+        phép chuyển Spark sang cụm chỉ bằng tham số \code{--master}.
+\end{itemize}
+
+\subsection{Quy ước về số trạm}
+\label{sec:sotram}
+Số trạm khác nhau giữa các phần của báo cáo vì mỗi phần lọc theo một điều kiện khác. Bảng~\ref{tab:sotram} ghi rõ từng con số.
+
+\begin{table}[H]
+\centering
+\caption{Số trạm theo từng tập dữ liệu}
+\label{tab:sotram}
+\small
+\begin{tabularx}{\textwidth}{|L{1.6cm}|Y|}
+\hline
+\textbf{Số trạm} & \textbf{Định nghĩa}\\ \hline
+113 & Số mã trạm khác nhau trong toàn bộ lịch sử NEA 12/2016--12/2026 \\ \hline
+95 & Số trạm có ít nhất một bản ghi trong giai đoạn 01/2024--10/2026 \\ \hline
+89--90 & Số trạm báo số liệu trong một ngày điển hình hiện nay \\ \hline
+91 & Số trạm trong tập kiểm định của mô hình (có đủ 5 mô hình và mưa hôm trước) \\ \hline
+88 & Số trạm có climatology dài hạn riêng ($\ge$20 ngày hợp lệ trong cửa sổ) \\ \hline
+74 & Số trạm có $\ge$730 ngày hợp lệ, dùng để gom cụm trạm \\ \hline
+\end{tabularx}
+\end{table}

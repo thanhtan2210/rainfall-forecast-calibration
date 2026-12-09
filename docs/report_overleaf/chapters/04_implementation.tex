@@ -1,0 +1,424 @@
+\section{Hiện thực và đánh giá}
+\label{sec:ketqua}
+
+\subsection{Tổ chức mã nguồn}
+Mã Python nằm trong package \code{src/rainfall}, chia theo vai trò (Bảng~\ref{tab:modules}). Mỗi module chạy bằng
+\code{python -m rainfall.<group>.<module>}. Ngoài ra có \code{web/} (Next.js), \code{sql/} (view cho web), \code{ops/}
+(script điều khiển server, Dockerfile) và \code{tests/} (41 test pytest cho các hàm thuần).
+
+\begin{table}[H]
+\centering
+\caption{Các nhóm module trong \texttt{src/rainfall}}
+\label{tab:modules}
+\small
+\begin{tabularx}{\textwidth}{|L{2.2cm}|Y|}
+\hline
+\textbf{Nhóm} & \textbf{Module chính và chức năng}\\ \hline
+\code{common} & \code{kafka_common} (chuẩn hóa dùng chung live/replay), \code{bloom}, \code{config} (hằng số), \code{qc_rules}, \code{spark_common} \\ \hline
+\code{ingest} & \code{check_*} (khảo sát nguồn), \code{backfill_*}, \code{produce_nea_live}, \code{collect_openmeteo_live}, \code{collect_nea_forecast}, \code{replay_to_kafka}, \code{refresh_previous_runs}, \code{recover_gap} \\ \hline
+\code{streaming} & \code{streaming_obs_rain}, \code{obs_qc}, \code{streaming_fcst_nwp}, \code{streaming_fcst_nea}, \code{serve_forecast}, \code{serve_scoring}, \code{streaming_cycle} (chạy cả chu kỳ trong một JVM) \\ \hline
+\code{batch} & Pipeline DuckDB tham chiếu (\code{transform_*}, \code{build_training_set}), thống kê lịch sử, bài viết tự động \\ \hline
+\code{model} & \code{baseline}, \code{train_model}, \code{region_model}; thí nghiệm \code{experiment_v2}, \code{experiment_recal}, \code{experiment_extra_nwp}, \code{analog_forecast}, \code{station_clusters} \\ \hline
+\code{serving} & \code{sync_postgres}, \code{alert_heavy_rain} (consumer đường nhanh), \code{region_forecast} \\ \hline
+\code{verify} & 10 script kiểm chứng độc lập, in PASS/FAIL, thoát mã 1 nếu có FAIL \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Dữ liệu}
+
+\subsubsection{Khảo sát nguồn dữ liệu}
+\label{sec:khaosat}
+\begin{itemize}
+  \item \textbf{NEA rainfall:} gọi được không cần API key; mỗi trang 25 mốc 5 phút, một ngày đủ là 12 trang ($\approx$1,1\,MB
+        JSON). Hạn mức không key khoảng 6 request/10 giây; tải lịch sử mất khoảng 25--31 giây/ngày.
+  \item \textbf{Open-Meteo Previous Runs:} 5 mô hình có đủ hạn 1--7 ngày; mốc chung từ khoảng 25/01/2024 (AIFS từ
+        16/02/2025). Mỗi mô hình chỉ có 3--7 ô lưới phủ các trạm (Bảng~\ref{tab:cells}).
+  \item \textbf{Độ trễ phát hành thật} của lần chạy (\code{availability_time - init_time}, đo qua \code{meta.json}): GFS
+        6,03\,h, GEM 6,15\,h, AIFS 7,58\,h, IFS 7,68\,h, JMA 9,53\,h. Giá trị lớn nhất 9,53\,h nhỏ hơn $L=12$\,h; đây là căn cứ
+        cho giả thiết (B3) của Mệnh đề~\ref{prop:ruleB}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Số ô lưới phủ 89 trạm đang hoạt động theo từng mô hình}
+\label{tab:cells}
+\small
+\begin{tabular}{|l|c|l|}
+\hline
+\textbf{Mô hình} & \textbf{Số ô} & \textbf{Số trạm mỗi ô}\\ \hline
+ECMWF IFS 0,25° & 4 & 64 / 23 / 1 / 1\\ \hline
+GFS (seamless) & 7 & 35 / 20 / 17 / 7 / 7 / 2 / 1\\ \hline
+GEM global & 6 & 47 / 22 / 13 / 5 / 1 / 1\\ \hline
+JMA (seamless) & 3 & 70 / 18 / 1\\ \hline
+ECMWF AIFS & 4 & 64 / 23 / 1 / 1\\ \hline
+\end{tabular}
+\end{table}
+
+Bảng~\ref{tab:cells} giải thích trực tiếp vì sao dự báo thô không phân biệt được các trạm: với IFS, 64/89 trạm nhận cùng
+một giá trị dự báo. Mọi khác biệt giữa các trạm trong dự báo hiệu chỉnh vì vậy phải đến từ climatology của trạm và mưa quan
+trắc trước phát hành, không từ mô hình NWP.
+
+\subsubsection{Dữ liệu đã thu thập}
+\begin{table}[H]
+\centering
+\caption{Khối lượng dữ liệu}
+\label{tab:volume}
+\small
+\begin{tabularx}{\textwidth}{|L{3.4cm}|Y|}
+\hline
+\textbf{Bảng} & \textbf{Kết quả}\\ \hline
+NEA \code{obs_rain} & 12/2016 $\rightarrow$ nay, đủ mọi ngày (28 ngày NEA không có dữ liệu được đánh dấu rỗng). Riêng 01/2024--10/2026: \textbf{18\,305\,974 dòng}, 95 trạm, 0 trùng khóa. \\ \hline
+Open-Meteo \code{fcst_nwp} & 5 mô hình $\times$ 24 ô, 764 tệp, \textbf{21\,569\,846 dòng} (64,8\,MB Parquet zstd), 0 trùng khóa. \\ \hline
+Gold & \code{gold.obs_rain_daily} 222\,197 (trạm, ngày) 2016--2026, trong đó 207\,127 có nhãn hợp lệ; \code{gold.training_set} 372\,294 dòng (trạm $\times$ ngày phát hành $\times$ hạn). \\ \hline
+Toàn bộ & Thư mục dữ liệu trên server 4,3\,GB (raw 2,7\,GB); Postgres 426\,MB. \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Kiểm chứng}
+\label{sec:verify}
+Mỗi phần của hệ thống có một script tính lại \textbf{độc lập} (DuckDB hoặc NumPy, không qua Spark) rồi so từng khóa với
+kết quả thật. Lý do phải độc lập: nếu script kiểm dùng chung mã với phần được kiểm, một lỗi trong mã chung sẽ xuất hiện ở cả
+hai phía và phép so vẫn PASS. Bảng~\ref{tab:verify} là kết quả trên dữ liệu tháng 9/2026, chạy trên GitHub Codespace với giới
+hạn container như thiết kế. Bảng~\ref{tab:verify-all} là các phép kiểm chạy lại trên server sau lần tổ chức lại mã ngày
+24/11/2026.
+
+\begin{table}[H]
+\centering
+\caption{Kiểm chứng streaming = batch (tháng 9/2026)}
+\label{tab:verify}
+\small
+\begin{tabularx}{\textwidth}{|L{5.2cm}|Y|}
+\hline
+\textbf{Phép kiểm} & \textbf{Kết quả}\\ \hline
+Tập khóa (trạm, ngày) quan trắc & 2\,654 ở cả hai phía; 0 chỉ ở một phía \\ \hline
+\code{rain_mm}, \code{n_readings}, \code{is_label_valid} & 0 lệch; lệch lớn nhất 0,0\,mm \\ \hline
+Silver 5 phút / silver giờ & 761\,446 dòng / 63\,564 giờ ở cả hai phía, 0 trùng, 0 lệch \\ \hline
+Silver dự báo (khóa 5 cột) & 684\,480 ở cả hai phía; value, lead, \code{issue_time} 0 lệch \\ \hline
+Gold dự báo ngày (mọi cột, kể cả NULL) & 4\,494 khóa, giống hệt (\code{IS DISTINCT FROM} = 0) \\ \hline
+Gold streaming: \code{max_issue_time} $\le$ \code{issue_time} & 0 vi phạm \\ \hline
+Lũy đẳng: replay tháng 9 lần thứ hai & silver/gold không đổi; \code{revision_count > 0}: 0 \\ \hline
+Replay chồng lên live (ngày 15/9, 24\,832 bản ghi) & đủ vào bronze; kiểm chứng tháng 9 vẫn PASS \\ \hline
+\textbf{Tổng} \code{verify_streaming_vs_gold} & \textbf{13 PASS, 0 FAIL} \\ \hline
+\code{verify_serving} & \textbf{10 PASS}: \code{forecast_out} khớp mô hình batch tới $|\Delta p|\le2{,}2\times10^{-16}$; 164\,670 điểm và 990 cửa sổ kỹ năng khớp \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Các script kiểm chứng và kết quả trên server}
+\label{tab:verify-all}
+\small
+\begin{tabularx}{\textwidth}{|L{4.2cm}|Y|L{1.6cm}|}
+\hline
+\textbf{Script} & \textbf{So cái gì với cái gì} & \textbf{Kết quả}\\ \hline
+\code{verify_gold} & Lớp batch với JSON thô; rò rỉ; trùng khóa ở 6 bảng & 49/49 \\ \hline
+\code{verify_streaming_vs_gold} & Streaming với batch DuckDB, từng khóa & 13/13 \\ \hline
+\code{verify_serving} & Dự báo, điểm, kỹ năng cuộn với tính lại bằng NumPy & 10/10 \\ \hline
+\code{verify_model_versions} & Bản SHADOW, ngưỡng 10/25\,mm, hạn 6--7, gold \code{latest} & 9/9 \\ \hline
+\code{verify_nea} & Bản tin NEA với tính lại từ JSON thô & 6/6 \\ \hline
+\code{verify_qc} & Cờ QC với SQL độc lập & 8/8 \\ \hline
+\code{verify_alerts} & Cảnh báo của consumer $\subseteq$ SQL độc lập & 5/5 \\ \hline
+\code{verify_postgres} & Delta với Postgres: số dòng, tổng cột số, quyền & 43/43 \\ \hline
+\code{verify_web_views} & View \code{web.*} với tính lại từ Delta & 6/6 \\ \hline
+Playwright (web) & 7 trang $\times$ 2 ngôn ngữ, \code{/admin} 401/200, trình soạn bài, RSS & 26/26 \\ \hline
+\end{tabularx}
+\end{table}
+
+Phạm vi của các phép kiểm cần được nói rõ. Chúng chứng minh \textit{streaming khớp batch} và \textit{phục vụ khớp mô hình}
+trên các khoảng ngày đã chạy. Chúng không chứng minh pipeline batch tự nó đúng; điều đó dựa vào \code{verify_gold} (đối chiếu
+ngẫu nhiên với JSON thô của NEA và bronze Open-Meteo) và vào việc hai cài đặt được viết độc lập.
+
+\subsection{Hiệu năng và tài nguyên}
+
+\subsubsection{Thông lượng khi phát lại}
+Đo trên GitHub Codespace (4 vCPU AMD EPYC 7763), giữ giới hạn container như thiết kế (Kafka 1\,GB, Spark 2\,300\,MB) để kết
+quả áp dụng được cho máy nhỏ.
+
+\begin{table}[H]
+\centering
+\caption{Thời gian xử lý khi phát lại tháng 9/2026 và RAM đỉnh}
+\label{tab:perf}
+\small
+\begin{tabularx}{\textwidth}{|L{5.4cm}|Y|}
+\hline
+\textbf{Bước} & \textbf{Kết quả}\\ \hline
+Replay quan trắc tháng 9 vào Kafka & 786\,935 bản ghi trong 21,7\,s ($\approx$36 nghìn bản ghi/s), 0 lỗi \\ \hline
+Job \code{obs.rain} (\code{available-now}) & 4\,phút\,04\,s; 16 micro-batch $\times\le$50\,000 bản ghi, 12--16\,s/lô \\ \hline
+Replay dự báo tháng 9 + job \code{fcst.nwp} & 691\,200 bản ghi trong 34,6\,s; job 2\,phút\,27\,s (7 lô) \\ \hline
+Phục vụ/chấm điểm (66 ngày phát hành) & 1\,phút\,01\,s: 41\,230 dự báo, 166\,287 điểm, 2\,113 cửa sổ kỹ năng \\ \hline
+RAM đỉnh Spark / Kafka & 1\,829\,MiB / 539\,MiB \\ \hline
+\end{tabularx}
+\end{table}
+
+Lần chạy đầu, Spark bị kernel kill do hết bộ nhớ. Native Memory Tracking cho thấy ngoài heap JVM còn khoảng 550\,MB
+(metaspace, code cache, GC, thread). Sau khi giảm heap driver xuống 1\,GB và chặn trên metaspace, code cache, direct memory,
+RAM đỉnh còn 1,64\,GiB và thời gian mỗi lô không đổi. Bài học: giới hạn container phải tính cả bộ nhớ ngoài heap.
+
+\subsubsection{Độ trễ}
+\label{sec:dotre}
+Độ trễ được đo ở hai chế độ, cần phân biệt rõ vì bản trước của báo cáo chỉ nêu một con số.
+\begin{itemize}
+  \item \textbf{Chế độ job thường trực} (trigger 1 phút, chạy live thử 30 phút ngày 27/10/2026 trên Codespace): từ lúc NEA
+        công bố đến bronze Delta $\le$95\,s (poll $\le$60\,s + lệch pha poll/trigger + một micro-batch 9,5--23\,s). Tính từ
+        \textit{event time} thì trung vị 421\,s, tối đa 481\,s, vì riêng phía NEA đã chiếm 386--446\,s cho đợt chính.
+  \item \textbf{Chế độ chu kỳ} (đang chạy trên server, Mục~\ref{sec:chuky}): đường chậm trễ thêm tối đa 15 phút chờ chu kỳ
+        cộng thời gian chu kỳ (trung vị 191\,s, Bảng~\ref{tab:ops}); đường nhanh (mưa hiện tại, cảnh báo) cập nhật mỗi 30 giây.
+\end{itemize}
+Trong lần chạy live thử, 424/445 bản ghi là ``đến muộn'' (vào Delta ở micro-batch sau micro-batch đầu tiên của mốc đó) và đều
+được MERGE đúng. Phần lớn độ trễ đầu-cuối nằm ở phía NEA, không ở pipeline.
+
+\subsection{Vận hành liên tục}
+\label{sec:vanhanh}
+Từ 22/11/2026 hệ thống chạy trên server \code{quantumenia} (Intel i3-3217U 4 luồng, 5,8\,GB RAM, dùng chung với dự án khác).
+Server chỉ giữ dữ liệu, mô hình và tệp \code{.env}; mã được đóng thành image Docker từ máy phát triển (Mục~\ref{sec:thietlap}).
+
+\begin{table}[H]
+\centering
+\caption{Số đo vận hành trên server (đến 09/12/2026)}
+\label{tab:ops}
+\small
+\begin{tabularx}{\textwidth}{|L{5.4cm}|Y|}
+\hline
+\textbf{Chỉ số} & \textbf{Giá trị}\\ \hline
+Chu kỳ Spark từ 23/11 & 1\,393 chu kỳ, 1\,392 \code{ok} (99,9\,\%) \\ \hline
+Chu kỳ trong 14 ngày gần nhất & 1\,253/1\,253 \code{ok} \\ \hline
+Thời gian một chu kỳ & trung vị 191\,s, phân vị 95 là 278\,s (dưới 900\,s của khoảng cách chu kỳ) \\ \hline
+RAM thường trực của dự án lúc rảnh & $\approx$365\,MB (Kafka $\approx$270, producer $\approx$37, \code{rf-alert} $\approx$58); web $\approx$80\,MB \\ \hline
+RAM Spark & 0 khi rảnh; 0,8\,GB chu kỳ rỗng; 1,6\,GB khi replay 3 ngày \\ \hline
+\end{tabularx}
+\end{table}
+
+Hai sự cố thật đã xảy ra và được xử lý bằng cơ chế tự phục hồi (NFR10):
+\begin{itemize}
+  \item \textbf{23/11:} server mất mạng nhiều giờ. Sau khi có mạng lại, cron chạy tiếp từ checkpoint; Kafka giữ bản ghi 7 ngày
+        nên không mất dữ liệu quan trắc đã nhận.
+  \item \textbf{26--27/11:} server treo cứng 22 giờ. Sau sự cố, nhóm thêm: watchdog phần cứng (kernel treo thì tự khởi động
+        lại); cron \code{@reboot} chạy \code{recover_gap}, tải lại mưa NEA của khoảng mất vào thư mục riêng, replay, rồi làm mới
+        Previous Runs. Lần nạp bù cho 26/11 đủ 24 giờ, 86/88 trạm có nhãn hợp lệ. Bản tin NEA của khoảng mất không lấy lại được
+        vì API không lưu lịch sử.
+\end{itemize}
+
+\subsection{Kỹ năng dự báo ngoài mẫu}
+\label{sec:kynang}
+\paragraph{Thiết lập.} Chia theo ngày mục tiêu, không xáo trộn. Tập huấn luyện: 26/01/2024--30/09/2025, 177\,745 mẫu (trạm
+$\times$ ngày phát hành $\times$ hạn). Tập kiểm định: 01/10/2025--21/11/2026, chỉ giữ mẫu đủ 5 mô hình và có mưa hôm trước:
+\textbf{139\,280 mẫu}, 91 trạm, tần suất ngày mưa $\ge$1\,mm là 35,1\,\%. Tham chiếu BSS là \code{clim-smooth (long)}
+(Mục~\ref{sec:metric}). Bảng~\ref{tab:bss}--\ref{tab:season} được sinh tự động bởi \code{model.baseline}.
+
+\begin{table}[H]
+\centering
+\caption{Brier Skill Score ($\ge$1\,mm) theo hạn trên tập kiểm định}
+\label{tab:bss}
+\small
+\begin{tabular}{|l|r|r|r|r|r|r|}
+\hline
+\textbf{Phương pháp} & \textbf{d=1} & \textbf{d=2} & \textbf{d=3} & \textbf{d=4} & \textbf{d=5} & \textbf{1--5}\\ \hline
+Thô: ECMWF IFS & $-1{,}196$ & $-1{,}250$ & $-1{,}255$ & $-1{,}219$ & $-1{,}189$ & $-1{,}222$\\ \hline
+Thô: GFS & $-0{,}856$ & $-0{,}985$ & $-1{,}024$ & $-0{,}940$ & $-0{,}941$ & $-0{,}949$\\ \hline
+Thô: GEM & $-0{,}614$ & $-0{,}765$ & $-0{,}790$ & $-0{,}734$ & $-0{,}809$ & $-0{,}742$\\ \hline
+Thô: JMA & $-0{,}993$ & $-1{,}061$ & $-1{,}061$ & $-1{,}103$ & $-1{,}090$ & $-1{,}062$\\ \hline
+Thô: ECMWF AIFS & $-1{,}304$ & $-1{,}276$ & $-1{,}313$ & $-1{,}319$ & $-1{,}366$ & $-1{,}315$\\ \hline
+Tỷ lệ mô hình $\ge$1\,mm & $-0{,}545$ & $-0{,}617$ & $-0{,}653$ & $-0{,}558$ & $-0{,}551$ & $-0{,}585$\\ \hline
+Persistence & $-0{,}803$ & $-0{,}743$ & $-0{,}858$ & $-0{,}873$ & $-0{,}953$ & $-0{,}845$\\ \hline
+Climatology làm mượt (long) & $0{,}000$ & $0{,}000$ & $0{,}000$ & $0{,}000$ & $0{,}000$ & $0{,}000$\\ \hline
+\texttt{mos-min} (chỉ TB mô hình) & $0{,}206$ & $0{,}209$ & $0{,}182$ & $0{,}160$ & $0{,}137$ & $0{,}179$\\ \hline
+\texttt{cal-v1} (từng hạn) & $0{,}208$ & $0{,}197$ & $0{,}177$ & $0{,}156$ & $0{,}142$ & $0{,}176$\\ \hline
+\textbf{\texttt{cal-v1-pooled}} & $\mathbf{0{,}212}$ & $\mathbf{0{,}203}$ & $\mathbf{0{,}180}$ & $\mathbf{0{,}160}$ & $\mathbf{0{,}146}$ & $\mathbf{0{,}180}$\\ \hline
+\textit{n} & 28\,095 & 28\,039 & 28\,045 & 27\,943 & 27\,158 & 139\,280\\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{ROC AUC và MAE gộp hạn 1--5}
+\label{tab:auc}
+\small
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Phương pháp} & \textbf{ROC AUC} & \textbf{MAE (mm/ngày)}\\ \hline
+Thô: tốt nhất theo từng chỉ số (GEM / GFS) & 0,625 & 6,57\\ \hline
+Trung bình 5 mô hình & 0,595 & 7,02\\ \hline
+Tỷ lệ mô hình $\ge$1\,mm & 0,700 & --\\ \hline
+Climatology làm mượt (long) & 0,596 & 8,77\\ \hline
+Persistence & 0,531 & 8,93\\ \hline
+\textbf{\texttt{cal-v1-pooled}} & \textbf{0,759} & \textbf{5,63}\\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{BSS ($\ge$1\,mm) của \texttt{cal-v1-pooled} theo mùa gió, hạn 1--5}
+\label{tab:season}
+\small
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Mùa gió} & \textbf{BSS} & \textbf{\textit{n}}\\ \hline
+Đông Bắc (tháng 12--3) & 0,274 & 35\,390\\ \hline
+Giữa mùa 1 (tháng 4--5) & 0,029 & 18\,126\\ \hline
+Tây Nam (tháng 6--9) & 0,200 & 47\,886\\ \hline
+Giữa mùa 2 (tháng 10--11) & 0,149 & 37\,878\\ \hline
+\textbf{Cả năm} & \textbf{0,180} & \textbf{139\,280}\\ \hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{reliability_lead1-5.png}
+\caption{Biểu đồ reliability hạn 1--5 trên tập kiểm định; dưới là số mẫu mỗi khoảng xác suất (thang log)}
+\label{fig:reliability}
+\end{figure}
+
+\paragraph{Lập luận cho L1 và L5.}
+\begin{enumerate}
+  \item \textbf{Dự báo thô không dùng trực tiếp được (L1).} Cả 5 mô hình có BSS từ $-0{,}74$ đến $-1{,}32$, tức Brier gấp
+        1,7--2,3 lần climatology; AUC chỉ 0,585--0,625. Hai con số chỉ ra hai lỗi khác nhau. BSS âm sâu là lỗi hiệu chuẩn: mô
+        hình báo mưa ở 56--88\,\% số ngày so với tần suất thật 35\,\%. AUC thấp là lỗi phân biệt, phù hợp với việc 64/89 trạm
+        dùng chung một ô lưới (Bảng~\ref{tab:cells}).
+  \item \textbf{Hiệu chỉnh sửa được cả hai lỗi (L5).} \code{cal-v1-pooled} đạt BSS 0,180 và AUC 0,759; MAE giảm từ 6,6--7,9
+        xuống 5,63\,mm. Kết luận ``vượt climatology'' dựa trên việc BSS dương ở \textit{mọi} hạn 1--5 và \textit{mọi} mùa
+        (Bảng~\ref{tab:bss}, \ref{tab:season}), không chỉ trên số gộp.
+  \item \textbf{Thông tin chính nằm ở mức đồng thuận của các mô hình.} Tỷ lệ mô hình báo mưa có AUC 0,700, cao hơn mọi mô hình
+        riêng lẻ, nhưng BSS âm vì chưa hiệu chuẩn (giá trị chỉ là $0, 0{,}2, \dots, 1$). Logistic chỉ trên trung bình mô hình
+        (\code{mos-min}) đã đạt BSS 0,179, gần bằng mô hình đầy đủ (0,180). Vậy gần như toàn bộ kỹ năng đến từ hiệu chuẩn tín
+        hiệu NWP; tháng và mưa quan trắc gần như không thêm thông tin.
+  \item \textbf{Kỹ năng giảm theo hạn và theo mùa.} BSS giảm đơn điệu từ 0,212 (hạn 1) xuống 0,146 (hạn 5). Giữa mùa 1 (tháng
+        4--5) gần như không có kỹ năng (0,029). Đây là mùa mưa dông đối lưu buổi chiều, đúng loại mưa mà mô hình 9--25\,km
+        không phân giải được; ở mùa này AUC của mô hình thô chỉ khoảng 0,53.
+  \item \textbf{Hiệu chuẩn tốt ngoài mẫu.} Đường reliability bám đường chéo ở các khoảng có nhiều mẫu
+        (Hình~\ref{fig:reliability}). Điều này không hiển nhiên: logistic chỉ hiệu chuẩn trên tập huấn luyện, nên bám đường
+        chéo trên tập kiểm định cho thấy phân phối không trôi mạnh giữa hai giai đoạn. Mục~\ref{sec:online} cho thấy điều kiện
+        này không còn đúng ở cuối 11/2026.
+\end{enumerate}
+
+Giới hạn của các con số trên: tập kiểm định chỉ có một năm cho mỗi mùa, và chưa có khoảng tin cậy cho BSS gộp. Khoảng tin
+cậy chỉ được tính cho các \textit{so sánh} giữa biến thể (Mục~\ref{sec:amtinh}), là nơi cần quyết định có triển khai hay không.
+
+\subsection{Kỹ năng trực tuyến}
+\label{sec:online}
+Kỹ năng ngoài mẫu ở mục trước là \textit{ước lượng}. Kỹ năng trực tuyến là kết quả của chính các dự báo đã công bố trên web,
+chấm sau khi có số đo. Bản CURRENT hiện tại (\code{cal-v1-pooled-20261031}) huấn luyện tới 31/10/2026; được áp lại cho các ngày
+phát hành từ 24/10. Vì vậy chỉ các ngày mục tiêu từ 01/11 là hoàn toàn ngoài mẫu; 7 ngày cuối tháng 10 nằm trong tập huấn luyện.
+
+\begin{table}[H]
+\centering
+\caption{BSS trực tuyến của dự báo hiển thị trên web (CURRENT, \texttt{latest}); 90 trạm}
+\label{tab:online}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|r|r|r|r|r|r|r|}
+\hline
+\textbf{Nguồn / giai đoạn} & \textbf{d=1} & \textbf{d=2} & \textbf{d=3} & \textbf{d=4} & \textbf{d=5} & \textbf{d=6} & \textbf{d=7}\\ \hline
+25/10--24/11 ($\ge$1\,mm) & 0,177 & 0,186 & 0,111 & 0,133 & 0,110 & 0,044 & 0,003\\ \hline
+25/11--08/12 ($\ge$1\,mm) & 0,058 & 0,085 & 0,027 & $-0{,}022$ & $-0{,}068$ & 0,004 & 0,009\\ \hline
+42 ngày, $\ge$10\,mm, hạn 1--5 & \multicolumn{7}{c|}{0,036} \\ \hline
+42 ngày, $\ge$25\,mm, hạn 1--5 & \multicolumn{7}{c|}{0,000} \\ \hline
+Mô hình thô, $\ge$1\,mm & $-0{,}73$ & $-0{,}70$ & $-0{,}75$ & $-0{,}68$ & $-0{,}76$ & & \\ \hline
+NEA 24 giờ\textsuperscript{*} & $-0{,}66$ & & & & & & \\ \hline
+NEA 4 ngày\textsuperscript{*} & $-1{,}04$ & & & $-1{,}14$ & & & \\ \hline
+\end{tabular}
+
+\smallskip{\footnotesize \textsuperscript{*} 26/8--22/11/2026, quy về 0/1 tại trạm (vùng gần nhất); trên cùng khóa \code{cal-v1} có BSS 0,24 (hạn 1), 0,15 (hạn 4).}
+\end{table}
+
+\paragraph{Nhận định.}
+\begin{enumerate}
+  \item \textbf{L1 đứng vững trực tuyến:} mô hình thô và bản tin NEA vẫn có BSS âm sâu. Bản tin NEA dự báo cho cả vùng
+        (``có thể mưa dông ở đâu đó'') nên khi quy về một trạm thì báo mưa quá nhiều. Đây là so sánh khác mục đích, không
+        phải bằng chứng bản tin NEA kém.
+  \item \textbf{Kỹ năng trực tuyến thấp hơn offline, và giảm mạnh ở giai đoạn sau.} Tháng đầu, BSS hạn 1--5 là 0,11--0,19,
+        thấp hơn offline (0,15--0,21) nhưng cùng bậc. Từ 25/11, BSS hạn 4--5 âm. Nguyên nhân quan sát được là \textit{lệch
+        hiệu chuẩn}: xác suất trung bình đã báo là 0,577 trong khi tần suất thật chỉ 0,487 (giai đoạn đầu: 0,581 so với 0,559).
+        Theo dõi \code{web.model_health} đã bắt được điều này (ECE 30 ngày vượt ngưỡng 0,05).
+  \item \textbf{Nguyên nhân sâu hơn chưa được kiểm.} Giả thuyết là tháng 11--12/2026 khô hơn thường lệ, trong khi đặc trưng tháng của mô hình kéo xác suất theo khí hậu. Hai tuần chỉ có khoảng 14 ngày
+        mục tiêu độc lập, nên chưa đủ để phân biệt giả thuyết này với một sự trôi phân phối thật. Nhóm chọn không vá bằng hiệu
+        chỉnh lại (Mục~\ref{sec:amtinh} cho thấy hiệu chỉnh theo mùa không có lợi) mà theo dõi tiếp và huấn luyện lại.
+  \item \textbf{Chọn \code{latest} hay \code{parity} cho web.} Trên cùng khóa 25/10--22/11, \code{latest} có BSS bằng hoặc
+        cao hơn \code{parity} ở 4/6 hạn (hạn 1: 0,177 so với 0,163; hạn 2: 0,186 so với 0,164). Lợi thế của dữ liệu mới hơn lớn
+        hơn thiệt hại do lệch phân phối, nên web dùng \code{latest}. Kết luận này dựa trên một tháng và cần kiểm lại.
+\end{enumerate}
+
+\subsection{Các thí nghiệm mở rộng}
+\label{sec:amtinh}
+Mọi biến thể đều được so với bản chính trên cùng tập mẫu, cùng tham chiếu. Tiêu chí triển khai: cải thiện phải có khoảng tin
+cậy 95\,\% không chứa 0 (bootstrap theo khối), hoặc cải thiện lớn và nhất quán ở mọi hạn. Bảng~\ref{tab:exp} tóm tắt kết quả;
+phần lớn là kết quả âm tính, được giữ lại vì chúng giải thích vì sao mô hình triển khai đơn giản như vậy.
+
+\begin{table}[H]
+\centering
+\caption{Các thí nghiệm và quyết định}
+\label{tab:exp}
+\small
+\begin{tabularx}{\textwidth}{|L{3.6cm}|Y|L{2.3cm}|}
+\hline
+\textbf{Thí nghiệm} & \textbf{Kết quả (so với bản chính, $\ge$1\,mm trừ khi ghi khác)} & \textbf{Quyết định}\\ \hline
+Thêm đặc trưng đồng thuận (tỷ lệ mô hình $\ge$1/10\,mm) & $\Delta$BSS $+0{,}004$, KTC 95\,\% $[-0{,}002;\ +0{,}010]$ (bootstrap theo 414 ngày mục tiêu) & Không triển khai: chứa 0 \\ \hline
+Thêm $\mathrm{logit}(P_{\text{clim}})$ làm đặc trưng & BSS giảm 0,014 ($\ge$1\,mm), 0,025 ($\ge$25\,mm) & Không triển khai \\ \hline
+HistGradientBoosting & BSS 0,141 so với 0,180; AUC 0,735 so với 0,759 & Không triển khai: quá khớp \\ \hline
+Dự báo analog bằng LSH ($K=300$) & BSS 0,093, AUC 0,700; LSH trùng 91\,\% với kNN chính xác & Không triển khai \\ \hline
+Hiệu chỉnh Platt theo mùa & ECE 0,085$\rightarrow$0,045, nhưng không hơn Platt chung (0,048); BSS 10\,mm giảm & Không triển khai \\ \hline
+Huấn luyện lại tới 10/2026 + climatology dài hạn & BSS trên cùng khóa 11/2026 cao hơn bản cũ ở cả 5 hạn (ví dụ hạn 2: 0,151 so với 0,127) & Đã đổi CURRENT (24/11) \\ \hline
+Dự báo theo vùng (\code{cal-region}) & BSS vùng so với khí hậu vùng: $+0{,}29$ / $+0{,}23$ / $+0{,}11$ ở 1/10/25\,mm (test 6--11/2026) & Đã triển khai \\ \hline
+Biến NWP mới (độ ẩm, điểm sương, mây, áp suất, CAPE) & Xem Bảng~\ref{tab:phaseD} & Chờ thử SHADOW \\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Vì sao mô hình phức tạp hơn không thắng.} HistGradientBoosting và analog đều kém logistic. Lời giải thích nhất quán
+với cả hai kết quả: tín hiệu chính chỉ là \textit{một} chiều (mức mưa mà các mô hình đồng thuận), và dữ liệu huấn luyện chỉ
+khoảng 20 tháng. Mô hình linh hoạt hơn học thêm nhiễu thay vì tín hiệu. Với analog, nhóm đã loại trừ khả năng lỗi do LSH: khi
+xô đủ rộng, tập láng giềng của LSH trùng 91--93\,\% với kNN chính xác mà kết quả vẫn kém. Nút thắt là thư viện analog quá nhỏ:
+trong cửa sổ mùa $\pm45$ ngày chỉ có vài nghìn ứng viên.
+
+\paragraph{Lưu ý khi đọc kết quả dự báo theo vùng.} BSS vùng ($+0{,}11$ ở 25\,mm) không so trực tiếp được với BSS trạm
+($+0{,}03$) như bản nháp trước đã làm. Hai con số dùng tham chiếu khác nhau, và biến cố ``ít nhất một trạm trong vùng $\ge$25\,mm''
+có tần suất nền cao hơn nhiều so với biến cố tại một trạm. Điều kết luận được chỉ là: dự báo vùng có kỹ năng dương rõ so với khí
+hậu của chính vùng đó. Bản đang chạy được huấn luyện trên mọi ngày có nhãn, kể cả đoạn test, nên không còn đoạn test độc lập cho
+bản này; kỹ năng của nó phải được đánh giá trực tuyến.
+
+\paragraph{Biến NWP mới (giai đoạn D).} Nhóm tải thử độ ẩm 2\,m, điểm sương, lượng mây, áp suất bề mặt (5 mô hình) và CAPE (GFS,
+GEM), mỗi mô hình một ô lưới. Giao thức được cố định trước khi xem kết quả: train $\le$30/06/2025, dev 01/07/2025--31/03/2026,
+holdout $\ge$01/04/2026 chỉ chạy một lần sau khi đã chốt cấu hình trên dev; bootstrap theo tuần, 1\,000 lần.
+
+\begin{table}[H]
+\centering
+\caption{$\Delta$BSS khi thêm biến NWP mới (KTC 95\,\%, bootstrap theo tuần)}
+\label{tab:phaseD}
+\small
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Ngưỡng} & \textbf{Dev (07/2025--03/2026)} & \textbf{Holdout ($\ge$04/2026, chạy một lần)}\\ \hline
+$\ge$1\,mm & $+0{,}017\ [+0{,}002;\ +0{,}032]$ & $+0{,}038\ [+0{,}014;\ +0{,}065]$\\ \hline
+$\ge$10\,mm & $+0{,}006$ (KTC chứa 0) & $+0{,}018\ [+0{,}002;\ +0{,}038]$\\ \hline
+$\ge$25\,mm & $+0{,}003$ (KTC chứa 0) & $+0{,}004$ (KTC chứa 0)\\ \hline
+\end{tabular}
+\end{table}
+
+Ở $\ge$1\,mm, cải thiện có ý nghĩa trên cả dev và holdout, và vẫn có ý nghĩa sau hiệu chỉnh Bonferroni cho ba ngưỡng. Ở 10\,mm,
+holdout có ý nghĩa ở mức 95\,\% nhưng dev thì không, nên chưa đủ để kết luận. Ở 25\,mm, không có bằng chứng. Hai lý do khiến
+kết quả này chưa được triển khai ngay: thí nghiệm chỉ dùng một ô lưới mỗi mô hình (bản thật cần 24 ô), và các biến mới chưa
+có trong luồng thu live. Bước tiếp theo đã lên kế hoạch là tải đủ 24 ô, thêm vào collector live, huấn luyện \code{cal-v2} và chạy
+SHADOW ít nhất 3 tuần trước khi xét đổi bản chính.
+
+\subsection{Trang web}
+Trang web ``Rainline'' (song ngữ Việt/Anh) công khai tại
+\url{https://quantumenia.taila0fc26.ts.net:10000}. Trang gồm tổng quan, mưa hiện tại, dự báo, cảnh báo, lịch sử, độ tin cậy, bài
+viết, và \code{/admin} có mật khẩu. Hai quyết định thiết kế liên quan trực tiếp tới các luận điểm:
+\begin{itemize}
+  \item \textbf{Xác suất được diễn đạt bằng lời} theo cùng ngưỡng ở web và ở bài viết tự động: $<$20\,\% ``ít khả năng'',
+        20--40\,\% ``có thể'', 40--70\,\% ``khá chắc'', $\ge$70\,\% ``gần như chắc chắn''. Con số luôn đi kèm trong ngoặc.
+  \item \textbf{Trang Độ tin cậy công bố kỹ năng thật} của dự báo đã phát hành, cạnh mô hình thô và bản tin NEA
+        (Hình~\ref{fig:web-accuracy}). Người xem tự kiểm được L1 và L5 thay vì phải tin báo cáo.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{web_forecast.png}
+\caption{Trang Dự báo: dải 7 ngày toàn đảo, nhận định tự động, bản đồ xác suất theo trạm (hạn 6--7 ghi ``độ tin cậy thấp'')}
+\label{fig:web-forecast}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{web_accuracy.png}
+\caption{Trang Độ tin cậy: reliability của dự báo đã công bố so với bản tin NEA 24 giờ và ECMWF thô; bảng BSS theo hạn}
+\label{fig:web-accuracy}
+\end{figure}

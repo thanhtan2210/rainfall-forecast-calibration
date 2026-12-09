@@ -1,0 +1,13 @@
+# file tạm của latexmk / XeLaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.log
+*.out
+*.toc
+*.xdv
+*.synctex.gz
