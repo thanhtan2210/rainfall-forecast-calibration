@@ -1,0 +1,101 @@
+\section{Thiết lập và khởi chạy}
+\label{sec:thietlap}
+
+\subsection{Môi trường}
+Mã nguồn chỉ nằm ở máy phát triển; server chỉ giữ dữ liệu (\code{data/}), mô hình (\code{models/}) và tệp bí mật (\code{.env}).
+Mỗi lần sửa mã, script \code{ops/remote.sh build} gửi mã qua SSH, dựng lại image trên server và khởi động lại các dịch vụ thường
+trực. Cách này bảo đảm mã chạy trên server luôn là một phiên bản đã commit ở máy phát triển, không có bản sửa tay trên server.
+
+\begin{table}[H]
+\centering
+\caption{Môi trường chạy và giới hạn tài nguyên}
+\label{tab:env}
+\small
+\begin{tabularx}{\textwidth}{|L{4.0cm}|Y|}
+\hline
+\textbf{Thành phần} & \textbf{Cấu hình}\\ \hline
+Server & Linux, Intel i3-3217U (4 luồng, không có AVX2), 5,8\,GB RAM, dùng chung với dự án khác \\ \hline
+Kafka (\code{apache/kafka:3.8.0}) & 1 broker KRaft, heap 256\,MB, giới hạn container 640\,MB, thường trực \\ \hline
+Spark (\code{rf-spark:local}) & \code{local[2]}, driver 1\,GB, chặn trên metaspace/code cache/direct memory, giới hạn 2\,300\,MB; chỉ chạy trong chu kỳ \\ \hline
+Producer NEA, \code{rf-alert} & Image \code{rf-py:local} (Python 3.12); giới hạn 160\,MB và 128\,MB, thường trực \\ \hline
+PostgreSQL 16 & Database \code{rainfall}; role \code{rf_writer} (đồng bộ), \code{rf_reader} (web, chỉ đọc), \code{rf_blog} (bài viết) \\ \hline
+Web (\code{rf-web:local}) & Next.js 15 ở \code{127.0.0.1:3100}, giới hạn 256\,MB; ra Internet qua Tailscale Funnel cổng 10000 \\ \hline
+Thư viện Python & Ghim phiên bản trong \code{requirements.txt}; \code{duckdb} ghim 1.5.6 vì bản 2.0 dùng lệnh AVX2 mà CPU server không có \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Lịch chạy}
+Toàn bộ lịch nằm trong crontab của người dùng trên server, mỗi dòng có nhãn \texttt{\# rainfall} để cài và gỡ tự động
+(\code{remote.sh install-schedule}). Các job cùng nhóm dùng \code{flock} để không chạy chồng nhau.
+
+\begin{table}[H]
+\centering
+\caption{Lịch cron trên server (giờ UTC)}
+\label{tab:cron}
+\small
+\begin{tabularx}{\textwidth}{|L{2.6cm}|Y|}
+\hline
+\textbf{Lịch} & \textbf{Việc}\\ \hline
+\code{*/15 * * * *} & Chu kỳ Spark (obs $\rightarrow$ fcst $\rightarrow$ nea $\rightarrow$ serve) rồi đồng bộ Postgres \\ \hline
+phút 7 mỗi giờ & Thu lần chạy mô hình mới từ Open-Meteo \\ \hline
+phút 12 mỗi giờ & Thu bản tin dự báo NEA \\ \hline
+00:20 hằng ngày & Làm mới Previous Runs 3 ngày gần nhất rồi replay, để chế độ \code{parity} có dữ liệu \\ \hline
+22:30, 22:45 & Thống kê lịch sử; bài viết tự động (tuần, tháng, mưa lớn) \\ \hline
+03:05, 03:10 & Dự báo theo vùng; bài nhận định hằng ngày \\ \hline
+04:00, 16:00 & Khởi động lại server (chờ chu kỳ đang chạy xong, tối đa 30 phút) \\ \hline
+\code{@reboot} & Sau 240\,s: nạp bù khoảng mất (\code{recover_gap}) nếu chu kỳ ok cuối cách hơn 45 phút \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Các bước khởi chạy từ đầu}
+Các lệnh dưới đây chạy từ máy phát triển (Git Bash); \code{remote.sh py} chạy một module Python trong container trên server.
+
+\subsubsection{Bước 1: dựng image và cơ sở dữ liệu}
+\begin{Verbatim}
+ops/remote.sh build              # gửi mã, dựng rf-spark, rf-py; khởi động lại dịch vụ
+ops/remote.sh up                 # Kafka, producer NEA, rf-alert
+ops/remote.sh pg-setup           # database rainfall, các role, mật khẩu vào .env
+ops/remote.sh py ingest.create_topics
+\end{Verbatim}
+
+\subsubsection{Bước 2: backfill lịch sử, lớp batch, kiểm tra, huấn luyện}
+\begin{Verbatim}
+ops/remote.sh py ingest.backfill_nea_rainfall --start 2016-12-01   # chạy tiếp được
+ops/remote.sh py ingest.backfill_openmeteo_previous_runs
+ops/remote.sh py batch.transform_obs_rain
+ops/remote.sh py batch.transform_fcst_nwp
+ops/remote.sh py batch.build_station_cell_map
+ops/remote.sh py batch.build_training_set
+ops/remote.sh py verify.verify_gold                 # 49 PASS
+ops/remote.sh py model.baseline
+ops/remote.sh py model.train_model --train-end 2026-10-31 --clim-start 2016-12-01
+\end{Verbatim}
+
+\subsubsection{Bước 3: phát lại vào pipeline streaming và kiểm chứng}
+\begin{Verbatim}
+ops/remote.sh py ingest.replay_to_kafka --source obs  --start 2026-09-01 --end 2026-10-01
+ops/remote.sh py ingest.replay_to_kafka --source fcst --start 2026-08-02 --end 2026-09-30
+ops/remote.sh cycle                                  # một chu kỳ Spark + đồng bộ
+ops/remote.sh py verify.verify_streaming_vs_gold --start 2026-09-01 --end 2026-09-30
+ops/remote.sh py verify.verify_serving --start 2026-09-01 --end 2026-09-30
+ops/remote.sh py verify.verify_postgres
+\end{Verbatim}
+
+\subsubsection{Bước 4: chạy liên tục và web}
+\begin{Verbatim}
+ops/remote.sh install-schedule   # cài các dòng cron ở Bảng tab:cron
+ops/remote.sh build-web          # dựng và chạy rf-web (giữ khóa chu kỳ khi build)
+ops/remote.sh status             # cron, 3 chu kỳ gần nhất, offset Kafka, RAM
+# một lần, trên server (cần sudo): đưa web ra Internet
+sudo tailscale funnel --bg --https=10000 http://127.0.0.1:3100
+\end{Verbatim}
+
+\subsection{Đưa web ra Internet}
+Server nằm sau router gia đình, không có IP công khai. Tailscale Funnel tạo đường hầm HTTPS từ hạ tầng Tailscale tới cổng
+\code{127.0.0.1:3100} của server, nên không phải mở cổng router và có chứng chỉ TLS tự động. Funnel chỉ được bật cho cổng 10000;
+các dịch vụ khác trên server vẫn chỉ truy cập được trong mạng Tailscale.
+
+Một lỗi đáng ghi lại: khi đứng sau proxy, middleware chuyển ngôn ngữ của Next.js chuyển hướng \code{/} tới
+\code{https://localhost:3100/vi}, vì nó lấy host từ địa chỉ mà container lắng nghe. Máy trong mạng Tailscale không thấy lỗi
+này; người xem bên ngoài thì có. Cách sửa: dựng URL chuyển hướng từ header \code{x-forwarded-host} và \code{x-forwarded-proto}
+mà proxy gửi kèm. Bài học kiểm thử: phải kiểm từ một máy \textit{ngoài} mạng nội bộ, ví dụ điện thoại dùng dữ liệu di động.

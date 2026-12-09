@@ -1,0 +1,108 @@
+% Báo cáo Bài tập lớn môn Dữ liệu lớn — theo format báo cáo đồ án của Khoa KH&KT Máy tính, ĐH Bách Khoa TP.HCM
+% (Computer Modern 12pt, đầu/chân trang kiểu chữ máy, bìa xanh không khung).
+% Biên dịch bằng XeLaTeX (Overleaf: Menu → Compiler → XeLaTeX; hoặc `latexmk` / `tectonic -X compile main.tex`).
+\documentclass[a4paper,12pt]{article}
+
+% ---------------- Thông tin cần điền ----------------
+\newcommand{\LoaiBaoCao}{BÁO CÁO BÀI TẬP LỚN}
+\newcommand{\TenMonHoc}{Môn Dữ liệu lớn}
+\newcommand{\MaMonHoc}{CO3137}
+\newcommand{\HocKyChanTrang}{DỮ LIỆU LỚN (\MaMonHoc) - Học kỳ 1 năm học 2026 - 2027}
+\newcommand{\TenDeTai}{Hiệu chỉnh dự báo mưa theo trạm bằng kiến trúc xử lý dòng}
+\newcommand{\GVHD}{....................}
+\newcommand{\Lop}{....}
+% Thành viên: dùng cho trang bìa và bảng "Danh sách thành viên"
+\newcommand{\TenA}{Họ và tên 1}  \newcommand{\MssvA}{.......}
+\newcommand{\TenB}{Họ và tên 2}  \newcommand{\MssvB}{.......}
+\newcommand{\TenC}{Họ và tên 3}  \newcommand{\MssvC}{.......}
+\newcommand{\NgayBaoCao}{Thành phố Hồ Chí Minh, Tháng 12 Năm 2026}
+% ----------------------------------------------------
+
+\usepackage{amsmath,amssymb,amsthm}
+\theoremstyle{plain}
+\newtheorem{proposition}{Mệnh đề}
+\theoremstyle{remark}
+\newtheorem*{remark}{Nhận xét}
+\usepackage{fontspec}
+% Latin Modern = Computer Modern có đủ dấu tiếng Việt; nạp theo tên tệp (có sẵn trên TeX Live / MiKTeX / Overleaf / Tectonic)
+\setmainfont{lmroman12-regular.otf}[BoldFont=lmroman12-bold.otf,ItalicFont=lmroman12-italic.otf,
+  BoldItalicFont=lmroman10-bolditalic.otf]
+\setmonofont{lmmono10-regular.otf}
+\usepackage[vietnamese]{babel}
+\addto\captionsvietnamese{\renewcommand{\refname}{TÀI LIỆU THAM KHẢO}\renewcommand{\proofname}{Chứng minh}}
+
+\usepackage[a4paper,left=3cm,right=2.5cm,top=3.2cm,bottom=3cm,headheight=30pt,headsep=16pt,footskip=30pt]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array,tabularx,booktabs,multirow,longtable}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.multipart,fit,backgrounds,calc}
+\usepackage{adjustbox}   % thu sơ đồ TikZ cho vừa bề rộng trang
+\usepackage{listings}
+\usepackage{fancyvrb}
+\fvset{fontsize=\footnotesize,frame=lines,framerule=0.4pt,rulecolor=\color{gray!70},framesep=4pt,
+       numbers=left,numbersep=6pt}
+% Không định dạng lại \theFancyVerbLine (\tiny bên trong gây lỗi "\relax after \the" với LaTeX 2025+).
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.2}
+\PassOptionsToPackage{obeyspaces,spaces}{url}   % giữ dấu cách trong \code{...}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+\graphicspath{{images/}}
+\setlength{\parindent}{1.5em}
+\setlength{\parskip}{0pt}
+\emergencystretch=3em
+\setlist{itemsep=1pt,topsep=3pt}
+\captionsetup{labelfont=bf,textfont=it,labelsep=colon}
+
+% Mục cấp 3 đánh số kiểu 2.3.a như mẫu
+\renewcommand{\thesubsubsection}{\thesubsection.\alph{subsubsection}}
+
+% Tên định danh trong code (tự ngắt dòng); không dùng trong tiêu đề mục và chú thích hình/bảng.
+\DeclareUrlCommand\code{\urlstyle{tt}}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,breaklines=true}
+
+% Đầu trang / chân trang theo mẫu: logo + tên trường (chữ máy), chân trang tên môn và "Trang x/y"
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{%
+  \begin{tabular}{@{}m{0.9cm}@{\hspace{3mm}}l@{}}
+    \includegraphics[height=0.75cm]{hcmut.png} &
+    \begin{tabular}{@{}l@{}}
+      \ttfamily\footnotesize University of Technology, Ho Chi Minh City\\
+      \ttfamily\footnotesize Faculty of Computer Science and Engineering
+    \end{tabular}
+  \end{tabular}}
+\fancyfoot[L]{\ttfamily\scriptsize \HocKyChanTrang}
+\fancyfoot[R]{\ttfamily\scriptsize Trang \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancypagestyle{plain}{}   % trang có \section* (mục lục, danh sách) cũng giữ đầu/chân trang
+
+\begin{document}
+
+\input{chapters/00_frontmatter}
+
+\input{chapters/01_introduction}   % 1. Tổng quan đề tài
+\input{chapters/02_background}     % 2. Cơ sở lý thuyết
+\input{chapters/03_analysis}       % 3. Phân tích và thiết kế hệ thống
+\input{chapters/04_implementation} % 4. Hiện thực
+\input{chapters/05_setup}          % 5. Thiết lập và khởi chạy
+\input{chapters/06_conclusion}     % 6. Tổng kết
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{TÀI LIỆU THAM KHẢO}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,166 @@
+\section{Cơ sở lý thuyết}
+\label{sec:lythuyet}
+
+\subsection{Kiến trúc Lambda và Kappa}
+\label{sec:lambda-kappa}
+\textbf{Lambda}~\cite{marz2015} tách hệ thống thành ba tầng: \textit{batch layer} tính lại toàn bộ khung nhìn từ dữ liệu
+gốc bất biến, \textit{speed layer} xử lý dữ liệu mới với độ trễ thấp nhưng chỉ xấp xỉ, và \textit{serving layer} gộp hai
+bên. Tầng batch sửa được sai sót của tầng speed, nhưng cùng một logic nghiệp vụ phải viết hai lần trên hai hệ khác nhau.
+
+\textbf{Kappa}~\cite{kreps2014} bỏ tầng batch: mọi dữ liệu là một log sự kiện bất biến (Kafka), chỉ có một đường xử lý
+dòng; muốn tính lại thì phát lại (replay) log qua chính mã đó. Đề tài chọn Kappa vì ba lý do, mỗi lý do gắn với một đặc
+điểm cụ thể của bài toán:
+\begin{enumerate}
+  \item \textbf{Yêu cầu live = lịch sử} (khó khăn 3, Mục~\ref{sec:tongquan}) là yêu cầu về \textit{tính đúng}, không phải
+        về hiệu năng. Với Lambda, hai cài đặt khác nhau chỉ có thể được \textit{kiểm} là giống nhau; với Kappa, chúng
+        \textit{là} một mã. Phần còn phải kiểm chỉ là mã đó cho cùng kết quả bất kể thứ tự dữ liệu đến (Mệnh đề~\ref{prop:order}).
+  \item Quan trắc mưa vốn là chuỗi sự kiện có timestamp nên phát lại được; backfill lịch sử chỉ là phát lại với tốc độ cao.
+  \item Lưu lượng live nhỏ (khoảng 26 nghìn bản ghi mưa/ngày sau lọc trùng) nên không cần tầng batch để đạt thông lượng.
+\end{enumerate}
+Huấn luyện mô hình vẫn là batch trên bảng gold. Điều này không trái với Kappa: huấn luyện không lặp lại logic biến đổi
+dữ liệu mà chỉ đọc kết quả của đường streaming. Ngoài ra có một pipeline batch DuckDB viết độc lập, nhưng nó chỉ đóng vai
+``đáp án'' để kiểm chứng (L4), không phục vụ người dùng.
+
+\begin{table}[H]
+\centering
+\caption{So sánh Lambda và Kappa trong bối cảnh đề tài}
+\label{tab:lambda-kappa}
+\small
+\begin{tabularx}{\textwidth}{|L{3.3cm}|Y|Y|}
+\hline
+\textbf{Tiêu chí} & \textbf{Lambda} & \textbf{Kappa (đề tài chọn)}\\ \hline
+Số đường xử lý & Hai (batch + speed) & Một (streaming); batch chỉ để huấn luyện và kiểm chứng \\ \hline
+Logic biến đổi & Viết hai lần & Viết một lần; replay đi qua cùng mã \\ \hline
+Sửa dữ liệu cũ & Batch tính lại toàn bộ & MERGE theo khóa + tính lại khóa bị chạm \\ \hline
+Kiểm chứng & So hai cài đặt trong vận hành & So streaming với batch tham chiếu (13/13 PASS) \\ \hline
+Tài nguyên & Hai hệ thường trực & Một broker; Spark chỉ chạy trong chu kỳ 15 phút \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Xử lý dòng theo thời gian sự kiện}
+Mỗi bản ghi có ba mốc thời gian: \textit{event time} (cuối khoảng 5 phút hoặc cuối giờ tích lũy), \textit{ingest time}
+(lúc producer nhận) và \textit{processing time} (lúc Spark xử lý). Mô hình Dataflow~\cite{akidau2015} và Spark Structured
+Streaming~\cite{armbrust2018} gộp theo event time và dùng \textbf{watermark} để biết khi nào đóng được một cửa sổ.
+
+Hệ quả của watermark: \textit{bản ghi có event time cũ hơn watermark bị loại âm thầm}. Trong đề tài, dữ liệu lịch sử được
+phát lại sau dữ liệu live và NEA có thể sửa số liệu cũ, nên điều này phá vỡ yêu cầu live = lịch sử. Thực nghiệm ở
+Mục~\ref{sec:watermark} xác nhận: 24\,832/24\,832 bản ghi của một ngày phát lại bị loại. Hệ thống vì vậy dựa tính đúng vào
+\textbf{MERGE lũy đẳng} theo khóa tự nhiên và \textbf{tính lại khóa tổng hợp bị chạm} (Mục~\ref{sec:mau-xu-ly}).
+
+Ngữ nghĩa đạt được là \textit{effectively-once}: Kafka giao ít nhất một lần, nhưng kết quả ở silver/gold không phụ thuộc số
+lần một bản ghi được giao. Đây là hệ quả của Mệnh đề~\ref{prop:order}, không phải một thuộc tính của Kafka hay Spark.
+
+\subsection{Lakehouse và kiến trúc medallion}
+Lakehouse~\cite{armbrust2021} đặt định dạng bảng có giao dịch (Delta Lake~\cite{armbrust2020}) lên trên tệp Parquet, cho
+phép MERGE/UPDATE/DELETE có tính ACID, time travel và Change Data Feed (CDF). Dữ liệu được tổ chức thành ba tầng:
+\begin{itemize}
+  \item \textbf{Bronze:} bản ghi thô đã chuẩn hóa schema, chỉ thêm (append), kèm vị trí Kafka (topic, partition, offset).
+  \item \textbf{Silver:} đã khử trùng lặp theo khóa tự nhiên, đếm số lần sửa; QC trực tuyến chỉ gắn cờ ở bảng riêng.
+  \item \textbf{Gold:} tổng hợp phục vụ nghiệp vụ: mưa ngày theo trạm, dự báo ngày theo (mô hình, ô, ngày phát hành, ngày
+        mục tiêu), bảng huấn luyện, dự báo đã phát hành, điểm và kỹ năng cuộn.
+\end{itemize}
+Delta là bản dữ liệu chính. Postgres chỉ là bản sao các bảng nhỏ để web truy vấn nhanh (Mục~\ref{sec:postgres}).
+
+\subsection{Hậu xử lý thống kê (MOS)}
+MOS~\cite{glahn1972} học ánh xạ từ đầu ra mô hình NWP (và quan trắc tại thời điểm phát hành) sang biến cần dự báo tại
+trạm. Đề tài dùng hai mô hình tuyến tính trên cùng vector đặc trưng chuẩn hóa $\mathbf{x}$:
+\begin{align}
+  P(R\ge \tau\mid\mathbf{x}) &= \sigma\!\left(\beta_{\tau,0}+\boldsymbol\beta_\tau^\top\mathbf{x}\right),
+  \qquad \sigma(z)=\frac{1}{1+e^{-z}},\quad \tau\in\{1,10,25\}\,\text{mm}, \label{eq:logit}\\
+  \log(1+R) &= \gamma_0+\boldsymbol\gamma^\top\mathbf{x}+\varepsilon. \label{eq:ols}
+\end{align}
+Từ \eqref{eq:ols}, \textit{trung vị} lượng mưa là $\exp(\hat y)-1$ (tối ưu cho MAE). Vì $\mathbb{E}[e^{\varepsilon}]\ne1$,
+\textit{kỳ vọng} được ước lượng bằng hệ số smearing của Duan~\cite{duan1983}:
+\begin{equation}
+  \hat{\mathbb{E}}[R\mid\mathbf{x}] = S\cdot e^{\hat y}-1,\qquad S=\frac1n\sum_{i=1}^{n}e^{\hat\varepsilon_i},
+\end{equation}
+dùng cho RMSE. Ước lượng này không giả định $\varepsilon$ có phân phối chuẩn.
+
+Vector đặc trưng của \code{cal-v1-pooled} có 14 chiều: $\log(1+\text{dự báo})$ của 5 mô hình (thiếu thì thay bằng trung
+bình các mô hình còn lại), $\sin$ và $\cos$ của tháng, $\log(1+\text{mưa quan trắc})$ trong 24/72/168 giờ trước mốc phát
+hành, cờ thiếu quan trắc, và one-hot của hạn 1--5 (``gộp hạn'': một mô hình cho mọi hạn). Ba mô hình logistic cho ba ngưỡng
+dùng chung vector đặc trưng và bộ chuẩn hóa.
+
+\subsection{Thước đo kỹ năng dự báo}
+\label{sec:metric}
+Với xác suất dự báo $p_i$ và biến cố quan sát $o_i\in\{0,1\}$:
+\begin{itemize}
+  \item \textbf{Brier score}~\cite{brier1950}: $\mathrm{BS}=\frac1N\sum_i (p_i-o_i)^2$. Đây là quy tắc chấm điểm hợp
+        lệ chặt~\cite{gneiting2007}: kỳ vọng của BS nhỏ nhất khi $p_i$ bằng xác suất thật, nên mô hình không thể ``lách''
+        BS bằng cách báo khác niềm tin của nó.
+  \item \textbf{Brier Skill Score}: $\mathrm{BSS}=1-\mathrm{BS}/\mathrm{BS}_{\text{ref}}$. $\mathrm{BSS}>0$ nghĩa là tốt hơn
+        tham chiếu; $\mathrm{BSS}=1$ là hoàn hảo. Khi gộp nhiều mẫu, BSS tính bằng tỷ số các tổng, không phải trung bình các BSS.
+  \item \textbf{ROC AUC}: xác suất một ngày mưa ngẫu nhiên được báo $p$ cao hơn một ngày khô ngẫu nhiên. AUC chỉ đo khả
+        năng phân biệt, không đo hiệu chuẩn (0,5 là ngẫu nhiên).
+  \item \textbf{Biểu đồ reliability} và \textbf{ECE}: chia $p$ thành $K$ khoảng; $\mathrm{ECE}=\sum_k \frac{n_k}{N}
+        \left|\bar p_k-\bar o_k\right|$. Đường chéo (ECE $=0$) là hiệu chuẩn hoàn hảo~\cite{wilks2019}.
+  \item \textbf{MAE, RMSE} cho lượng mưa (mm/ngày).
+\end{itemize}
+
+\paragraph{Tham chiếu climatology.} BSS phụ thuộc mạnh vào tham chiếu, nên báo cáo luôn ghi rõ tham chiếu:
+\begin{itemize}
+  \item \textbf{clim-smooth (long)} (mặc định): với trạm $s$ và ngày trong năm $j$, $P_{\text{clim}}$ là tỷ lệ ngày
+        $\ge\tau$ của trạm trong cửa sổ $j\pm15$ ngày, trên mọi năm 12/2016--09/2025 (178\,410 (trạm, ngày) hợp lệ). Trạm có
+        dưới 20 ngày hợp lệ trong cửa sổ dùng tỷ lệ gộp mọi trạm (12,8\,\% mẫu kiểm định).
+  \item \textbf{clim-smooth (short)}: cùng cách tính nhưng chỉ trên 01/2024--09/2025. Bản báo cáo trước dùng tham chiếu này;
+        nó kém hơn bản dài (BSS $-0{,}019$ so với bản dài), nên BSS tính theo nó cao hơn khoảng 0,02 dù mô hình không đổi.
+\end{itemize}
+
+\paragraph{Khoảng tin cậy.} Các mẫu (trạm, ngày, hạn) không độc lập: các trạm cùng ngày chịu cùng một hệ thời tiết, và
+các hạn của cùng một ngày mục tiêu chia nhãn. Bootstrap từng mẫu vì vậy cho khoảng tin cậy hẹp sai. Đề tài dùng
+\textbf{bootstrap theo khối}~\cite{kunsch1989}: lấy mẫu lại có hoàn lại theo \textit{ngày mục tiêu} hoặc theo \textit{tuần},
+giữ nguyên mọi trạm và mọi hạn trong khối, 1\,000 lần, rồi lấy phân vị 2,5\,\% và 97,5\,\% của $\Delta$BSS. Khi so ba ngưỡng
+cùng lúc, mức ý nghĩa được hiệu chỉnh Bonferroni ($\alpha=0{,}05/3$, tức khoảng 98,3\,\%).
+
+\subsection{Rò rỉ thông tin trong bài toán dự báo}
+Một dự báo chỉ được dùng tại thời điểm phát hành $I$ nếu nó \textit{đã thực sự có} tại $I$. Với mỗi bản ghi dự báo, hệ
+thống lưu \code{init_time} (giờ khởi tạo lần chạy) và
+\begin{equation}
+  \texttt{issue\_time} = \texttt{init\_time} + L,\qquad L = 12\,\text{giờ}, \label{eq:issue}
+\end{equation}
+trong đó $L$ là độ trễ phát hành giả định. Độ trễ thật đo được là 6,0--9,5 giờ (Mục~\ref{sec:khaosat}), nên $L$ có biên an
+toàn ít nhất 2,5 giờ. Bản ghi chỉ được ghép vào hàng phát hành $I$ khi $\texttt{issue\_time}\le I$. Phía quan trắc, chỉ dùng
+số đo có event time $\le I-10$ phút. Dữ liệu được chia train/test theo thời gian, không xáo trộn.
+
+\subsection{Các công nghệ sử dụng}
+
+\begin{table}[H]
+\centering
+\caption{Các công nghệ sử dụng và vai trò}
+\label{tab:congnghe}
+\small
+\begin{tabularx}{\textwidth}{|L{3.4cm}|L{3.0cm}|Y|}
+\hline
+\textbf{Công nghệ} & \textbf{Phiên bản} & \textbf{Vai trò}\\ \hline
+Apache Kafka~\cite{kreps2011} & 3.8.0 (KRaft) & Log sự kiện bất biến; 7 topic, phân vùng theo khóa tự nhiên \\ \hline
+Apache Spark~\cite{zaharia2016} Structured Streaming & 3.5.3, Java 17 & Xử lý dòng micro-batch, \code{foreachBatch} + MERGE \\ \hline
+Delta Lake~\cite{armbrust2020} & delta-spark 3.2.1 & Bảng ACID bronze/silver/gold, MERGE, Change Data Feed \\ \hline
+DuckDB~\cite{raasveldt2019} + PyArrow & 1.5.6 / 26.0.0 & Pipeline batch tham chiếu, script kiểm chứng \\ \hline
+scikit-learn~\cite{pedregosa2011}, NumPy & 1.9.1 / 2.5.4 & Huấn luyện hồi quy logistic và OLS \\ \hline
+confluent-kafka & 2.16.0 & Producer live, replay, consumer cảnh báo \\ \hline
+deltalake (delta-rs) & 1.6.6 & Đọc bảng Delta từ Python (đồng bộ, kiểm chứng) \\ \hline
+PostgreSQL & 16 & Lớp phục vụ cho web; role ghi và role chỉ đọc tách riêng \\ \hline
+Next.js, next-intl, MapLibre & 15.5 / -- / 6.19 & Trang web song ngữ Việt/Anh, bản đồ trạm \\ \hline
+Docker Compose, cron & Engine 29 & Đóng gói dịch vụ, giới hạn bộ nhớ; lập lịch chu kỳ \\ \hline
+Tailscale Funnel & -- & Đưa web ra Internet qua HTTPS, không mở cổng router \\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Apache Kafka.} Kafka~\cite{kreps2011} lưu message dưới dạng log chỉ ghi thêm, chia thành partition; thứ tự được
+bảo đảm trong một partition. Khóa message là \code{station_id} cho mưa và \code{cell_id} cho dự báo, để mọi bản ghi của một
+chuỗi thời gian nằm cùng partition. Topic danh mục (\code{ref.stations}, \code{fcst.nwp.runs}) dùng chính sách
+\textit{compact} để giữ bản mới nhất của mỗi khóa. Chế độ KRaft bỏ ZooKeeper nên một container là đủ.
+
+\paragraph{Spark Structured Streaming.} Coi luồng là bảng không giới hạn, chạy truy vấn theo micro-batch, có checkpoint
+offset để khởi động lại đúng chỗ~\cite{armbrust2018}. \code{foreachBatch} cho phép dùng toàn bộ API batch (kể cả MERGE của
+Delta) trên mỗi micro-batch. Trigger \code{available-now} xử lý hết dữ liệu đang có rồi dừng: đây là cơ sở để chạy Spark
+theo chu kỳ thay vì thường trực (Mục~\ref{sec:chuky}).
+
+\paragraph{Bloom filter.} Bloom filter~\cite{bloom1970} trả lời ``đã thấy khóa này chưa'' với bộ nhớ cố định, không có âm
+tính giả, xác suất dương tính giả $p\approx(1-e^{-kn/m})^k$ với $m$ bit, $k$ hàm băm, $n$ khóa~\cite{leskovec2020}.
+Chọn $m=-n\ln p/(\ln 2)^2$ và $k=(m/n)\ln2$ cho $p$ mong muốn. Producer NEA dùng Bloom filter trước cache khử trùng lặp
+(Mục~\ref{sec:bloom}).
+
+\paragraph{Locality-sensitive hashing.} LSH p-stable~\cite{datar2004} băm vector sao cho các điểm gần nhau (Euclid) có xác
+suất cao rơi cùng ô, cho phép tìm láng giềng gần đúng dưới tuyến tính. Đề tài dùng LSH để thử dự báo analog
+(Mục~\ref{sec:amtinh}).
