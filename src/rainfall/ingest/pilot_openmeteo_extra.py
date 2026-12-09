@@ -17,7 +17,15 @@ import pyarrow.parquet as pq
 
 from rainfall.common.config import MODELS, UTC
 from rainfall.common.paths import ROOT
-from rainfall.ingest.backfill_openmeteo_previous_runs import FIRST_MONTH, LAG_H, START, api_call, build_cells, init_time_rule_b, month_ranges
+from rainfall.ingest.backfill_openmeteo_previous_runs import (
+    FIRST_MONTH,
+    LAG_H,
+    START,
+    api_call,
+    build_cells,
+    init_time_rule_b,
+    month_ranges,
+)
 
 VARS = ["relative_humidity_2m", "dew_point_2m", "cloud_cover", "surface_pressure"]
 CAPE_MODELS = {"gfs_seamless", "gem_global"}

@@ -150,9 +150,14 @@ def run(spark: SparkSession, args: argparse.Namespace) -> dict:
              .withColumn("event_month", F.date_format("_start", "yyyy-MM")).drop("_start").persist())
         (DeltaTable.forPath(spark, paths["s5"]).alias("t")
          .merge(s.alias("s"), "t.station_id = s.station_id AND t.event_time = s.event_time AND t.event_month = s.event_month")
+         # Giá trị đổi và bản mới không cũ hơn → cập nhật, revision_count + 1.
          .whenMatchedUpdate(condition="NOT (t.value_mm <=> s.value_mm) AND s.last_ingest_time >= t.last_ingest_time",
                             set={"value_mm": "s.value_mm", "qc_negative": "s.qc_negative", "qc_spike": "s.qc_spike",
                                  "last_ingest_time": "s.last_ingest_time", "revision_count": "t.revision_count + 1"})
+         # Giá trị không đổi nhưng bản mới hơn → chỉ nâng last_ingest_time. Thiếu nhánh này thì chuỗi sửa v1→v2→v1
+         # mà bản v2 đến muộn nhất sẽ ghi đè v1 (kết quả phụ thuộc thứ tự đến; báo cáo Mệnh đề 1, giả thiết A2).
+         .whenMatchedUpdate(condition="(t.value_mm <=> s.value_mm) AND s.last_ingest_time > t.last_ingest_time",
+                            set={"last_ingest_time": "s.last_ingest_time"})
          .whenNotMatchedInsertAll().execute())
         # 3. tính lại các khóa bị chạm từ silver 5 phút
         months = [r[0] for r in s.select("event_month").distinct().collect()]
