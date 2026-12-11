@@ -52,7 +52,7 @@ compose() {                                        # compose <đối số...>: c
 
 build_image() {                                    # build_image <Dockerfile> <tag>
   echo ">> build $2" >&2
-  tar -C "$REPO" --exclude=./data --exclude=./models --exclude=./.git --exclude='./.venv*' --exclude=./web \
+  tar -C "$REPO" --exclude=./data --exclude=./models --exclude=./.git --exclude='./.venv*' --exclude=./web --exclude=./docs/report --exclude=./docs/slides \
       --exclude='__pycache__' --exclude='*.pyc' --exclude=./.env -cf - . \
     | ssh "$HOST" "docker build -q -f $1 -t $2 -"
 }
