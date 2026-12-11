@@ -144,8 +144,14 @@ function content(title) {
 }
 
 // ---------------- thành phần ----------------
-function box(s, x, y, w, h, fill, name) {
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill || C.background2 }, line: { type: "none" }, objectName: name || "khoi" });
+// Thẻ kiểu "Executive Callout": bo góc nhỏ, viền mảnh 0,75 pt, bóng đổ nhẹ (blur 12 pt, distance 3 pt, 85 % trong),
+// thanh nhấn 0,06" ở mép trái theo màu chương (accent = false để bỏ thanh)
+function box(s, x, y, w, h, fill, name, accent) {
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.04, fill: { color: fill || C.background2 },
+    line: { color: "D9DEE3", width: 0.75 },
+    shadow: { type: "outer", color: "1B2A33", opacity: 0.15, blur: 12, offset: 3, angle: 90 }, objectName: name || "khoi" });
+  if (accent !== false) s.addShape(pres.shapes.RECTANGLE, { x: x + 0.01, y: y + 0.06, w: 0.06, h: h - 0.12, fill: { color: accent || S.pri },
+    line: { type: "none" }, objectName: "thanh nhan" });
 }
 function card(s, x, y, w, h, head, body, opt = {}) {
   box(s, x, y, w, h, opt.fill || "FFFFFF", "the " + head);
@@ -166,7 +172,7 @@ function stat(s, x, y, w, big, label, color, size) {
 }
 // Ô "Quyết định": nền hổ phách nhạt, nhãn đậm — motif lặp lại trên mọi slide có quyết định thiết kế
 function decision(s, x, y, w, h, text, num) {
-  box(s, x, y, w, h, "FDF0DB", "quyet dinh");
+  box(s, x, y, w, h, "FDF0DB", "quyet dinh", "E39A2F");
   const runs = [{ text: "QUYẾT ĐỊNH  ", options: { bold: true, color: "B9741A", fontSize: 14 } }];
   if (num) runs.push({ text: num + "  ", options: { bold: true, color: C.accent3, fontSize: 17 } });
   runs.push({ text, options: { color: C.text1, fontSize: 17 } });
@@ -224,7 +230,7 @@ section = "Mở đầu"; pres.addSection({ title: section });
   parts.forEach((p, i) => {
     const x = M + (i % 3) * (cw + 0.3), y = TOP + 0.1 + Math.floor(i / 3) * (ch + 0.3);
     const T = SECT["s" + p[0]];
-    box(s, x, y, cw, ch, "FFFFFF", "muc " + p[0]);
+    box(s, x, y, cw, ch, "FFFFFF", "muc " + p[0], T.pri);
     badge(s, T.icon, x + 0.25, y + 0.3, 0.8, T.pri);
     s.addText(p[0], { x: x + 1.2, y: y + 0.25, w: 1.2, h: 0.9, fontSize: 40, bold: true, color: T.pri, fontFace: THEME.headFontFace, valign: "middle", isTextBox: true, margin: 0 });
     s.addText([{ text: p[1], options: { bold: true, fontSize: 20, color: C.text2, breakLine: true } }, { text: p[2], options: { fontSize: 15, color: C.text1 } }],
@@ -258,7 +264,7 @@ sec("1. Bài toán và dữ liệu", "Mô hình thời tiết toàn cầu quá t
   card(s, M + 4.3, y, 3.4, h, "Mô hình hiệu chỉnh", "Học trên 20 tháng dự báo quá khứ và quan trắc", { fill: "DCEFF2" });
   arrow(s, M + 7.75, y + h / 2, M + 8.35, y + h / 2);
   card(s, M + 8.4, y, CW - 8.4, h, "Đầu ra", "P(mưa ≥ 1 / 10 / 25 mm) và lượng mưa, ~90 trạm × hạn 1–7 ngày");
-  box(s, M, 4.2, CW, 1.15, "FBEAE6", "rang buoc");
+  box(s, M, 4.2, CW, 1.15, "FBEAE6", "rang buoc", "C8553D");
   s.addText([{ text: "Ràng buộc cứng  ", options: { bold: true, color: C.accent3 } },
     { text: "chỉ được dùng thông tin đã thực sự có tại 08:00. Vi phạm ràng buộc này cho kết quả kiểm định đẹp giả tạo." }],
   { x: M + 0.2, y: 4.2, w: CW - 0.4, h: 1.15, fontSize: 18, color: C.text1, valign: "middle", isTextBox: true, margin: 0 });
