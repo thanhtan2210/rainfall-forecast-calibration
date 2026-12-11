@@ -79,7 +79,7 @@ nhiên (không dùng watermark). Chi tiết: [docs/design/architecture.md](docs/
 
 ## Cài đặt và kiểm thử (local)
 
-Cần Python ≥ 3.12 và Node 20+.
+Cần Python ≥ 3.12 và Node 24 (tối thiểu 22).
 
 ```bash
 make setup          # tạo .venv, cài requirements.txt và package ở chế độ editable
