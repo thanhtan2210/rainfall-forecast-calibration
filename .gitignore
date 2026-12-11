@@ -16,3 +16,8 @@ docs/report_overleaf/*
 !docs/report_overleaf/main.pdf
 docs/slides/*
 !docs/slides/rainline_slides.pptx
+
+# cache công cụ và thư mục công cụ local
+.pytest_cache/
+.ruff_cache/
+.github/modernize/
