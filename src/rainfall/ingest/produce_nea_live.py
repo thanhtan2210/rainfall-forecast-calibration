@@ -1,4 +1,4 @@
-"""Producer NEA rainfall live → Kafka `obs.rain` và `ref.stations` (docs/data_flows.md mục 1.2, 1.3, 1.6, 8).
+"""Producer NEA rainfall live → Kafka `obs.rain` và `ref.stations` (docs/design/data_flows.md mục 1.2, 1.3, 1.6, 8).
 
 Mỗi 60 giây gọi TRANG 1 của `date=<hôm nay SGT>` (mưa: 25 mốc ≈ 2 giờ gần nhất). Trong 30 phút đầu sau 00:00 SGT gọi thêm
 trang 1 của ngày hôm qua (các mốc cuối ngày có thể đến muộn). Mỗi poll trả lại ~25 mốc đã gửi, nên producer giữ một

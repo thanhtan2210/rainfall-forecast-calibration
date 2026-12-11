@@ -1,6 +1,6 @@
 """Spark Structured Streaming: Kafka `fcst.nwp` → Delta bronze → silver.fcst_nwp_hourly → gold.fcst_nwp_daily (parity).
 
-Theo docs/data_flows.md mục 2.3–2.7, 6.2 (Q1, Q2, Q5), cùng logic với rainfall.batch.transform_fcst_nwp (DuckDB) để so được:
+Theo docs/design/data_flows.md mục 2.3–2.7, 6.2 (Q1, Q2, Q5), cùng logic với rainfall.batch.transform_fcst_nwp (DuckDB) để so được:
 
   readStream(kafka fcst.nwp) → from_json (thời gian lấy từ bản ghi)
     → foreachBatch:

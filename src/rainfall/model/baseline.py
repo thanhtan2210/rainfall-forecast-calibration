@@ -1,4 +1,4 @@
-"""Baseline và mô hình hiệu chỉnh đầu tiên cho hạn 1–5 ngày → docs/baseline_results.md.
+"""Baseline và mô hình hiệu chỉnh đầu tiên cho hạn 1–5 ngày → docs/results/baseline_results.md.
 
 Dữ liệu: gold.training_set (hạn 1–5) cho dự báo/feature; gold.obs_rain_daily cho climatology. Chia theo thời gian
 theo NGÀY MỤC TIÊU, không xáo trộn: train: target_day ≤ --train-end; test: target_day ≥ --test-start. Mọi thống kê và
@@ -30,10 +30,10 @@ Metric: Brier Skill Score so với một climatology tham chiếu (--bss-ref), R
 kèm số mẫu từng ô. Mùa (theo tháng của ngày mục tiêu): Đông Bắc 12–3, giữa mùa 1 (4–5), Tây Nam 6–9, giữa mùa 2 (10–11).
 Tập đánh giá: mẫu test có đủ các mô hình và mưa hôm trước (để mọi phương pháp so trên cùng tập).
 
-Biểu đồ reliability (cal-v1-pooled, frac-models, climatology) lưu vào docs/figures/. Nhận xét tóm tắt đầu báo cáo lấy từ
-docs/baseline_notes.md nếu có.
+Biểu đồ reliability (cal-v1-pooled, frac-models, climatology) lưu vào docs/results/figures/. Nhận xét tóm tắt đầu báo cáo lấy từ
+docs/results/baseline_notes.md nếu có.
 
-  python -m rainfall.model.baseline [--train-end 2025-09-30] [--test-start 2025-10-01] [--out docs/baseline_results.md]
+  python -m rainfall.model.baseline [--train-end 2025-09-30] [--test-start 2025-10-01] [--out docs/results/baseline_results.md]
 """
 import argparse
 import io
@@ -275,8 +275,8 @@ def main() -> None:
     ap.add_argument("--clim-long-start", default="2016-12-01")
     ap.add_argument("--bss-ref", help="climatology làm tham chiếu cho BSS (mặc định clim-smooth (long) nếu có, "
                                       "ngược lại clim-smooth (short))")
-    ap.add_argument("--out", default=str(ROOT / "docs/baseline_results.md"))
-    ap.add_argument("--fig-dir", default=str(ROOT / "docs/figures"),
+    ap.add_argument("--out", default=str(ROOT / "docs/results/baseline_results.md"))
+    ap.add_argument("--fig-dir", default=str(ROOT / "docs/results/figures"),
                     help="thư mục hình (trên server: data/reports/figures, vì /app/docs trong image chỉ đọc)")
     ap.add_argument("--models", nargs="*", default=MODELS,
                     help="mô hình dùng làm feature/baseline và bắt buộc có trong tập đánh giá (mặc định cả 5; "
@@ -400,8 +400,8 @@ def main() -> None:
     t_lo, t_hi = int(d["tday"][ev].min()), int(d["tday"][ev].max())
     w("# Kết quả baseline hạn 1–5 ngày\n")
     w(f"Sinh bởi `rainfall.model.baseline` ({date.today()}). Dữ liệu: `gold.training_set` (hạn 1–5; hạn 6–7 xem "
-      "`docs/data_flows.md` mục 9.1) và `gold.obs_rain_daily` (climatology).\n")
-    notes = ROOT / "docs/baseline_notes.md"
+      "`docs/design/data_flows.md` mục 9.1) và `gold.obs_rain_daily` (climatology).\n")
+    notes = ROOT / "docs/results/baseline_notes.md"
     if notes.exists():
         w(notes.read_text(encoding="utf-8").strip() + "\n")
     w("## Thiết lập\n")

@@ -1,6 +1,6 @@
 # Kết quả baseline hạn 1–5 ngày
 
-Sinh bởi `rainfall.model.baseline` (2026-11-23). Dữ liệu: `gold.training_set` (hạn 1–5; hạn 6–7 xem `docs/data_flows.md` mục 9.1) và `gold.obs_rain_daily` (climatology).
+Sinh bởi `rainfall.model.baseline` (2026-11-23). Dữ liệu: `gold.training_set` (hạn 1–5; hạn 6–7 xem `docs/design/data_flows.md` mục 9.1) và `gold.obs_rain_daily` (climatology).
 
 ## Nhận xét chính
 

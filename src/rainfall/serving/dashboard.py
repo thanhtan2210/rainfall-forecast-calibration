@@ -1,4 +1,4 @@
-"""Dashboard Streamlit đọc bảng Delta của pipeline streaming (docs/streaming_setup.md mục 11).
+"""Dashboard Streamlit đọc bảng Delta của pipeline streaming (docs/operations/streaming_setup.md mục 11).
 
   (a) Bản đồ trạm Singapore: P(mưa ≥ 1 mm) của lần phát hành mới nhất (hoặc chọn) cho ngày mục tiêu 1–7 (thanh trượt
       "Thứ Năm 02/10 – hạn 1 ngày"); chấm cố định ~12 px, thang YlGnBu cố định 0–100 %; độ tin cậy normal = chấm đặc,
@@ -94,7 +94,7 @@ with tab_a:
     fo = read_delta("gold/forecast_out")
     if fo.empty and not (MODELS / "CURRENT").exists():
         st.error(f"Chưa có gold.forecast_out và không thấy mô hình `{MODELS / 'CURRENT'}` (models/ không nằm trong git). "
-                 "Dựng mô hình rồi chạy job áp mô hình (docs/streaming_setup.md mục 11.1–11.2):")
+                 "Dựng mô hình rồi chạy job áp mô hình (docs/operations/streaming_setup.md mục 11.1–11.2):")
         st.code("python -m rainfall.model.train_model\n"
                 "docker compose exec -T -e SPARK_APP=/app/src/rainfall/streaming/streaming_serve_score.py spark /app/ops/spark-submit-obs-rain.sh "
                 "--trigger available-now", language="bash")

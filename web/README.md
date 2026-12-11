@@ -13,7 +13,7 @@ Trang web cho người dân, song ngữ Việt / Anh (`/vi/…`, `/en/…`). D�
 | `/accuracy` | Biểu đồ reliability; BSS so với NEA và mô hình thô trên cùng giai đoạn; cách hoạt động |
 | `/admin/{ops,models,data}` | Nội bộ, Basic Auth (`RF_WEB_ADMIN_PASSWORD`): vận hành, so sánh CURRENT / SHADOW, chất lượng dữ liệu |
 
-**Dự báo hiển thị là CURRENT áp lên `selection = latest`** (lần chạy mô hình mới nhất). Lý do ở `docs/changelog.md` mục 15.
+**Dự báo hiển thị là CURRENT áp lên `selection = latest`** (lần chạy mô hình mới nhất). Lý do ở `docs/operations/changelog.md` mục 15.
 
 ## Chạy
 

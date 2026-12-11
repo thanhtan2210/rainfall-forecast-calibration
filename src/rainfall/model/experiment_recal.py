@@ -6,7 +6,7 @@ Ba đoạn thời gian liên tiếp trên gold.training_set (hạn 1–5, cal-v1
   test   > --recal-end             chấm: ECE (10 khoảng), BSS so với tần suất theo tháng của train, theo mùa và tổng
 
 Mùa: NE = tháng 12–3 (gió mùa Đông Bắc), SW = 6–9 (Tây Nam), INTER = 4–5, 10–11 (giao mùa).
-Chỉ in bảng; quyết định có đưa vào serving hay không dựa trên kết quả (docs/changelog.md).
+Chỉ in bảng; quyết định có đưa vào serving hay không dựa trên kết quả (docs/operations/changelog.md).
 
   python -m rainfall.model.experiment_recal [--train-end 2025-03-31] [--recal-end 2026-03-31]
 """

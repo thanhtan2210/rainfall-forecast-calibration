@@ -128,7 +128,7 @@ Kết luận tạm:
 
 Script: `rainfall.ingest.backfill_nea_rainfall`, `rainfall.ingest.backfill_openmeteo_previous_runs`; thống kê:
 `python -m rainfall.batch.bronze_stats nea|openmeteo` (cần `.venv`, xem `requirements.txt`). Dữ liệu nằm
-ở `data/bronze/` (không commit). Thiết kế: `docs/data_flows.md`. Môi trường: Windows, Python 3.11,
+ở `data/bronze/` (không commit). Thiết kế: `docs/design/data_flows.md`. Môi trường: Windows, Python 3.11,
 pyarrow 26.0.
 
 ### NEA — nút "Download files"

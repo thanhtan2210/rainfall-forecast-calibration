@@ -10,7 +10,7 @@ Quy tắc (config/alerts.json), theo từng trạm, trên mốc 5 phút (event_t
   - đợt mưa: bắt đầu ở mốc có mưa (> 0) đầu tiên sau > `dry_gap_min` phút không mưa; episode_start = mốc đó;
   - cảnh báo một lần cho mỗi (trạm, mức, đợt), tại mốc đầu tiên tổng cuộn ≥ ngưỡng;
   - status = 'late' khi event_time cũ hơn `late_after_min` so với lúc phát hiện (replay/lấp khoảng trống), ngược lại 'live'.
-    Không rẽ nhánh theo producer_mode (docs/data_flows.md mục 0.2).
+    Không rẽ nhánh theo producer_mode (docs/design/data_flows.md mục 0.2).
 Luồng nhảy lùi > 3 giờ (một đợt replay mới trong topic) → trạng thái của trạm được dựng lại từ đầu.
 Khởi động: tìm offset của (bây giờ − 3 giờ) theo timestamp Kafka để dựng lại cửa sổ; cảnh báo trùng bị bỏ ở Postgres
 (ON CONFLICT DO NOTHING) nên chạy lại không phát trùng vào bảng.

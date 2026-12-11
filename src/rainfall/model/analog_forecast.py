@@ -17,7 +17,7 @@ Vector của một (trạm, ngày phát hành I): log1p(mưa dự báo ngày) c�
                     climatology dài hạn, AUC, tỷ lệ dùng phương án vét cạn và độ trùng của LSH với kNN chính xác.
 
 THỬ NGHIỆM, không chạy trong chu kỳ (2026-11-24): trên test 2025-10 → 2026-11, K = 300, w = 8, 20 bảng: BSS 0,093, AUC 0,70
-(K = 50: BSS −0,07) so với cal-v1-pooled 0,180 / 0,759 — xem docs/analog_lsh.md. --live vẫn giữ để thử lại sau.
+(K = 50: BSS −0,07) so với cal-v1-pooled 0,180 / 0,759 — xem docs/design/analog_lsh.md. --live vẫn giữ để thử lại sau.
 
   python -m rainfall.model.analog_forecast --evaluate
   python -m rainfall.model.analog_forecast --live [--since 2026-10-01]
@@ -187,7 +187,7 @@ def evaluate(args, data):
     p, y, pc = (np.concatenate(v) for v in (allp, ally, allc))
     lines.append(f"| 1–5 | {len(y):,} | {np.mean((p - y) ** 2):.3f} | {1 - np.mean((p - y) ** 2) / np.mean((pc - y) ** 2):.3f} | "
                  f"{roc_auc_score(y, p):.3f} |")
-    lines.append("\nSo sánh: cal-v1-pooled trên cùng tập test có BSS 0,180, AUC 0,759 (docs/baseline_results.md).")
+    lines.append("\nSo sánh: cal-v1-pooled trên cùng tập test có BSS 0,180, AUC 0,759 (docs/results/baseline_results.md).")
     Path(args.report).parent.mkdir(parents=True, exist_ok=True)
     Path(args.report).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[3:]))

@@ -1,7 +1,7 @@
 # Kiến trúc
 
 Tổng quan cho người mới. Chi tiết từng luồng: [data_flows.md](data_flows.md). Nguồn dữ liệu: [data_sources.md](data_sources.md).
-Vận hành: [streaming_setup.md](streaming_setup.md).
+Vận hành: [streaming_setup.md](../operations/streaming_setup.md).
 
 ## 1. Luồng dữ liệu (Kappa: một đường xử lý cho cả live và lịch sử)
 

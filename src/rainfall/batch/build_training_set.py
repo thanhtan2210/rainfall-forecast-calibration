@@ -1,4 +1,4 @@
-"""gold.training_set: ghép dự báo, feature quan trắc và đáp án (docs/data_flows.md mục 6.4).
+"""gold.training_set: ghép dự báo, feature quan trắc và đáp án (docs/design/data_flows.md mục 6.4).
 
 Khóa (station_id, issue_time, lead_d); ngày mục tiêu = ngày SGT của issue_time + lead_d; issue_time = 00:00Z
 (= 08:00 SGT) hằng ngày (Q1).

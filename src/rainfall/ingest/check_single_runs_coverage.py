@@ -1,4 +1,4 @@
-"""Kiểm Single Runs có đủ hạn tới hết ngày thứ 7 cho từng mô hình không (docs/data_flows.md mục 9.1).
+"""Kiểm Single Runs có đủ hạn tới hết ngày thứ 7 cho từng mô hình không (docs/design/data_flows.md mục 9.1).
 
 Phát hành 08:00 SGT (00Z ngày I) với L = 12 h dùng lần chạy 12Z ngày I−1 trở về trước, nên lần chạy dùng được
 mới nhất là 12Z. Ngày mục tiêu hạn 7 kết thúc lúc 24:00 SGT = 16Z ngày I+7, tức cách lần chạy 12Z ngày I−1 là

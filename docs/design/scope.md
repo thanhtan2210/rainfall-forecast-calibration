@@ -32,7 +32,7 @@ vì có dữ liệu 5 phút nên tự cộng đúng cửa sổ này cho cả qua
 | 3. Mô hình mưa cục bộ | Hiệu chỉnh (MOS) theo trạm, gộp nhiều trạm; baseline: dự báo thô, climatology, persistence, bias correction |
 | 4. Dự báo tuần tới | Dự báo live mỗi lần chạy mô hình → áp mô hình (3) → bản đồ 7 ngày |
 
-Trạng thái kiểm tra từng nguồn: xem `docs/data_sources.md`.
+Trạng thái kiểm tra từng nguồn: xem `docs/design/data_sources.md`.
 
 ## Kiến trúc (hướng Kappa + lakehouse)
 

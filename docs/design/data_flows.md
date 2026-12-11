@@ -1,7 +1,7 @@
 # Luồng dữ liệu
 
-Cập nhật: 2026-10-25. Tài liệu thiết kế — chưa có Kafka/Spark/pipeline. Bối cảnh: `docs/scope.md`,
-trạng thái nguồn: `docs/data_sources.md`. Response mẫu thật: `docs/samples/` (mục 0.3).
+Cập nhật: 2026-10-25. Tài liệu thiết kế — chưa có Kafka/Spark/pipeline. Bối cảnh: `docs/design/scope.md`,
+trạng thái nguồn: `docs/design/data_sources.md`. Response mẫu thật: `docs/samples/` (mục 0.3).
 
 Mọi số đo trong tài liệu này đo ngày **2026-10-25** từ máy cá nhân (Windows), không dùng API key,
 trừ khi ghi khác. Ví dụ bản ghi đều lấy từ các file trong `docs/samples/`.

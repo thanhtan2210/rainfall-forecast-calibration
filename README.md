@@ -13,7 +13,7 @@ NEA dự báo     ─┘                         └─ (lịch sử: batch Duck
 - **Đầu ra:** P(mưa ≥ 1 / 10 / 25 mm), lượng mưa trung vị và kỳ vọng cho mỗi trạm, hạn 1–7 ngày. Kèm điểm cuộn 30 ngày cho
   mọi nguồn (mô hình hiệu chỉnh, từng mô hình thô, dự báo NEA).
 - **Kỹ năng hiện tại** (tập đánh giá 2025-10 → 2026-11, ≥ 1 mm): `cal-v1-pooled` có BSS 0,18 và AUC 0,76. Mọi mô hình thô
-  đều có BSS âm. Chi tiết ở [docs/baseline_results.md](docs/baseline_results.md) và [docs/experiment_v2.md](docs/experiment_v2.md).
+  đều có BSS âm. Chi tiết ở [docs/results/baseline_results.md](docs/results/baseline_results.md) và [docs/results/experiment_v2.md](docs/results/experiment_v2.md).
 
 ## Cấu trúc
 
@@ -58,5 +58,5 @@ ops/remote.sh py verify.verify_gold # chạy một module trong container Python
 ops/remote.sh install-schedule      # cron: chu kỳ 15 phút, Open-Meteo mỗi giờ, dự báo NEA mỗi giờ
 ```
 
-Chi tiết: [docs/architecture.md](docs/architecture.md) (kiến trúc, bảng, mô hình, kiểm chứng) và
-[docs/streaming_setup.md](docs/streaming_setup.md) (vận hành). Nhật ký thay đổi: [docs/changelog.md](docs/changelog.md).
+Chi tiết: [docs/design/architecture.md](docs/design/architecture.md) (kiến trúc, bảng, mô hình, kiểm chứng) và
+[docs/operations/streaming_setup.md](docs/operations/streaming_setup.md) (vận hành). Nhật ký thay đổi: [docs/operations/changelog.md](docs/operations/changelog.md).

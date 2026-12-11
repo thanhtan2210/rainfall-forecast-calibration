@@ -1,6 +1,6 @@
 """Backfill NEA rainfall (data.gov.sg) → bronze Parquet, chạy tiếp được sau khi bị dừng.
 
-Theo docs/data_flows.md mục 1.8: (1) tải thô theo ngày vào data/raw/nea/rainfall/date=YYYY-MM-DD/
+Theo docs/design/data_flows.md mục 1.8: (1) tải thô theo ngày vào data/raw/nea/rainfall/date=YYYY-MM-DD/
 (cùng bố cục rainfall.ingest.check_nea_rainfall), (2) chuẩn hóa thành bản ghi `obs.rain` / `ref.stations`
 (mục 1.3) và ghi bronze Parquet phân vùng theo ngày SGT:
 

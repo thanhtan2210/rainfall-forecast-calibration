@@ -1,6 +1,6 @@
 """Kiểm quy tắc gán lần chạy cho `previous_dayN` của Open-Meteo Previous Runs.
 
-Quy tắc cần kiểm (docs/data_flows.md mục 2.2): giá trị `previous_dayN` tại giờ hiệu lực V lấy
+Quy tắc cần kiểm (docs/design/data_flows.md mục 2.2): giá trị `previous_dayN` tại giờ hiệu lực V lấy
 từ lần chạy mới nhất có `init_time ≤ cuối_khối(V) − 24·N giờ`, trong các lần chạy có giá trị ở V
 và có hạn dự báo ≥ 24·(N+1) giờ (phủ trọn "ngày N"; loại các lần chạy ngắn 06/18Z của IFS, JMA).
 `cuối_khối(V)` = V làm tròn lên bội số của độ phân giải thời gian (1/3/6 h).

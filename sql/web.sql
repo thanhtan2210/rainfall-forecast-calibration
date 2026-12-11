@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS serving.model_registry (
 -- Lần phát hành mới nhất của CURRENT, mỗi (trạm, hạn) một dòng; hàng không có mô hình nào thì lấy dòng raw-clim-shrink-v1
 -- của cùng lần phát hành. Dùng selection = 'latest' (lần chạy mô hình mới nhất): 'parity' chỉ có số liệu khi backfill
 -- Open-Meteo Previous Runs (bản ghi Single Runs live không vào parity), nên trễ vài ngày; trên cùng khóa 10–11/2026
--- latest có BSS bằng hoặc cao hơn parity ở 4/6 hạn (docs/changelog.md mục 15). Ngày phát hành mới nhất lấy trên CẢ HAI
+-- latest có BSS bằng hoặc cao hơn parity ở 4/6 hạn (docs/operations/changelog.md mục 15). Ngày phát hành mới nhất lấy trên CẢ HAI
 -- (ưu tiên latest khi cùng ngày): khi latest bị trễ (11/2026: latest dừng ở 27/11 trong khi parity đã có 29/11) web vẫn mới.
 CREATE OR REPLACE VIEW web.forecast_current AS
 WITH cur AS (SELECT model_version FROM serving.model_registry WHERE role = 'current' LIMIT 1),

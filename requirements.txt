@@ -1,6 +1,6 @@
 # Phiên bản ghim (==) để cùng dữ liệu + cùng code cho cùng kết quả trên mọi máy. Cần Python >= 3.12 (numpy 2.5.x);
 # Codespace dùng Python 3.14. Cài: python -m venv .venv && .venv/bin/pip install -r requirements.txt -e .[dev]
-# Các dòng "Codespace" là phiên bản đo được trong Codespace (docs/streaming_setup.md mục 8.1, báo cáo 2026-10-27);
+# Các dòng "Codespace" là phiên bản đo được trong Codespace (docs/operations/streaming_setup.md mục 8.1, báo cáo 2026-10-27);
 # các dòng "chưa đối chiếu" là bản cài được ngày 2026-10-27 trên Windows với Python 3.14, chưa so với Codespace
 # (xác nhận bằng `pip freeze` trong Codespace).
 numpy==2.5.4                # Codespace
