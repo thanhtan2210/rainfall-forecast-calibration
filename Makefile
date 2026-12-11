@@ -13,7 +13,7 @@ test-all:    ## gồm cả kiểm thử chậm
 	$(PY) -m pytest -q -m ""
 lint:
 	$(PY) -m ruff check src tests
-web-install: ## cài thư viện web (Node 20+)
+web-install: ## cài thư viện web (Node 24)
 	cd web && npm ci
 web-lint:
 	cd web && npm run lint
