@@ -1,6 +1,6 @@
 """Producer dự báo live Open-Meteo cho 5 mô hình × 24 ô → bronze (producer đầu tiên của `fcst.nwp`).
 
-Theo docs/data_flows.md mục 3. Mỗi lần chạy (Task Scheduler gọi mỗi giờ):
+Theo docs/design/data_flows.md mục 3. Mỗi lần chạy (Task Scheduler gọi mỗi giờ):
   1. Đọc `https://api.open-meteo.com/data/<meta>/static/meta.json` của 5 mô hình để biết lần chạy mới nhất
      (`last_run_initialisation_time`, `last_run_availability_time`).
   2. Với mỗi mô hình, xét các chu kỳ từ lần chạy mới nhất lùi về --catchup-hours (khoảng cách chu kỳ =
@@ -54,7 +54,7 @@ META_URL = "https://api.open-meteo.com/data/{meta}/static/meta.json"
 SINGLE_URL = "https://single-runs-api.open-meteo.com/v1/forecast"
 UA = {"User-Agent": "rainfall-forecast-calibration/0.1"}
 LAG_H = 12  # L, quyết định Q1
-# Tên meta.json của từng mô hình (docs/data_flows.md mục 3.2). gfs_seamless → ncep_gfs013 và jma_seamless →
+# Tên meta.json của từng mô hình (docs/design/data_flows.md mục 3.2). gfs_seamless → ncep_gfs013 và jma_seamless →
 # jma_gsm là suy đoán theo lưới ô (câu hỏi mở #7); cmc_gem_gdps đã ngừng từ 05/2026, dùng cmc_gem_gdps_15km.
 META = {"ecmwf_ifs025": "ecmwf_ifs025", "ecmwf_aifs025_single": "ecmwf_aifs025_single",
         "gfs_seamless": "ncep_gfs013", "gem_global": "cmc_gem_gdps_15km", "jma_seamless": "jma_gsm"}
@@ -63,7 +63,7 @@ BASES = {"precipitation": "mm", "wind_speed_10m": "m/s", "wind_direction_10m": "
 log = logging.getLogger("collect_openmeteo_live")
 
 TS = pa.timestamp("us", tz="UTC")
-# Bảng lần chạy (fcst.nwp.runs, docs/data_flows.md mục 3.3). Schema tường minh để các file đọc chung được
+# Bảng lần chạy (fcst.nwp.runs, docs/design/data_flows.md mục 3.3). Schema tường minh để các file đọc chung được
 # (availability/modification/data_end chỉ biết cho lần chạy mới nhất trong meta.json lúc phát hiện).
 RUNS_SCHEMA = pa.schema([
     ("model", pa.string()), ("init_time", TS), ("availability_time", TS), ("modification_time", TS),

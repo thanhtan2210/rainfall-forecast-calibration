@@ -1,14 +1,14 @@
 """Chụp tab (a) của dashboard bằng Playwright + Chromium headless (WebGL qua SwiftShader), để tự kiểm giao diện.
 
 Mỗi --view là chuỗi query của dashboard (issue=YYYY-MM-DD&lead=N). Một view → một ảnh; nhiều view → ghép ngang thành một
-ảnh. --crop map chỉ lấy từ dòng tóm tắt tới đáy bản đồ (như docs/figures/dashboard_map.png), --crop page lấy cả trang.
+ảnh. --crop map chỉ lấy từ dòng tóm tắt tới đáy bản đồ (như archive/streamlit_dashboard/dashboard_map.png), --crop page lấy cả trang.
 --tooltip rê chuột trên bản đồ của view cuối cho tới khi hiện tooltip và in nội dung (kiểm lớp chấm còn pickable).
 
   pip install playwright pillow && playwright install --with-deps chromium     # một lần (không có trong requirements.txt)
-  streamlit run src/rainfall/serving/dashboard.py --server.port 8501 --server.headless true  # dashboard phải đang chạy
-  python -m rainfall.tools.dashboard_screenshot --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \\
-      --crop map --tooltip --out docs/figures/dashboard_map.png
-  python -m rainfall.tools.dashboard_screenshot --view "issue=2026-09-23&lead=6" --crop page --out logs/lead6.png
+  streamlit run archive/streamlit_dashboard/dashboard.py --server.port 8501 --server.headless true  # dashboard phải đang chạy
+  python archive/streamlit_dashboard/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \\
+      --crop map --tooltip --out archive/streamlit_dashboard/dashboard_map.png
+  python archive/streamlit_dashboard/dashboard_screenshot.py --view "issue=2026-09-23&lead=6" --crop page --out logs/lead6.png
 """
 import argparse
 import io

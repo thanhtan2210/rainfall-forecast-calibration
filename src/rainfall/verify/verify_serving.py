@@ -14,7 +14,7 @@ So các bảng Delta gold.forecast_out / gold.scores / gold.skill_rolling với 
   5. skill_rolling: Brier, BSS (so climatology), ROC AUC (sklearn.roc_auc_score) cuộn 30 ngày tính lại từ các giá trị baseline
      → |Δ| < --tol, cùng n.
 Kiểm 2–4 xét ngày mục tiêu [--start − 29 ngày, --end]: đó là mọi ngày mà các cửa sổ skill kết thúc trong [--start, --end]
-dùng tới. Vì vậy replay phải đủ dữ liệu từ trước đó (docs/streaming_setup.md mục 11), với s0 = --start − 29 ngày:
+dùng tới. Vì vậy replay phải đủ dữ liệu từ trước đó (docs/operations/streaming_setup.md mục 11), với s0 = --start − 29 ngày:
 fcst từ ngày UTC s0 − 1 (ngày mục tiêu SGT bắt đầu 16:00Z hôm trước), obs từ s0 − 7 − 30 ngày (ngày phát hành sớm nhất
 s0 − 7; cửa sổ 168 giờ và tập trạm đang hoạt động 30 ngày). Tháng 9/2026: fcst từ 2026-08-02, obs từ 2026-06-27.
 
@@ -65,7 +65,7 @@ def main() -> None:
     data, mdir = Path(args.data_dir), Path(args.model_dir)
     if not ((mdir / "CURRENT").exists() or args.model_version):
         sys.exit(f"LỖI: không thấy {mdir / 'CURRENT'}. models/ không nằm trong git; dựng lại bằng\n"
-                 "  python -m rainfall.model.train_model\n(docs/streaming_setup.md mục 11.1)")
+                 "  python -m rainfall.model.train_model\n(docs/operations/streaming_setup.md mục 11.1)")
     version = args.model_version or (mdir / "CURRENT").read_text(encoding="utf-8").strip()
     model = json.loads((mdir / version / "model.json").read_text(encoding="utf-8"))
     day_i = lambda s: (date.fromisoformat(s) - B.EPOCH).days  # noqa: E731

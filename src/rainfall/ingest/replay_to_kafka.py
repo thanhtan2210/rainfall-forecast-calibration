@@ -1,4 +1,4 @@
-"""Replay: đọc bronze Parquet đã có và gửi lại vào CÙNG topic với producer live (docs/data_flows.md mục 0.2, 1.8, 2.8).
+"""Replay: đọc bronze Parquet đã có và gửi lại vào CÙNG topic với producer live (docs/design/data_flows.md mục 0.2, 1.8, 2.8).
 
 Thứ tự gửi = tăng dần theo event_time (rồi station_id / cell_id), nên consumer thấy dữ liệu như đang chạy trực tiếp.
 Bản ghi giữ nguyên `ingest_time` của bronze, đặt `producer_mode = "replay"`; code streaming không rẽ nhánh theo mode.

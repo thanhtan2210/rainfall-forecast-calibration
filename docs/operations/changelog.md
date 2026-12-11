@@ -102,7 +102,7 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
 
 ## 10 Mô hình chạy song song và ngưỡng 10 / 25 mm (6.2, 2026-11-23)
 
-- Thử nghiệm ở `docs/experiment_v2.md`: huấn luyện lại cho lợi nhỏ nhưng nhất quán; các feature mới chưa đáng triển khai.
+- Thử nghiệm ở `docs/results/experiment_v2.md`: huấn luyện lại cho lợi nhỏ nhưng nhất quán; các feature mới chưa đáng triển khai.
 - `train_model.py --train-end 2026-10-31 --clim-start 2016-12-01 --clim-name "clim-smooth (long)" --shadow` tạo bản
   `cal-v1-pooled-20261031-a94a2352`. Lệnh này ghi tên bản vào `models/cal-v1-pooled/SHADOW` và **không** đổi `CURRENT`.
   Mọi bản giờ có `heads` cho P(≥ 10 mm), P(≥ 25 mm), cùng feature và cùng scaler. `climatology.json` có thêm `monthly_ge`.
@@ -141,8 +141,8 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
 - **Kiểm chứng: `verify_model_versions` toàn bộ PASS.**
   - `cal-far` được tính lại trên chính đầu vào của từng hàng `forecast_out`. Không so với training_set, vì `forecast_out` chỉ ghi một lần còn gold dự báo có thể bị sửa sau đó.
   - gold `latest` được tính lại từ silver trên 3 ngày: 504 khóa, lệch 0.
-- **Cụm trạm:** `station_clusters.py` cho k = 3 (yêu cầu mỗi cụm ≥ 3 trạm). Chi tiết ở [station_clusters.md](station_clusters.md); dữ liệu nằm ở `serving.station_cluster`.
-- **Analog LSH:** chỉ là thử nghiệm, không đưa vào chu kỳ ([analog_lsh.md](analog_lsh.md)).
+- **Cụm trạm:** `station_clusters.py` cho k = 3 (yêu cầu mỗi cụm ≥ 3 trạm). Chi tiết ở [station_clusters.md](../design/station_clusters.md); dữ liệu nằm ở `serving.station_cluster`.
+- **Analog LSH:** chỉ là thử nghiệm, không đưa vào chu kỳ ([analog_lsh.md](../design/analog_lsh.md)).
 - **Met:** ngừng dùng từ 2026-11-24 (producer `--no-met`, chu kỳ bỏ bước `met`, không đồng bộ sang Postgres). Dữ liệu cũ được giữ lại trên server.
 - **Sự cố 2026-11-23:**
   - Từ khoảng 18:30 UTC, server mất mạng (DNS và Tailscale) suốt nhiều giờ, cho tới khi khởi động lại lúc 03:28 UTC ngày 24.
@@ -152,7 +152,7 @@ in số "bloom mới / có thể / dương tính giả hoặc hết hạn". RAM 
 
 - **Cấu trúc mới.**
   - `scripts/` (khoảng 50 file phẳng) → package `src/rainfall/{common,ingest,streaming,batch,model,serving,verify,tools}`. Giữ nguyên tên file và dùng `git mv` để giữ lịch sử.
-  - `ops/` gồm `remote.sh`, `spark-submit-*.sh`, `docker/`. Thêm `tests/` (pytest), `pyproject.toml` (ruff, pytest), `.gitattributes` (LF), `Makefile`, `README.md`, `docs/architecture.md`, `web/` (chỗ cho Next.js).
+  - `ops/` gồm `remote.sh`, `spark-submit-*.sh`, `docker/`. Thêm `tests/` (pytest), `pyproject.toml` (ruff, pytest), `.gitattributes` (LF), `Makefile`, `README.md`, `docs/design/architecture.md`, `web/` (chỗ cho Next.js).
 - **Import và lệnh chạy.**
   - Import bình thường, không còn `sys.path.insert` hay `load_script`.
   - `ROOT` lấy từ `rainfall.common.paths` (biến `RF_ROOT`; image đặt `/app`).

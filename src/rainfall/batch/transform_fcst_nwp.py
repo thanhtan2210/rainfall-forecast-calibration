@@ -1,6 +1,6 @@
 """Open-Meteo Previous Runs: bronze → silver (giờ, khử trùng lặp) → gold (mưa theo ngày mục tiêu SGT × hạn).
 
-Theo docs/data_flows.md mục 2.7 và 6.2 (quyết định Q1, Q2, Q5):
+Theo docs/design/data_flows.md mục 2.7 và 6.2 (quyết định Q1, Q2, Q5):
 
   bronze/fcst_nwp/model=M/event_month=YYYY-MM/cell=*.parquet
     → silver/fcst_nwp_hourly/model=M/event_month=YYYY-MM   khóa (model, cell_id, variable, init_time, event_time)

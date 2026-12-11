@@ -1,6 +1,6 @@
 """Spark Structured Streaming: Kafka `obs.rain` → Delta bronze → silver 5 phút → silver giờ → gold ngày SGT.
 
-Theo docs/data_flows.md mục 0.4, 1.5–1.7 (chạy trong container `spark`, xem docs/streaming_setup.md):
+Theo docs/design/data_flows.md mục 0.4, 1.5–1.7 (chạy trong container `spark`, xem docs/operations/streaming_setup.md):
 
   readStream(kafka obs.rain) → from_json → event_time LẤY TỪ BẢN GHI (không phải giờ xử lý)
     → foreachBatch:
@@ -17,7 +17,7 @@ Ngày/giờ SGT tính theo ĐẦU khoảng: start = event_time − interval_s (N
 mở #1), cùng quy ước với rainfall.batch.transform_obs_rain nên bảng ngày so được với gold của batch.
 Không có bước stateful (watermark + dropDuplicatesWithinWatermark): đã kiểm (2026-10-27) rằng dedup theo watermark trên
 event_time LOẠI bản ghi có event_time cũ hơn watermark — replay/lấp khoảng trống chạy chồng với live bị rơi âm thầm, trái
-docs/data_flows.md mục 0.4. Tính đúng dựa vào MERGE idempotent và việc tính lại toàn bộ khóa bị chạm, nên bản ghi đến
+docs/design/data_flows.md mục 0.4. Tính đúng dựa vào MERGE idempotent và việc tính lại toàn bộ khóa bị chạm, nên bản ghi đến
 muộn bao lâu cũng được phản ánh; dedup trong lô đủ để bỏ bản trùng trong cùng micro-batch. `is_final` do job chốt 06:00 SGT D+1 đặt
 (bước 4).
 

@@ -19,7 +19,7 @@ tỷ lệ mô hình ≥ 1 mm, tháng, mưa quan trắc — thay cho trộn cố 
 
 Đầu ra thêm (--heads, mặc định 10 25): logistic P(mưa ≥ 10 mm), P(≥ 25 mm) trên CÙNG feature đã chuẩn hóa (model.json
 `heads`); climatology.json thêm `monthly_ge` (tần suất theo tháng gộp trạm của mỗi ngưỡng — tham chiếu BSS cho 10/25 mm).
---clim-start 2016-12-01 --clim-name "clim-smooth (long)" dùng climatology dài hạn (docs/experiment_v2.md).
+--clim-start 2016-12-01 --clim-name "clim-smooth (long)" dùng climatology dài hạn (docs/results/experiment_v2.md).
 
 Phiên bản = cal-v1-pooled-<train_end yyyymmdd>-<8 ký tự sha256 của tham số làm tròn 10 chữ số có nghĩa>. Sau khi lưu, đọc lại JSON và áp bằng numpy
 thuần trên mọi hàng train + test: phải trùng dự báo của `fit_cal` (|Δ xác suất| < 1e-9), nếu không thì thoát mã 1.
@@ -155,7 +155,7 @@ def main() -> None:
         params["heads"] = {t: {"logit_coef": h.coef_[0].tolist(), "logit_intercept": float(h.intercept_[0])}
                            for t, h in heads_lr.items()}
     # Mã phiên bản chỉ băm tham số đã làm tròn 10 chữ số có nghĩa: numpy/scipy/hệ điều hành khác nhau cho hệ số lệch ~1e-13
-    # (thứ tự cộng dấu phẩy động), vẫn cùng mô hình; model.json lưu hệ số ĐẦY ĐỦ. Xem docs/streaming_setup.md.
+    # (thứ tự cộng dấu phẩy động), vẫn cùng mô hình; model.json lưu hệ số ĐẦY ĐỦ. Xem docs/operations/streaming_setup.md.
     sha = hashlib.sha256(json.dumps(round_sig(params), sort_keys=True).encode("utf-8")).hexdigest()[:8]
     version = f"{METHOD}-{args.train_end.replace('-', '')}-{sha}"
     fp = {"rows": int(train.sum()), "stations": int(len(set(d["station_id"][train]))),

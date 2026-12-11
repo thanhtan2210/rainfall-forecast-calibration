@@ -1,4 +1,4 @@
-"""Dùng chung cho các producer Kafka (docs/data_flows.md mục 0.2, 8): định nghĩa topic, serialize bản ghi,
+"""Dùng chung cho các producer Kafka (docs/design/data_flows.md mục 0.2, 8): định nghĩa topic, serialize bản ghi,
 producer có kiểm tra giao nhận, và hàm chuẩn hóa NEA dùng chung cho live và replay.
 
 Khóa message: obs.rain = station_id, ref.stations = station_id, fcst.nwp = cell_id, fcst.nwp.runs = model.
@@ -14,7 +14,7 @@ from rainfall.common.config import SGT, UTC
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
 DAY_MS = 24 * 3600 * 1000
 
-# tên topic → (số partition, cấu hình). Theo docs/data_flows.md mục 8.
+# tên topic → (số partition, cấu hình). Theo docs/design/data_flows.md mục 8.
 TOPICS = {
     "obs.rain": (3, {"cleanup.policy": "delete", "retention.ms": str(7 * DAY_MS)}),
     "ref.stations": (1, {"cleanup.policy": "compact", "min.cleanable.dirty.ratio": "0.1"}),

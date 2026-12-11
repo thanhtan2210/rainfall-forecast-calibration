@@ -3,7 +3,7 @@
 Phạm vi: Kafka một broker (KRaft) và Spark Structured Streaming `local[2]` có Delta Lake, đủ để chạy luồng NEA rainfall
 (`obs.rain`) từ producer tới bảng ngày SGT và luồng dự báo (`fcst.nwp`) tới `gold.fcst_nwp_daily` (mục 9), áp mô hình đã
 lưu `cal-v1-pooled` → `gold.forecast_out`, chấm điểm liên tục → `gold.scores`, `gold.skill_rolling` và dashboard Streamlit
-(mục 11), theo `docs/data_flows.md`. Chưa làm: `selection = latest`, LightGBM, huấn luyện lại tự động. Thiết kế nhẹ vì máy
+(mục 11), theo `docs/design/data_flows.md`. Chưa làm: `selection = latest`, LightGBM, huấn luyện lại tự động. Thiết kế nhẹ vì máy
 dùng chung (16 GB RAM, thường chỉ trống 4–5 GB).
 
 ## 1. Thành phần và phiên bản (ghim)
@@ -127,7 +127,7 @@ Kafka obs.rain → from_json (event_time từ bản ghi)
 - Event time lấy từ bản ghi; ngày/giờ SGT tính theo đầu khoảng (`event_time − interval_s`), cùng quy ước với batch.
 - **Không dùng watermark/`dropDuplicatesWithinWatermark`** (bỏ ngày 2026-10-27, xem mục 10.3): dedup stateful theo watermark
   trên `event_time` LOẠI mọi bản ghi có `event_time` cũ hơn watermark, nên replay hay lấp khoảng trống chạy chồng với live
-  bị rơi âm thầm, trái `docs/data_flows.md` mục 0.4. Tính đúng dựa vào MERGE idempotent và tính lại toàn bộ khóa bị chạm;
+  bị rơi âm thầm, trái `docs/design/data_flows.md` mục 0.4. Tính đúng dựa vào MERGE idempotent và tính lại toàn bộ khóa bị chạm;
   dedup trong lô bỏ bản trùng cùng micro-batch; điều kiện `ingest_time` ngăn bản cũ (replay) ghi đè bản mới hơn (live).
   Job không còn state nên bộ nhớ không phụ thuộc lượng dữ liệu đã qua. Bảng bronze cũ được thêm cột `processed_time` tự
   động (`mergeSchema`).
@@ -401,8 +401,8 @@ Kiểm (2026-10-27, dữ liệu mục 11.3):
 | `train_model.py`: đọc lại `model.json`, áp bằng numpy so với `fit_cal` trên 310 245 hàng train + test | max \|Δp\| = 0, max \|Δ lượng\| = 0 |
 | `baseline.py` trước và sau khi tách `fit_cal` (13e46a1 và bản mới, cùng dữ liệu, `--out logs/…`) | file kết quả **giống hệt** |
 | Huấn luyện hai lần liên tiếp | cùng phiên bản `b904873f`, `model.json` giống hệt (trừ `created_utc`) |
-| `baseline.py` mới so với `docs/baseline_results.md` đã commit | chỉ khác một dòng ghi chú clim-long (19% so với 23% ngày có dữ liệu trước 2025-09-30; cả hai đều bỏ qua clim-long); mọi số liệu giống |
-| `model.json` áp trên tập đánh giá test (2025-10-01 → 2026-10-25, 128 926 hàng) | BSS hạn 1–5: 0,236 / 0,219 / 0,199 / 0,184 / 0,171, gộp 0,202; AUC 0,776 / 0,767 / 0,748 / 0,745 / 0,738, gộp 0,755; MAE gộp 5,43 mm, đúng bằng dòng `cal-v1-pooled` của `docs/baseline_results.md` |
+| `baseline.py` mới so với `docs/results/baseline_results.md` đã commit | chỉ khác một dòng ghi chú clim-long (19% so với 23% ngày có dữ liệu trước 2025-09-30; cả hai đều bỏ qua clim-long); mọi số liệu giống |
+| `model.json` áp trên tập đánh giá test (2025-10-01 → 2026-10-25, 128 926 hàng) | BSS hạn 1–5: 0,236 / 0,219 / 0,199 / 0,184 / 0,171, gộp 0,202; AUC 0,776 / 0,767 / 0,748 / 0,745 / 0,738, gộp 0,755; MAE gộp 5,43 mm, đúng bằng dòng `cal-v1-pooled` của `docs/results/baseline_results.md` |
 
 #### Mã phiên bản ổn định giữa các máy (2026-10-27)
 
@@ -480,7 +480,7 @@ phần Open-Meteo đọc từng file thay vì manifest):
 | Bronze | Kết quả |
 |---|---|
 | NEA `obs_rain` | 2024-01-25 → 2026-10-26, **1006 / 1006 ngày**, 0 ngày lỗi, 18 305 974 dòng, 95 trạm; **0 trùng khóa** (station_id, event_time), 0 sai phân vùng |
-| Open-Meteo `fcst_nwp` | 5 mô hình × **24 ô** (ifs 4, gfs 7, gem 6, jma 3, aifs 4), 764 file (4 file ifs 2024-01 rỗng); event_time gfs/gem/jma 2024-01-25 00Z → 2026-10-25 23Z, ifs từ 2024-02-02 22Z, aifs từ 2025-02-16 19Z (đúng ngày có dữ liệu ở `docs/data_sources.md`); 21 569 846 dòng, **0 trùng khóa** (model, cell_id, variable, event_time, previous_day), 0 sai phân vùng |
+| Open-Meteo `fcst_nwp` | 5 mô hình × **24 ô** (ifs 4, gfs 7, gem 6, jma 3, aifs 4), 764 file (4 file ifs 2024-01 rỗng); event_time gfs/gem/jma 2024-01-25 00Z → 2026-10-25 23Z, ifs từ 2024-02-02 22Z, aifs từ 2025-02-16 19Z (đúng ngày có dữ liệu ở `docs/design/data_sources.md`); 21 569 846 dòng, **0 trùng khóa** (model, cell_id, variable, event_time, previous_day), 0 sai phân vùng |
 
 Batch: `transform_obs_rain.py` (gold 64 322 (trạm, ngày), 62 111 is_final và hợp lệ), `transform_fcst_nwp.py` (silver mưa
 4 310 612 dòng), `build_station_cell_map.py` (95 trạm × 5 mô hình), `build_training_set.py` (372 294 dòng), `verify_gold.py`
@@ -535,7 +535,7 @@ Kỹ năng trên cả tháng 9 (cửa sổ 30 ngày kết thúc 30/9, 2 629 (tr�
 | `cal-v1-pooled` (d1–5) / `raw-clim-shrink-v1` (d6–7) | +0,335 / 0,813 | +0,342 / 0,826 | +0,314 / 0,792 | +0,301 / 0,788 | +0,290 / 0,771 | +0,111 / 0,702 | 0,000 / 0,565 |
 | thô `gem_global` | −0,295 / 0,618 | −0,191 / 0,718 | −0,557 / 0,613 | −0,300 / 0,719 | −0,501 / 0,677 | −0,394 / 0,674 | – |
 
-Một tháng (mùa gió mùa Tây Nam) nên không so được với `docs/baseline_results.md` (13 tháng test); chỉ để minh họa.
+Một tháng (mùa gió mùa Tây Nam) nên không so được với `docs/results/baseline_results.md` (13 tháng test); chỉ để minh họa.
 
 **Vấn đề gặp và cách sửa** (không nới ngưỡng):
 
@@ -556,7 +556,7 @@ Biên replay: dự báo có ngày mục tiêu trước s0 (cuối 7/2026) dựng
 báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm và không ảnh hưởng các cửa sổ tháng 9. Với job chạy liên tục
 (live) không có biên này.
 
-### 11.4 Dashboard Streamlit (`rainfall.serving.dashboard`)
+### 11.4 Dashboard Streamlit (đã lưu trữ ở `archive/streamlit_dashboard/`, thay bằng web `web/`)
 
 Đọc bảng Delta bằng `deltalake` trên host (chỉ đọc, không cần Spark; cache 60 s, nút "Tải lại"). Ba tab:
 
@@ -577,7 +577,7 @@ báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm v
   đọc biến `pixels` không tồn tại) thay vì hằng `'pixels'`; với Chromium headless lớp này không vẽ được gì. Sửa: bán kính và
   viền theo pixel với chuỗi có nháy (`radius_units="'pixels'"`, `line_width_units="'pixels'"`), bán kính cố định 4,5 px.
   Kiểm bằng ảnh chụp Playwright/Chromium headless (SwiftShader) ở ngày P cao, P thấp và hạn 6 cho tới khi chấm tách bạch,
-  đọc được màu (`rainfall.tools.dashboard_screenshot`, mục 11.6).
+  đọc được màu (`archive/streamlit_dashboard/dashboard_screenshot.py`, mục 11.6).
 - **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
   mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
 - **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
@@ -586,7 +586,7 @@ Chạy trong Codespace:
 
 ```bash
 pip install -r requirements.txt                     # streamlit, pydeck, altair, deltalake
-streamlit run src/rainfall/serving/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+streamlit run archive/streamlit_dashboard/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 curl -s localhost:8501/_stcore/health               # → ok
 ```
 
@@ -622,7 +622,7 @@ tạm của chúng nên ghi vào `logs/` (gitignore). Script chỉ dùng một l
 |---|---|
 | `merge_bronze.py` | Gộp bronze Parquet từ máy khác (file `.zip` hoặc thư mục) vào `data/bronze/<bảng>`, **không ghi đè** file đã có; nhận ra bảng `fcst_nwp` / `obs_rain`, so nội dung file chồng nhau theo khóa (khóa chỉ ở một phía, số giá trị khác theo cột, lệch lớn nhất), `--dry-run` chỉ đếm. Zip từ Windows (dấu `\`) được chuẩn hóa; mục có `..` hoặc đường dẫn tuyệt đối bị từ chối |
 | `docker_stats.py` | `run --out logs/x.log -- <lệnh>`: chạy lệnh và lấy mẫu `docker stats` song song, in đỉnh RAM/CPU theo container, trả mã thoát của lệnh; `sample --out …` lấy mẫu tới Ctrl+C; `peak <log>` tính đỉnh từ log đã có |
-| `model_test_metrics.py` | Áp `models/cal-v1-pooled/CURRENT` (hoặc `--model-version`) lên tập đánh giá test của `baseline.py`, in bảng BSS / AUC / MAE theo hạn để so dòng `cal-v1-pooled (gộp hạn)` của `docs/baseline_results.md` |
+| `model_test_metrics.py` | Áp `models/cal-v1-pooled/CURRENT` (hoặc `--model-version`) lên tập đánh giá test của `baseline.py`, in bảng BSS / AUC / MAE theo hạn để so dòng `cal-v1-pooled (gộp hạn)` của `docs/results/baseline_results.md` |
 | `dashboard_screenshot.py` | Chụp tab (a) bằng Playwright + Chromium headless (WebGL qua SwiftShader): mỗi `--view "issue=…&lead=…"` một ảnh, nhiều view thì ghép ngang; `--crop map` (dòng tóm tắt → đáy bản đồ) hoặc `page`; `--tooltip` rê chuột và in nội dung tooltip |
 
 ```bash
@@ -637,16 +637,16 @@ python -m rainfall.tools.docker_stats run --out logs/job_obs_stats.log -- \
 # sau khi huấn luyện lại
 python -m rainfall.model.train_model && python -m rainfall.tools.model_test_metrics
 
-# ảnh docs/figures/dashboard_map.png (dashboard đang chạy ở cổng 8501)
+# ảnh archive/streamlit_dashboard/dashboard_map.png (dashboard đang chạy ở cổng 8501)
 pip install playwright pillow && playwright install --with-deps chromium     # một lần, không có trong requirements.txt
-python -m rainfall.tools.dashboard_screenshot --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
-  --crop map --tooltip --out docs/figures/dashboard_map.png
+python archive/streamlit_dashboard/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
+  --crop map --tooltip --out archive/streamlit_dashboard/dashboard_map.png
 ```
 
-Đã kiểm (2026-10-27): `model_test_metrics.py` cho đúng các số của `docs/baseline_results.md` (BSS 0,202, AUC 0,755, MAE
+Đã kiểm (2026-10-27): `model_test_metrics.py` cho đúng các số của `docs/results/baseline_results.md` (BSS 0,202, AUC 0,755, MAE
 5,43 gộp hạn); `docker_stats.py peak` trên log lần chạy mục 11.3 ra lại Spark 1 829 MiB / Kafka 539 MiB; `merge_bronze.py`
 trên zip thử kiểu Windows nhận đúng 1 file mới, 1 file giống, 1 file sửa 5 giá trị (lệch 0,5), chạy lại không chép thêm, zip
-có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `docs/figures/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
+có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `archive/streamlit_dashboard/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
 
 ## 12. Chạy trên server `quantumenia` (từ 2026-11-22)
 

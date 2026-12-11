@@ -1,6 +1,6 @@
 """Backfill Open-Meteo Previous Runs → bronze Parquet (kèm init_time theo quy tắc B), chạy tiếp được.
 
-Theo docs/data_flows.md mục 2: 5 mô hình × 24 ô lưới × previous_day0..7 × biến theo giờ, từ
+Theo docs/design/data_flows.md mục 2: 5 mô hình × 24 ô lưới × previous_day0..7 × biến theo giờ, từ
 2024-01-25 đến hôm qua (UTC). Biến: precipitation (mm), wind_speed_10m (m/s), wind_direction_10m (°)
 lấy từ API; wind_u_10m, wind_v_10m (m/s) TÍNH từ tốc độ + hướng (API không có hậu tố
 `_previous_dayN` cho thành phần u/v): u = −s·sin θ, v = −s·cos θ (θ = hướng gió đến, độ).
@@ -9,7 +9,7 @@ lấy từ API; wind_u_10m, wind_v_10m (m/s) TÍNH từ tốc độ + hướng (
 không phải tọa độ tâm ô — Open-Meteo chọn ô đất liền gần nhất nên tâm ô biển như (1.25, 103.75) của
 ECMWF sẽ trả ô khác. Script kiểm tọa độ API trả về đúng ô mong đợi.
 
-init_time (quy tắc B, docs/data_flows.md mục 2.2, quyết định Q5): với giờ hiệu lực V và hạn N,
+init_time (quy tắc B, docs/design/data_flows.md mục 2.2, quyết định Q5): với giờ hiệu lực V và hạn N,
   cutoff = cuối_khối(V) − 24·N giờ; init_time = chu kỳ 00/06/12/18Z mới nhất ≤ cutoff và < V;
   lead_h = V − init_time; issue_time = init_time + 12 h (L, quyết định Q1).
 cuối_khối: V làm tròn lên bội số độ phân giải thời gian của mô hình (IFS 3 h, 6 h từ N ≥ 6; GFS
@@ -48,10 +48,10 @@ URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 from rainfall.common.config import UTC
 from rainfall.common.paths import ROOT
 
-START = date(2024, 1, 25)  # mốc chung hạn 1–7 của nhiều mô hình (docs/data_sources.md)
+START = date(2024, 1, 25)  # mốc chung hạn 1–7 của nhiều mô hình (docs/design/data_sources.md)
 LAG_H = 12  # L, quyết định Q1
 GRID_H = 6  # lưới chu kỳ bảo thủ, quyết định Q5
-# Tháng bắt đầu có dữ liệu của mô hình (AIFS từ 2025-02-18, docs/data_sources.md).
+# Tháng bắt đầu có dữ liệu của mô hình (AIFS từ 2025-02-18, docs/design/data_sources.md).
 FIRST_MONTH = {"ecmwf_aifs025_single": date(2025, 2, 1)}
 from rainfall.common.config import MODELS
 

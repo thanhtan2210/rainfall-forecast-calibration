@@ -1,6 +1,6 @@
 """Làm mới Open-Meteo Previous Runs cho vài ngày gần nhất rồi replay vào fcst.nwp — để `parity` live không bị đứng.
 
-Bản ghi Single Runs live vào silver với prev_runs_visible = false nên không bao giờ vào `parity` (docs/changelog.md mục 15).
+Bản ghi Single Runs live vào silver với prev_runs_visible = false nên không bao giờ vào `parity` (docs/operations/changelog.md mục 15).
 Chạy hằng ngày (cron 00:20 UTC, sau mốc phát hành 08:00 SGT = 00:00 UTC):
   1. backfill_openmeteo_previous_runs --refresh-from (hôm nay − back) --end (hôm nay + ahead): tải lại các tháng giao với
      khoảng đó (5 mô hình × ô lưới, ~25–50 request), ghi đè bronze/fcst_nwp. Bản ghi có issue_time sau lúc tải bị bỏ

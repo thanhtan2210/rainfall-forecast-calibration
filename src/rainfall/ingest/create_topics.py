@@ -1,4 +1,4 @@
-"""Tạo (hoặc cập nhật) bốn topic của docs/data_flows.md mục 8. Chạy lại nhiều lần an toàn.
+"""Tạo (hoặc cập nhật) bốn topic của docs/design/data_flows.md mục 8. Chạy lại nhiều lần an toàn.
 
   topic            key           partition  cleanup
   obs.rain         station_id    3          delete, 7 ngày

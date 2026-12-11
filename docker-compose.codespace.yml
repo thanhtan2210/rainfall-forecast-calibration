@@ -1,4 +1,4 @@
-# Override cho GitHub Codespaces (docs/streaming_setup.md mục 8): iptables-legacy trong Codespace còn chain FORWARD
+# Override cho GitHub Codespaces (docs/operations/streaming_setup.md mục 8): iptables-legacy trong Codespace còn chain FORWARD
 # policy DROP chỉ cho phép docker0, nên bridge riêng của compose không ra Internet và hai container không nối được nhau.
 # Không sửa firewall: chạy cả hai service bằng mạng host; tên `kafka` (listener INTERNAL, controller) trỏ về 127.0.0.1.
 #

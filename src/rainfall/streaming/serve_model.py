@@ -10,7 +10,7 @@ from rainfall.common.config import THRESHOLDS
 
 TRAIN_HINT = ("Mô hình không nằm trong git (models/ bị gitignore). Dựng lại trên host, từ gốc repo:\n"
               "  python -m rainfall.model.train_model          # → models/cal-v1-pooled/CURRENT + <phiên bản>/model.json, climatology.json\n"
-              "(cần data/gold/training_set và data/gold/obs_rain_daily: xem docs/streaming_setup.md mục 11.1)")
+              "(cần data/gold/training_set và data/gold/obs_rain_daily: xem docs/operations/streaming_setup.md mục 11.1)")
 
 
 def load_model(model_dir: Path, version: str | None) -> tuple[dict, dict]:

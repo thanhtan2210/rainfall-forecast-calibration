@@ -1,6 +1,6 @@
 """Áp mô hình đã lưu (models/cal-v1-pooled) lên tập đánh giá test của baseline.py, in BSS / AUC / MAE theo hạn.
 
-Dùng sau mỗi lần `python -m rainfall.model.train_model` để so với dòng `cal-v1-pooled (gộp hạn)` của docs/baseline_results.md
+Dùng sau mỗi lần `python -m rainfall.model.train_model` để so với dòng `cal-v1-pooled (gộp hạn)` của docs/results/baseline_results.md
 (cùng tập đánh giá: ngày mục tiêu ≥ --test-start, đủ mọi mô hình và có mưa hôm trước; BSS so với clim-smooth short lưu kèm
 mô hình). Áp bằng model.json (train_model.apply_json), không huấn luyện lại.
 
@@ -33,7 +33,7 @@ def main() -> None:
     args = ap.parse_args()
     cur = args.model_dir / "CURRENT"
     if not args.model_version and not cur.exists():
-        sys.exit(f"LỖI: không thấy {cur}. Dựng mô hình: python -m rainfall.model.train_model (docs/streaming_setup.md mục 11.1)")
+        sys.exit(f"LỖI: không thấy {cur}. Dựng mô hình: python -m rainfall.model.train_model (docs/operations/streaming_setup.md mục 11.1)")
     version = args.model_version or cur.read_text(encoding="utf-8").strip()
     m = json.loads((args.model_dir / version / "model.json").read_text(encoding="utf-8"))
     c = json.loads((args.model_dir / version / "climatology.json").read_text(encoding="utf-8"))

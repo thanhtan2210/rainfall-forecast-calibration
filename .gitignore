@@ -12,7 +12,12 @@ data/
 .vscode/
 
 # Báo cáo và slide: chỉ đưa lên bản cuối; mã nguồn dựng (LaTeX, script, ảnh) giữ ở máy local
-docs/report_overleaf/*
-!docs/report_overleaf/main.pdf
+docs/report/*
+!docs/report/main.pdf
 docs/slides/*
 !docs/slides/rainline_slides.pptx
+
+# cache công cụ và thư mục công cụ local
+.pytest_cache/
+.ruff_cache/
+.github/modernize/

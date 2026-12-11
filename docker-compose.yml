@@ -1,4 +1,4 @@
-# Hạ tầng streaming tối thiểu (docs/streaming_setup.md): Kafka 1 broker KRaft + Spark local[2] với Delta Lake.
+# Hạ tầng streaming tối thiểu (docs/operations/streaming_setup.md): Kafka 1 broker KRaft + Spark local[2] với Delta Lake.
 # Giới hạn RAM theo máy 16 GB dùng chung: WSL2 3584 MB (C:\Users\<tên>\.wslconfig), Kafka heap 512 MB, Spark driver heap 1 GB.
 #
 #
@@ -36,7 +36,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: "-Xmx256m -Xms128m"   # 1 broker, ~26 nghìn bản ghi/ngày live; replay đo ở docs/streaming_setup.md
+      KAFKA_HEAP_OPTS: "-Xmx256m -Xms128m"   # 1 broker, ~26 nghìn bản ghi/ngày live; replay đo ở docs/operations/streaming_setup.md
       KAFKA_NUM_NETWORK_THREADS: 2           # mặc định 3/8: thừa cho 1 producer + 1 consumer
       KAFKA_NUM_IO_THREADS: 2
       KAFKA_LOG_CLEANER_DEDUPE_BUFFER_SIZE: 16777216   # 16 MB thay vì 128 MB (chỉ cho topic compact nhỏ)

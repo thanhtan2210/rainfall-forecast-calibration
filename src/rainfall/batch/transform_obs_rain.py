@@ -1,6 +1,6 @@
 """NEA rainfall: bronze → silver (5 phút, giờ) → gold (ngày SGT, cờ is_label_valid).
 
-Theo docs/data_flows.md mục 1.7 và quyết định Q3:
+Theo docs/design/data_flows.md mục 1.7 và quyết định Q3:
 
   bronze/obs_rain/event_date_sgt=D        (bản ghi chuẩn hóa mục 1.3, từ backfill_nea_rainfall.py)
     → silver/obs_rain_5min/event_date_sgt=D   + day_sgt, hour_start_sgt, qc_negative, qc_spike

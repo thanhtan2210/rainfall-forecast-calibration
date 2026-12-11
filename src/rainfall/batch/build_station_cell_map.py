@@ -1,4 +1,4 @@
-"""gold.station_cell_map: trạm NEA ↔ ô lưới của từng mô hình Open-Meteo (docs/data_flows.md mục 6.1).
+"""gold.station_cell_map: trạm NEA ↔ ô lưới của từng mô hình Open-Meteo (docs/design/data_flows.md mục 6.1).
 
 Tọa độ trạm lấy từ bronze/ref_stations (bản ghi mới nhất của mỗi trạm). Với mỗi mô hình, một request
 Previous Runs đa vị trí (cùng API và cùng cách chọn ô `land` như backfill_openmeteo_previous_runs.py)

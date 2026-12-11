@@ -1,62 +1,117 @@
-# Hiệu chỉnh dự báo mưa trạm Singapore
+# Rainline: hiệu chỉnh dự báo mưa theo trạm bằng kiến trúc xử lý dòng
 
-Hệ thống lấy dự báo mưa của 5 mô hình thời tiết toàn cầu (Open-Meteo: ECMWF IFS, ECMWF AIFS, GFS, GEM, JMA), hiệu chỉnh
-theo mưa quan trắc thật ở khoảng 110 trạm NEA (5 phút/lần), rồi tự chấm điểm mọi dự báo khi có số đo. Chạy live trên một
-server, chu kỳ 15 phút.
+[![CI](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml)
 
+Hệ thống lấy dự báo mưa của 5 mô hình thời tiết toàn cầu (ECMWF IFS, ECMWF AIFS, GFS, GEM, JMA qua Open-Meteo), hiệu
+chỉnh theo mưa đo thật ở khoảng 90 trạm NEA Singapore (5 phút/lần), công bố xác suất mưa 7 ngày tới cho từng trạm và tự
+chấm điểm mọi dự báo khi có số đo. Chạy liên tục trên một server, chu kỳ 15 phút.
+
+Bài tập lớn môn Dữ liệu lớn (CO3137), Trường Đại học Bách Khoa – ĐHQG TP.HCM.
+
+| Sản phẩm | Liên kết |
+| --- | --- |
+| Báo cáo | [docs/report/main.pdf](docs/report/main.pdf) |
+| Slide | [docs/slides/rainline_slides.pptx](docs/slides/rainline_slides.pptx) |
+| Web (đang chạy) | <https://quantumenia.taila0fc26.ts.net:10000> |
+
+## Kết quả chính
+
+- **Dự báo thô không dùng trực tiếp được:** cả 5 mô hình có Brier Skill Score âm (−0,74 đến −1,32) so với khí hậu của trạm.
+- **Hiệu chỉnh** (`cal-v1-pooled`, logistic + OLS): BSS **0,180**, ROC AUC **0,759** cho hạn 1–5 ngày trên một năm kiểm
+  định (≥ 1 mm). Chi tiết: [docs/results/baseline_results.md](docs/results/baseline_results.md).
+- **Tính đúng của pipeline:** streaming trùng từng khóa với một pipeline batch viết độc lập (13/13, 10/10 PASS); kết quả
+  không phụ thuộc thứ tự dữ liệu đến; dữ liệu huấn luyện không rò rỉ thông tin tương lai.
+
+## Kiến trúc
+
+```text
+NEA mưa 5 phút ─┐                              ┌─ bronze ─ silver ─ gold ─┐
+Open-Meteo     ─┼─ Kafka ─ Spark Structured ───┤                           ├─ áp mô hình ─ chấm điểm ─ Postgres ─ web Next.js
+NEA bản tin    ─┘          Streaming (Delta)   └─ (lịch sử: replay cùng topic)    (cal-v1)    (Brier, BSS, AUC)
+                  └─ rf-alert (đường nhanh): mưa hiện tại 30 s, cảnh báo mưa lớn ─────────────────┘
 ```
-NEA mưa 5 phút ─┐                         ┌─ bronze ─ silver ─ gold ─┐
-Open-Meteo     ─┼─ Kafka ─ Spark (Delta) ─┤                           ├─ áp mô hình ─ chấm điểm ─ Postgres ─ web
-NEA dự báo     ─┘                         └─ (lịch sử: batch DuckDB)  ┘   (cal-v1)     (Brier, BSS, AUC)
+
+Kappa + lakehouse: dữ liệu lịch sử đi qua đúng đường xử lý của dữ liệu live. Tính đúng dựa vào MERGE lũy đẳng theo khóa tự
+nhiên (không dùng watermark). Chi tiết: [docs/design/architecture.md](docs/design/architecture.md).
+
+## Công nghệ
+
+| Lớp | Công nghệ |
+| --- | --- |
+| Log sự kiện | Apache Kafka 3.8 (KRaft) |
+| Xử lý dòng | Apache Spark 3.5 Structured Streaming, Delta Lake 3.2 |
+| Batch tham chiếu, kiểm chứng | DuckDB, PyArrow, NumPy |
+| Mô hình | scikit-learn (hồi quy logistic, OLS) |
+| Phục vụ | PostgreSQL 16, Next.js 15 (next-intl, MapLibre) |
+| Hạ tầng | Docker Compose, cron, Tailscale Funnel |
+
+## Cấu trúc thư mục
+
+```text
+.
+├── src/rainfall/          # package Python
+│   ├── common/            #   hằng số, đường dẫn, Kafka, SparkSession, Bloom filter, quy tắc QC
+│   ├── ingest/            #   producer live, collector, backfill lịch sử, replay vào Kafka, kiểm tra nguồn
+│   ├── streaming/         #   job Spark: obs, fcst, nea, serve (áp mô hình, chấm điểm), streaming_cycle
+│   ├── batch/             #   pipeline batch DuckDB, thống kê lịch sử, bài viết tự động
+│   ├── model/             #   baseline, train_model, mô hình theo vùng, các thí nghiệm
+│   ├── serving/           #   sync_postgres, alert_heavy_rain, region_forecast
+│   ├── verify/            #   kiểm chứng độc lập (DuckDB/NumPy so với Spark/Postgres)
+│   └── tools/             #   công cụ vận hành
+├── tests/                 # pytest cho các hàm thuần (không cần Spark hay server)
+├── web/                   # web Next.js song ngữ (xem web/README.md)
+├── sql/                   # schema Postgres: serving, web, blog
+├── config/                # cảnh báo mưa lớn, ô lưới Open-Meteo
+├── ops/                   # remote.sh (điều khiển server), spark-submit, Dockerfile
+├── docs/
+│   ├── design/            #   phạm vi, kiến trúc, nguồn dữ liệu, luồng dữ liệu
+│   ├── results/           #   kết quả baseline và thí nghiệm
+│   ├── operations/        #   vận hành streaming, nhật ký thay đổi
+│   ├── samples/           #   response API mẫu (dùng trong test)
+│   ├── report/main.pdf    #   báo cáo
+│   └── slides/            #   slide thuyết trình
+├── archive/               # mã cũ không còn chạy (dashboard Streamlit)
+├── docker-compose.yml     # Kafka, Spark, producer, rf-alert, web
+├── Makefile · pyproject.toml · requirements.txt · .env.example
 ```
 
-- **Đầu ra:** P(mưa ≥ 1 / 10 / 25 mm), lượng mưa trung vị và kỳ vọng cho mỗi trạm, hạn 1–7 ngày. Kèm điểm cuộn 30 ngày cho
-  mọi nguồn (mô hình hiệu chỉnh, từng mô hình thô, dự báo NEA).
-- **Kỹ năng hiện tại** (tập đánh giá 2025-10 → 2026-11, ≥ 1 mm): `cal-v1-pooled` có BSS 0,18 và AUC 0,76. Mọi mô hình thô
-  đều có BSS âm. Chi tiết ở [docs/baseline_results.md](docs/baseline_results.md) và [docs/experiment_v2.md](docs/experiment_v2.md).
+`data/` và `models/` không nằm trong git; bản chính ở server.
 
-## Cấu trúc
+## Cài đặt và kiểm thử (local)
 
-| Thư mục | Nội dung |
-|---|---|
-| `src/rainfall/common/` | hằng số dùng chung (`config.py`), đường dẫn (`paths.py`), Kafka, SparkSession, Bloom filter, chuẩn hóa dự báo NEA, quy tắc QC |
-| `src/rainfall/ingest/` | producer NEA live, collector Open-Meteo / NEA forecast, backfill lịch sử, kiểm tra nguồn (`check_*`), replay vào Kafka |
-| `src/rainfall/streaming/` | job Spark: `streaming_obs_rain` (+ `obs_qc`), `streaming_fcst_nwp`, `streaming_fcst_nea`, `streaming_serve_score` (`serve_model`, `serve_forecast`, `serve_scoring`), `streaming_cycle` (cả chu kỳ trong một JVM) |
-| `src/rainfall/batch/` | lớp batch DuckDB: `transform_*`, `build_station_cell_map`, `build_training_set` |
-| `src/rainfall/model/` | `baseline` (so sánh phương pháp), `train_model` (→ `models/`), `experiment_v2`, `station_clusters`, `analog_forecast` (thử nghiệm) |
-| `src/rainfall/serving/` | `sync_postgres` (Delta → Postgres), `alert_heavy_rain`, `dashboard` (Streamlit) |
-| `src/rainfall/verify/` | kiểm chứng độc lập: tính lại bằng DuckDB/numpy và so với kết quả của Spark/Postgres |
-| `src/rainfall/tools/` | công cụ vận hành (đo RAM, gộp bronze, chụp dashboard…) |
-| `tests/` | pytest cho các hàm thuần (chạy local, không cần Spark hay server) |
-| `ops/` | `remote.sh` (điều khiển server), `spark-submit-*.sh`, `docker/` (Dockerfile) |
-| `sql/`, `config/` | schema Postgres `serving`; cấu hình cảnh báo và ô lưới Open-Meteo |
-| `docs/` | phạm vi, nguồn dữ liệu, luồng dữ liệu, vận hành, kết quả mô hình, nhật ký |
-| `web/` | web Next.js song ngữ (người dân + `/admin`), đọc Postgres bằng `rf_reader` — xem `web/README.md` |
-
-`data/` và `models/` không nằm trong git: bản chính ở server.
-
-## Chạy local (phát triển)
+Cần Python ≥ 3.12 và Node 20+.
 
 ```bash
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt -e .[dev]   # Linux/macOS: .venv/bin/pip
-.venv/Scripts/python -m pytest          # ~10 s; pytest -m slow thêm mô phỏng 24 giờ của Bloom filter (~5 phút)
-.venv/Scripts/python -m ruff check src tests
+make setup          # tạo .venv, cài requirements.txt và package ở chế độ editable
+make test           # pytest (~10 s); make test-all thêm kiểm thử chậm
+make lint           # ruff
+make web-install    # npm ci trong web/
+make check          # lint + test + web lint + web typecheck (giống CI)
 ```
 
-Hoặc dùng `make test`, `make lint`. Module chạy bằng `python -m rainfall.<nhóm>.<module> --help`. Local không có Spark và dữ liệu thật,
-nên mọi việc với dữ liệu đều chạy trên server.
+Không có `make` (Windows): `python -m venv .venv`, `.venv/Scripts/pip install -r requirements.txt -e .[dev]`,
+`.venv/Scripts/python -m pytest`, `.venv/Scripts/python -m ruff check src tests`.
 
-## Vận hành (server `quantumenia`)
+Chạy một module: `python -m rainfall.<nhóm>.<module> --help`. Local không có Spark và dữ liệu thật, nên việc với dữ liệu chạy trên server.
 
-Mọi lệnh chạy từ máy local bằng Git Bash. Server chỉ giữ `data/`, `models/`, `.env`, không giữ code:
+Biến môi trường: chép [.env.example](.env.example) thành `.env` (không commit).
+
+## Vận hành (server)
+
+Mọi lệnh chạy từ máy local (Git Bash). Server chỉ giữ `data/`, `models/`, `.env`; code được đóng thành image khi build.
 
 ```bash
-ops/remote.sh build                 # build image từ code local (kể cả chưa commit), tạo lại spark / producer / alert
+ops/remote.sh build                 # build image từ code local, tạo lại spark / producer / alert
+ops/remote.sh build-web             # build và chạy web
 ops/remote.sh status                # cron, chu kỳ gần nhất, producer, offset Kafka, RAM
 ops/remote.sh cycle                 # chạy tay một chu kỳ (Spark + đồng bộ Postgres)
 ops/remote.sh py verify.verify_gold # chạy một module trong container Python
-ops/remote.sh install-schedule      # cron: chu kỳ 15 phút, Open-Meteo mỗi giờ, dự báo NEA mỗi giờ
+ops/remote.sh install-schedule      # cài lịch cron
 ```
 
-Chi tiết: [docs/architecture.md](docs/architecture.md) (kiến trúc, bảng, mô hình, kiểm chứng) và
-[docs/streaming_setup.md](docs/streaming_setup.md) (vận hành). Nhật ký thay đổi: [docs/changelog.md](docs/changelog.md).
+Chi tiết vận hành: [docs/operations/streaming_setup.md](docs/operations/streaming_setup.md). Nhật ký thay đổi:
+[docs/operations/changelog.md](docs/operations/changelog.md). Mục lục tài liệu: [docs/README.md](docs/README.md).
+
+## Giấy phép
+
+[LICENSE](LICENSE).

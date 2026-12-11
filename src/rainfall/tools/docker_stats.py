@@ -1,4 +1,4 @@
-"""Lấy mẫu `docker stats` và tính đỉnh RAM/CPU theo container (docs/streaming_setup.md mục 8.5, 11.3).
+"""Lấy mẫu `docker stats` và tính đỉnh RAM/CPU theo container (docs/operations/streaming_setup.md mục 8.5, 11.3).
 
   python -m rainfall.tools.docker_stats run --out logs/stats.log -- docker compose exec -T spark /app/ops/spark-submit-obs-rain.sh --trigger available-now
         chạy lệnh, lấy mẫu song song tới khi lệnh kết thúc, rồi in đỉnh; trả mã thoát của lệnh

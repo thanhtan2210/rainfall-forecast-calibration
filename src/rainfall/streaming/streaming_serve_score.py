@@ -1,6 +1,6 @@
 """Spark Structured Streaming: áp mô hình → gold.forecast_out; chấm điểm → gold.scores, gold.skill_rolling.
 
-Theo docs/data_flows.md mục 6.3, 6.4, 7 (Q1–Q3). Một SparkSession, hai query (cùng container với giới hạn 2300 MB nên không
+Theo docs/design/data_flows.md mục 6.3, 6.4, 7 (Q1–Q3). Một SparkSession, hai query (cùng container với giới hạn 2300 MB nên không
 tách thành hai JVM):
 
   Q1 áp mô hình — đọc Change Data Feed của gold.fcst_nwp_daily (selection = parity); với mỗi ngày phát hành I bị chạm:
