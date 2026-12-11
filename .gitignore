@@ -10,3 +10,9 @@ data/
 
 # cấu hình / log của VS Code (máy local)
 .vscode/
+
+# Báo cáo và slide: chỉ đưa lên bản cuối; mã nguồn dựng (LaTeX, script, ảnh) giữ ở máy local
+docs/report_overleaf/*
+!docs/report_overleaf/main.pdf
+docs/slides/*
+!docs/slides/rainline_slides.pptx
