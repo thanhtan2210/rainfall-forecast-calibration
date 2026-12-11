@@ -217,102 +217,106 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
 đối nhưng chỉ thay đổi vài lần mỗi ngày. Chạy Spark thường trực để có độ trễ thấp cho cả hai sẽ tốn 1,6--1,9\,GB RAM liên tục
 (Mục~\ref{sec:chuky}).
 
-\begin{landscape}
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
 \begin{adjustbox}{max width=\linewidth}
-\begin{tikzpicture}[x=1.3cm,y=1.5cm,
-  box/.style={rectangle,draw,rounded corners=2pt,text width=2.6cm,align=center,font=\scriptsize,minimum height=0.8cm,inner sep=2pt},
+\begin{tikzpicture}[
+  box/.style={rectangle,draw,rounded corners=2pt,text width=2.5cm,align=center,font=\scriptsize,minimum height=0.8cm,inner sep=2pt},
   src/.style={box,fill=gray!12},
   prd/.style={box,fill=green!10},
-  top/.style={box,fill=orange!18,minimum height=0.55cm,text width=2.2cm},
+  top/.style={box,fill=orange!18,minimum height=0.5cm},
   job/.style={box,fill=blue!10},
   dlt/.style={box,fill=yellow!30},
   srv/.style={box,fill=red!8},
+  bat/.style={box,fill=purple!10},
   arr/.style={-{Stealth[length=1.8mm]},thick,rounded corners=3pt},
+  lab/.style={font=\tiny,fill=white,inner sep=1pt},
   grp/.style={draw,dashed,rounded corners=4pt,inner sep=5pt}]
 
-  % Cột 1: nguồn
-  \node[src] (n1) at (0,0.6)   {API NEA rainfall\\(5 phút, $\sim$90 trạm)};
-  \node[src] (n4) at (0,-0.9)  {API NEA bản tin\\24 giờ / 4 ngày};
-  \node[src] (n3) at (0,-2.4)  {Open-Meteo meta.json\\+ Single Runs (live)};
-  \node[src] (n2) at (0,-3.9)  {Open-Meteo\\Previous Runs};
+  % Hàng 1: nguồn dữ liệu
+  \node[src] (n1) at (0,0)     {API NEA rainfall\\(5 phút, $\sim$90 trạm)};
+  \node[src] (n4) at (3.2,0)   {API NEA bản tin\\24 giờ / 4 ngày};
+  \node[src] (n3) at (6.4,0)   {Open-Meteo meta.json\\+ Single Runs (live)};
+  \node[src] (n2) at (12.8,0)  {Open-Meteo\\Previous Runs};
 
-  % Cột 2: producer
-  \node[prd] (pl) at (3.3,0.6)  {produce\_nea\_live\\(thường trực, 60 s)};
-  \node[prd] (pn) at (3.3,-0.9) {collect\_nea\_forecast\\(cron mỗi giờ)};
-  \node[prd] (po) at (3.3,-2.4) {collect\_openmeteo\_live\\(cron mỗi giờ)};
-  \node[prd] (pb) at (3.3,-3.9) {backfill / refresh\\$\rightarrow$ bronze Parquet};
-  \node[prd] (pr) at (3.3,-5.3) {replay\_to\_kafka};
+  % Hàng 2: producer, backfill, replay
+  \node[prd] (pl) at (0,-1.7)    {produce\_nea\_live\\(thường trực, 60 s)};
+  \node[prd] (pn) at (3.2,-1.7)  {collect\_nea\_forecast\\(cron mỗi giờ)};
+  \node[prd] (po) at (6.4,-1.7)  {collect\_openmeteo\_\\live (cron mỗi giờ)};
+  \node[prd] (pr) at (9.6,-1.7)  {replay\_to\_kafka};
+  \node[prd] (pb) at (12.8,-1.7) {backfill / refresh\\$\rightarrow$ bronze Parquet};
 
-  % Cột 3: Kafka
-  \node[top] (t1) at (6.5,0.9)  {obs.rain};
-  \node[top] (t2) at (6.5,0.1)  {ref.stations};
-  \node[top] (t5) at (6.5,-0.9) {fcst.nea};
-  \node[top] (t3) at (6.5,-2.2) {fcst.nwp};
-  \node[top] (t4) at (6.5,-3.0) {fcst.nwp.runs};
+  % Hàng 3: Kafka; đường nhanh rf-alert; batch
+  \node[top] (t1) at (0,-3.5)    {obs.rain};
+  \node[top] (t2) at (0,-4.3)    {ref.stations};
+  \node[top] (t5) at (3.2,-3.5)  {fcst.nea};
+  \node[top] (t3) at (6.4,-3.5)  {fcst.nwp};
+  \node[top] (t4) at (6.4,-4.3)  {fcst.nwp.runs};
+  \node[job,fill=green!18] (al) at (-3.4,-3.5) {rf-alert (consumer)\\obs\_latest, cảnh báo};
+  \node[bat] (b1) at (12.8,-3.7) {Batch DuckDB\\(training\_set,\\kiểm chứng)};
 
-  % Cột 4: Spark chu kỳ
-  \node[job] (j1) at (9.8,0.6)  {obs (+ QC)};
-  \node[job] (j2) at (9.8,-0.6) {nea};
-  \node[job] (j3) at (9.8,-1.8) {fcst};
-  \node[job] (j4) at (9.8,-3.0) {serve (áp mô hình,\\chấm điểm)};
+  % Hàng 4: chu kỳ Spark; mô hình
+  \node[job] (j1) at (0,-6.2)    {obs (+ QC)};
+  \node[job] (j2) at (3.2,-6.2)  {nea};
+  \node[job] (j3) at (6.4,-6.2)  {fcst};
+  \node[job] (j4) at (9.6,-6.2)  {serve (áp mô hình,\\chấm điểm)};
+  \node[bat] (b2) at (12.8,-6.2) {train\_model $\rightarrow$ models/\\CURRENT / SHADOW};
 
-  % Cột 5: Delta
-  \node[dlt] (d1) at (13.1,0.0)  {Delta bronze /\\silver / gold};
-  \node[dlt] (d3) at (13.1,-2.4) {Delta forecast\_out,\\scores, skill\_rolling};
+  % Hàng 5: Delta
+  \node[dlt] (d1) at (3.2,-8.2)  {Delta bronze /\\silver / gold};
+  \node[dlt] (d3) at (9.6,-8.2)  {Delta forecast\_out,\\scores, skill\_rolling};
 
-  % Cột 6: Postgres, web
-  \node[srv] (pg) at (16.4,-1.2) {Postgres\\serving.* / web.*};
-  \node[srv] (wb) at (16.4,-3.4) {Web Next.js\\(rf-web)};
-  \node[box,fill=gray!5] (us) at (16.4,-5.3) {Người xem\\(Tailscale Funnel)};
-
-  % Đường nhanh
-  \node[job,fill=green!18] (al) at (9.8,2.9) {rf-alert (consumer)\\obs\_latest, cảnh báo};
-
-  % Hàng dưới: batch, mô hình
-  \node[box,fill=purple!10] (b1) at (6.5,-5.3) {Batch DuckDB\\(training\_set, kiểm chứng)};
-  \node[box,fill=purple!10] (b2) at (9.8,-5.3) {train\_model $\rightarrow$\\models/ (JSON)\\CURRENT / SHADOW};
+  % Hàng 6: phục vụ
+  \node[srv] (pg) at (3.2,-10.2)  {Postgres\\serving.* / web.*};
+  \node[srv] (wb) at (3.2,-11.9)  {Web Next.js\\(rf-web)};
+  \node[box,fill=gray!5] (us) at (7.6,-11.9) {Người xem\\(Tailscale Funnel)};
 
   \begin{scope}[on background layer]
-    \node[grp,fill=orange!4,fit=(t1)(t4),label={[font=\scriptsize\bfseries]below:Kafka (KRaft)}] {};
-    \node[grp,fill=blue!3,fit=(j1)(j4),label={[font=\scriptsize\bfseries]below:{Chu kỳ Spark (cron 15 phút, 1 JVM)}}] {};
+    \node[grp,fill=orange!4,fit=(t1)(t2)(t5)(t3)(t4)] (gk) {};
+    \node[grp,fill=blue!3,fit=(j1)(j2)(j3)(j4)] (gs) {};
   \end{scope}
+  \node[font=\scriptsize\bfseries,align=right,anchor=north east] at ([xshift=-1mm]gk.south west) {Kafka\\(KRaft)};
+  \node[font=\scriptsize\bfseries,align=right,anchor=south east] at ([yshift=1mm]gs.north east) {Chu kỳ Spark\\(cron 15 phút, 1 JVM)};
 
-  \draw[arr] (n1.east) -- (pl.west);
-  \draw[arr] (n4.east) -- (pn.west);
-  \draw[arr] (n3.east) -- (po.west);
-  \draw[arr] (n2.east) -- (pb.west);
-  \draw[arr] (pb.south) -- (pr.north);
-  \draw[arr] (pl.east) -- (t1.west);
-  \draw[arr] (pl.east) -- (t2.west);
-  \draw[arr] (pn.east) -- (t5.west);
-  \draw[arr] (po.east) -- (t3.west);
-  \draw[arr] (po.east) -- (t4.west);
-  \draw[arr] (pr.east) -- ++(0.5,0) |- (t3.west);
-  \draw[arr] (t1.east) -- (j1.west);
-  \draw[arr] (t5.east) -- (j2.west);
-  \draw[arr] (t3.east) -- (j3.west);
-  \draw[arr] (t1.north) |- (al.west);
-  \draw[arr] (j1.east) -- (d1.west);
-  \draw[arr] (j2.east) -- (d1.west);
-  \draw[arr] (j3.east) -- (d1.west);
-  \draw[arr] (d1.south) -- (d3.north) node[midway,right,font=\tiny] {CDF};
-  \draw[arr] (j4.east) -- (d3.west);
-  \draw[arr] (d1.east) -| ([xshift=-4mm]pg.north) node[pos=0.3,above,font=\tiny] {sync};
-  \draw[arr] (d3.east) -- ++(0.6,0) |- (pg.west);
-  \draw[arr] (al.east) -| ([xshift=4mm]pg.north);
-  \draw[arr] (pg.south) -- (wb.north);
-  \draw[arr] (wb.south) -- (us.north);
-  \draw[arr] (pb.south) ++(-0.6,0) |- ([yshift=0.15cm]b1.west) ;
-  \draw[arr] (b1.east) -- (b2.west);
-  \draw[arr] (b2.north) -- (j4.south);
+  % nguồn → producer
+  \draw[arr] (n1) -- (pl);
+  \draw[arr] (n4) -- (pn);
+  \draw[arr] (n3) -- (po);
+  \draw[arr] (n2) -- (pb);
+  % producer → Kafka
+  \draw[arr] (pl) -- (t1);
+  \draw[arr] (pl.west) -- ++(-0.35,0) |- (t2.west);
+  \draw[arr] (pn) -- (t5);
+  \draw[arr] (po) -- (t3);
+  \draw[arr] (po.east) -- ++(0.35,0) |- (t4.east);
+  \draw[arr] (pb) -- (pr);
+  \draw[arr] (pr.south) |- ([yshift=1mm]t3.east);
+  % batch, huấn luyện
+  \draw[arr] (pb) -- (b1);
+  \draw[arr] (b1) -- (b2);
+  \draw[arr] (b2) -- (j4);
+  % Kafka → Spark, đường nhanh
+  \draw[arr] (t1.west) -- (al.east);
+  \draw[arr] (t2) -- (j1);
+  \draw[arr] (t5) -- (j2);
+  \draw[arr] (t4) -- (j3);
+  % Spark → Delta
+  \draw[arr] (j1.south) |- ([yshift=1.5mm]d1.west);
+  \draw[arr] (j2) -- (d1);
+  \draw[arr] (j3.south) |- ([yshift=1.5mm]d1.east);
+  \draw[arr] (j4) -- (d3);
+  \draw[arr] ([yshift=-1.5mm]d1.east) -- node[lab,below] {CDF} ([yshift=-1.5mm]d3.west);
+  % Delta → Postgres → web
+  \draw[arr] (d1) -- node[lab,right] {sync} (pg);
+  \draw[arr] (d3.south) |- (pg.east);
+  \draw[arr] (al.south) |- (pg.west);
+  \draw[arr] (pg) -- (wb);
+  \draw[arr] (wb) -- (us);
 \end{tikzpicture}
 \end{adjustbox}
 \caption{Kiến trúc đang chạy trên server (Kappa + lakehouse; đường nhanh rf-alert và đường chậm qua chu kỳ Spark)}
 \label{fig:arch}
 \end{figure}
-\end{landscape}
 
 \paragraph{Topic Kafka.} Bảng~\ref{tab:topics} liệt kê các topic. Timestamp của message là giờ gửi, không phải event time:
 nếu đặt theo event time thì dữ liệu lịch sử phát lại sẽ bị broker xóa ngay vì đã quá thời hạn lưu.
