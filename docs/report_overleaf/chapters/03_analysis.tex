@@ -217,10 +217,10 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
 đối nhưng chỉ thay đổi vài lần mỗi ngày. Chạy Spark thường trực để có độ trễ thấp cho cả hai sẽ tốn 1,6--1,9\,GB RAM liên tục
 (Mục~\ref{sec:chuky}).
 
-\begin{figure}[H]
+\begin{sidewaysfigure}[p]
 \centering
 \begin{adjustbox}{max width=\linewidth}
-\begin{tikzpicture}[
+\begin{tikzpicture}[x=1.3cm,y=1.5cm,
   box/.style={rectangle,draw,rounded corners=2pt,text width=2.6cm,align=center,font=\scriptsize,minimum height=0.8cm,inner sep=2pt},
   src/.style={box,fill=gray!12},
   prd/.style={box,fill=green!10},
@@ -267,15 +267,15 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
   \node[box,fill=gray!5] (us) at (16.4,-5.3) {Người xem\\(Tailscale Funnel)};
 
   % Đường nhanh
-  \node[job,fill=green!18] (al) at (9.8,2.3) {rf-alert (consumer)\\obs\_latest, cảnh báo};
+  \node[job,fill=green!18] (al) at (9.8,2.9) {rf-alert (consumer)\\obs\_latest, cảnh báo};
 
   % Hàng dưới: batch, mô hình
   \node[box,fill=purple!10] (b1) at (6.5,-5.3) {Batch DuckDB\\(training\_set, kiểm chứng)};
   \node[box,fill=purple!10] (b2) at (9.8,-5.3) {train\_model $\rightarrow$\\models/ (JSON)\\CURRENT / SHADOW};
 
   \begin{scope}[on background layer]
-    \node[grp,fill=orange!4,fit=(t1)(t4),label={[font=\scriptsize\bfseries]above:Kafka (KRaft)}] {};
-    \node[grp,fill=blue!3,fit=(j1)(j4),label={[font=\scriptsize\bfseries,align=center]above:{Chu kỳ Spark (cron 15 phút, 1 JVM)}}] {};
+    \node[grp,fill=orange!4,fit=(t1)(t4),label={[font=\scriptsize\bfseries]below:Kafka (KRaft)}] {};
+    \node[grp,fill=blue!3,fit=(j1)(j4),label={[font=\scriptsize\bfseries]below:{Chu kỳ Spark (cron 15 phút, 1 JVM)}}] {};
   \end{scope}
 
   \draw[arr] (n1.east) -- (pl.west);
@@ -310,7 +310,7 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
 \end{adjustbox}
 \caption{Kiến trúc đang chạy trên server (Kappa + lakehouse; đường nhanh rf-alert và đường chậm qua chu kỳ Spark)}
 \label{fig:arch}
-\end{figure}
+\end{sidewaysfigure}
 
 \paragraph{Topic Kafka.} Bảng~\ref{tab:topics} liệt kê các topic. Timestamp của message là giờ gửi, không phải event time:
 nếu đặt theo event time thì dữ liệu lịch sử phát lại sẽ bị broker xóa ngay vì đã quá thời hạn lưu.
@@ -462,9 +462,11 @@ một bộ dù đi qua đường live hay replay.
 
 \begin{proposition}[Tính độc lập với thứ tự và số lần giao]
 \label{prop:order}
-Giả sử
-\textup{(A1)} hai bản ghi cùng $(k,t)$ thì cùng $v$ (một lần đọc API cho một giá trị mỗi khóa), và
-\textup{(A2)} silver cập nhật $t$ đã lưu mỗi khi gặp bản ghi có $t$ lớn hơn.
+Giả sử:
+\begin{itemize}[leftmargin=3.2em]
+  \item[(A1)] hai bản ghi cùng $(k,t)$ thì cùng $v$ (một lần đọc API cho một giá trị mỗi khóa);
+  \item[(A2)] silver cập nhật $t$ đã lưu mỗi khi gặp bản ghi có $t$ lớn hơn.
+\end{itemize}
 Gọi $\mathcal{M}$ là tập các bộ $(k,v,t)$ được giao, theo thứ tự bất kỳ, mỗi bộ ít nhất một lần, chia thành các micro-batch
 bất kỳ. Khi đó, sau khi xử lý xong $\mathcal{M}$:
 \begin{enumerate}
@@ -474,12 +476,13 @@ bất kỳ. Khi đó, sau khi xử lý xong $\mathcal{M}$:
 \end{proposition}
 
 \begin{proof}
-(1) Quy nạp theo số micro-batch, với bất biến: ``silver lưu $(v,t)$ của bộ có $t$ lớn nhất trong các bộ khóa $k$ đã xử lý''.
+\textit{Phần (1).} Quy nạp theo số micro-batch, với bất biến: ``silver lưu $(v,t)$ của bộ có $t$ lớn nhất trong các bộ khóa $k$ đã xử lý''.
 Trong một micro-batch, bước khử trùng lặp giữ bộ có $t$ lớn nhất của lô. Gọi bộ đó là $(v',t')$ và giá trị đang lưu là
 $(v,t)$. Nếu $t'>t$, theo (A2) silver được thay bằng $(v',t')$. Nếu $t'=t$, theo (A1) $v'=v$, không gì đổi. Nếu $t'<t$, điều
 kiện ``\code{ingest_time} không cũ hơn'' chặn cập nhật. Cả ba trường hợp đều giữ bất biến. Lần giao lặp lại của một bộ rơi vào
 trường hợp $t'=t$, nên số lần giao không ảnh hưởng.
-(2) Mọi thay đổi ở silver trong một micro-batch đều thêm khóa tổng hợp chứa nó vào tập ``bị chạm'' của chính micro-batch đó,
+
+\textit{Phần (2).} Mọi thay đổi ở silver trong một micro-batch đều thêm khóa tổng hợp chứa nó vào tập ``bị chạm'' của chính micro-batch đó,
 và khóa bị chạm được tính lại \textit{toàn bộ} từ silver, không cộng dồn. Vì vậy sau micro-batch cuối, mọi khóa gold có
 silver từng thay đổi đều bằng $f$ của silver cuối cùng.
 \end{proof}
@@ -533,10 +536,12 @@ Vì vậy dữ liệu lịch sử dùng \textbf{quy tắc B}: \code{init_time} l
 
 \begin{proposition}[Quy tắc B không gây rò rỉ]
 \label{prop:ruleB}
-Giả sử
-\textup{(B1)} lần chạy thật sinh ra giá trị thỏa \eqref{eq:ruleA1} (điều kiện đầu của quy tắc A, đã kiểm 0 vi phạm);
-\textup{(B2)} mọi lần chạy thật có \code{init_time} trên lưới 00/06/12/18Z; và
-\textup{(B3)} độ trễ phát hành thật của mọi lần chạy không vượt $L=12$ giờ.
+Giả sử:
+\begin{itemize}[leftmargin=3.2em]
+  \item[(B1)] lần chạy thật sinh ra giá trị thỏa \eqref{eq:ruleA1} (điều kiện đầu của quy tắc A, đã kiểm 0 vi phạm);
+  \item[(B2)] mọi lần chạy thật có \code{init_time} trên lưới 00/06/12/18Z;
+  \item[(B3)] độ trễ phát hành thật của mọi lần chạy không vượt $L=12$ giờ.
+\end{itemize}
 Khi đó với mọi bản ghi, $\texttt{issue\_time}_B \ge$ thời điểm lần chạy thật được công bố. Do đó mọi bản ghi được ghép vào
 hàng phát hành $I$ (tức $\texttt{issue\_time}_B\le I$) đều đã thực sự có tại $I$.
 \end{proposition}
