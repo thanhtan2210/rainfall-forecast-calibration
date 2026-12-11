@@ -6,7 +6,7 @@
   (b) Mưa 5 phút mới nhất theo trạm — silver.obs_rain_5min (mốc mới nhất của từng trạm trong 2 ngày gần nhất có dữ liệu).
   (c) Kỹ năng cuộn 30 ngày theo hạn (BSS so với climatology, ROC AUC) — gold.skill_rolling.
 
-  streamlit run src/rainfall/serving/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+  streamlit run archive/streamlit_dashboard/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 Đọc bằng thư viện `deltalake` (chỉ đọc), không cần Spark; nút "Tải lại" xóa cache (TTL 60 s).
 """
 import os

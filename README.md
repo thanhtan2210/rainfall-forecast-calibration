@@ -24,9 +24,9 @@ NEA dự báo     ─┘                         └─ (lịch sử: batch Duck
 | `src/rainfall/streaming/` | job Spark: `streaming_obs_rain` (+ `obs_qc`), `streaming_fcst_nwp`, `streaming_fcst_nea`, `streaming_serve_score` (`serve_model`, `serve_forecast`, `serve_scoring`), `streaming_cycle` (cả chu kỳ trong một JVM) |
 | `src/rainfall/batch/` | lớp batch DuckDB: `transform_*`, `build_station_cell_map`, `build_training_set` |
 | `src/rainfall/model/` | `baseline` (so sánh phương pháp), `train_model` (→ `models/`), `experiment_v2`, `station_clusters`, `analog_forecast` (thử nghiệm) |
-| `src/rainfall/serving/` | `sync_postgres` (Delta → Postgres), `alert_heavy_rain`, `dashboard` (Streamlit) |
+| `src/rainfall/serving/` | `sync_postgres` (Delta → Postgres), `alert_heavy_rain`, `region_forecast` |
 | `src/rainfall/verify/` | kiểm chứng độc lập: tính lại bằng DuckDB/numpy và so với kết quả của Spark/Postgres |
-| `src/rainfall/tools/` | công cụ vận hành (đo RAM, gộp bronze, chụp dashboard…) |
+| `src/rainfall/tools/` | công cụ vận hành (đo RAM, gộp bronze…) |
 | `tests/` | pytest cho các hàm thuần (chạy local, không cần Spark hay server) |
 | `ops/` | `remote.sh` (điều khiển server), `spark-submit-*.sh`, `docker/` (Dockerfile) |
 | `sql/`, `config/` | schema Postgres `serving`; cấu hình cảnh báo và ô lưới Open-Meteo |

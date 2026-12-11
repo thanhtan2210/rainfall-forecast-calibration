@@ -16,8 +16,7 @@
 #   ops/remote.sh pg-blog-setup            # một lần: role rf_blog (web ghi blog.post), RF_PG_BLOG_DSN vào .env
 #   ops/remote.sh install-schedule | uninstall-schedule   # cron trên server (dòng có nhãn "# rainfall")
 #   ops/remote.sh status                   # cron, chu kỳ gần nhất, producer, offset Kafka, RAM
-#   ops/remote.sh dashboard | dashboard-stop   # Streamlit ở 127.0.0.1:8501 trên server
-#   ops/remote.sh tunnel                   # ssh -L 9092 (Kafka) và 8501 (dashboard) về máy local
+#   ops/remote.sh tunnel                   # ssh -L 9092 (Kafka) về máy local
 #   ops/remote.sh build-web | web-logs       # web Next.js (rf-web, 127.0.0.1:3100; Tailscale https://…:10000)
 #   ops/remote.sh reset                    # tạo lại sạch mọi container rainfall (chờ chu kỳ đang chạy xong)
 #   ops/remote.sh reset --reboot           # khởi động lại cả server (chờ chu kỳ) qua /usr/local/sbin/reboot-co-bao.sh (root, tự báo Telegram)
@@ -168,11 +167,10 @@ echo "== offset Kafka"; docker exec rf-kafka /opt/kafka/bin/kafka-get-offsets.sh
 echo "== RAM"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep rf-
 EOF
     ;;
-  dashboard)      compose run -d --rm --name rf-dashboard py streamlit run src/rainfall/serving/dashboard.py \
-                    --server.port 8501 --server.address 127.0.0.1 --server.headless true
-                  echo "Dashboard: ops/remote.sh tunnel rồi mở http://localhost:8501" ;;
-  dashboard-stop) ssh "$HOST" "docker stop rf-dashboard" ;;
-  tunnel)         echo "Kafka → localhost:9092, dashboard → localhost:8501 (Ctrl+C để đóng)"
-                  ssh -N -L 9092:localhost:9092 -L 8501:localhost:8501 "$HOST" ;;
+  dashboard|dashboard-stop)
+                  echo "Dashboard Streamlit đã lưu trữ ở archive/streamlit_dashboard/; giao diện hiện tại là web (ops/remote.sh build-web)." >&2
+                  exit 1 ;;
+  tunnel)         echo "Kafka → localhost:9092 (Ctrl+C để đóng)"
+                  ssh -N -L 9092:localhost:9092 "$HOST" ;;
   *)              sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 1 ;;
 esac

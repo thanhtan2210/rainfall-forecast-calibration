@@ -556,7 +556,7 @@ Biên replay: dự báo có ngày mục tiêu trước s0 (cuối 7/2026) dựng
 báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm và không ảnh hưởng các cửa sổ tháng 9. Với job chạy liên tục
 (live) không có biên này.
 
-### 11.4 Dashboard Streamlit (`rainfall.serving.dashboard`)
+### 11.4 Dashboard Streamlit (đã lưu trữ ở `archive/streamlit_dashboard/`, thay bằng web `web/`)
 
 Đọc bảng Delta bằng `deltalake` trên host (chỉ đọc, không cần Spark; cache 60 s, nút "Tải lại"). Ba tab:
 
@@ -577,7 +577,7 @@ báo → `raw-clim-shrink-v1` cả ở hạn 1–5); không dùng để kiểm v
   đọc biến `pixels` không tồn tại) thay vì hằng `'pixels'`; với Chromium headless lớp này không vẽ được gì. Sửa: bán kính và
   viền theo pixel với chuỗi có nháy (`radius_units="'pixels'"`, `line_width_units="'pixels'"`), bán kính cố định 4,5 px.
   Kiểm bằng ảnh chụp Playwright/Chromium headless (SwiftShader) ở ngày P cao, P thấp và hạn 6 cho tới khi chấm tách bạch,
-  đọc được màu (`rainfall.tools.dashboard_screenshot`, mục 11.6).
+  đọc được màu (`archive/streamlit_dashboard/dashboard_screenshot.py`, mục 11.6).
 - **(b) Mưa 5 phút mới nhất** (silver.obs_rain_5min): mốc mới nhất của từng trạm; xanh dương đang mưa (bán kính theo
   mm/5 phút), xanh lá 0 mm, xám = mốc cuối cũ hơn 15 phút so với mốc mới nhất.
 - **(c) Kỹ năng cuộn** (gold.skill_rolling): chọn nguồn, BSS hoặc AUC theo cuối cửa sổ, mỗi hạn một đường; lọc n tối thiểu.
@@ -586,7 +586,7 @@ Chạy trong Codespace:
 
 ```bash
 pip install -r requirements.txt                     # streamlit, pydeck, altair, deltalake
-streamlit run src/rainfall/serving/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+streamlit run archive/streamlit_dashboard/dashboard.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 curl -s localhost:8501/_stcore/health               # → ok
 ```
 
@@ -637,16 +637,16 @@ python -m rainfall.tools.docker_stats run --out logs/job_obs_stats.log -- \
 # sau khi huấn luyện lại
 python -m rainfall.model.train_model && python -m rainfall.tools.model_test_metrics
 
-# ảnh docs/figures/dashboard_map.png (dashboard đang chạy ở cổng 8501)
+# ảnh archive/streamlit_dashboard/dashboard_map.png (dashboard đang chạy ở cổng 8501)
 pip install playwright pillow && playwright install --with-deps chromium     # một lần, không có trong requirements.txt
-python -m rainfall.tools.dashboard_screenshot --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
-  --crop map --tooltip --out docs/figures/dashboard_map.png
+python archive/streamlit_dashboard/dashboard_screenshot.py --view "issue=2026-09-29&lead=1" --view "issue=2026-09-05&lead=1" \
+  --crop map --tooltip --out archive/streamlit_dashboard/dashboard_map.png
 ```
 
 Đã kiểm (2026-10-27): `model_test_metrics.py` cho đúng các số của `docs/results/baseline_results.md` (BSS 0,202, AUC 0,755, MAE
 5,43 gộp hạn); `docker_stats.py peak` trên log lần chạy mục 11.3 ra lại Spark 1 829 MiB / Kafka 539 MiB; `merge_bronze.py`
 trên zip thử kiểu Windows nhận đúng 1 file mới, 1 file giống, 1 file sửa 5 giá trị (lệch 0,5), chạy lại không chép thêm, zip
-có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `docs/figures/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
+có `..\` bị từ chối; `dashboard_screenshot.py` tạo lại `archive/streamlit_dashboard/dashboard_map.png` trùng từng pixel. pyright: 0 lỗi.
 
 ## 12. Chạy trên server `quantumenia` (từ 2026-11-22)
 
