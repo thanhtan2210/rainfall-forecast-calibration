@@ -10,6 +10,58 @@ const ARCH = path.join(__dirname, "arch.png");
 const BGDIR = path.join(__dirname, "backgrounds");
 const bg = (key, v) => ({ path: path.join(BGDIR, `bg_${key}_${v}.png`) });
 let bgKey = "title";
+const PHOTO = path.join(__dirname, "photos");
+// Màu theo chương: pri (chính), dark (khối đậm), tint (nền slide nội dung)
+const SECT = {
+  title: { pri: "1F7A8C", dark: "0E3B4A", tint: "E3EFF1", icon: "FaCloudRain", photo: "title" },
+  s1: { pri: "1D5B8F", dark: "123B5E", tint: "E4EDF6", icon: "FaDatabase", photo: "s1" },
+  s2: { pri: "5B4B9A", dark: "3A2F68", tint: "ECE9F5", icon: "FaProjectDiagram", photo: "s2" },
+  s3: { pri: "2E7D5B", dark: "1C5039", tint: "E4F2EA", icon: "FaShieldAlt", photo: "s3" },
+  s4: { pri: "C4622D", dark: "8A421D", tint: "FBEDE3", icon: "FaChartLine", photo: "s4" },
+  s5: { pri: "8E3B66", dark: "5E2543", tint: "F5E8EF", icon: "FaServer", photo: "s5" },
+  s6: { pri: "1F7A8C", dark: "0E3B4A", tint: "E3EFF1", icon: "FaFlagCheckered", photo: "end" },
+};
+let S = SECT.title;
+const CREDITS = [
+  "Marina Bay: Bijay Chaurasia, CC BY-SA 4.0", "Giọt mưa trên kính: Frank Vincentz, CC BY-SA 3.0",
+  "Cầu Helix: Diego Delso, CC BY-SA 4.0", "Giọt nước: Tarasna0922, CC BY-SA 4.0",
+  "Radar Doppler Kailasagiri: IM3847, CC BY-SA 4.0", "Phòng máy chủ: Carl Lender, CC BY 2.0",
+  "Jewel Changi: Mike Peel, CC BY-SA 4.0", "Ảnh từ Wikimedia Commons; biểu tượng Font Awesome (react-icons)",
+];
+// icon: react-icons → PNG base64, có bộ nhớ đệm
+const React = require("react"), RDS = require("react-dom/server"), FA = require("react-icons/fa"), sharp = require("sharp");
+const ICONS = {};
+async function prepIcons(names, colors) {
+  for (const nm of names) for (const col of colors) {
+    const svg = RDS.renderToStaticMarkup(React.createElement(FA[nm], { size: 256, color: "#" + col }));
+    const buf = await sharp(Buffer.from(svg)).png().toBuffer();
+    ICONS[nm + col] = "image/png;base64," + buf.toString("base64");
+  }
+}
+function iconImg(s, nm, x, y, size, col) {
+  s.addImage({ data: ICONS[nm + (col || "FFFFFF")], x, y, w: size, h: size, altText: "" });
+}
+function badge(s, nm, x, y, d, fill) {
+  s.addShape(pres.shapes.OVAL, { x, y, w: d, h: d, fill: { color: fill || S.pri }, line: { type: "none" }, objectName: "vong icon" });
+  iconImg(s, nm, x + d * 0.24, y + d * 0.24, d * 0.52);
+}
+// icon cho thẻ theo tiêu đề
+const CARD_ICON = {
+  "Hệ quả": "FaLightbulb", "Đầu vào tại 08:00": "FaSatelliteDish", "Mô hình hiệu chỉnh": "FaCogs", "Đầu ra": "FaBullseye",
+  "Rò rỉ theo thời gian": "FaHistory", "Đến muộn, bị sửa": "FaClock", "Live = lịch sử": "FaSyncAlt",
+  "Velocity": "FaBolt", "Volume": "FaDatabase", "Veracity": "FaExclamationTriangle", "Variety": "FaRandom",
+  "Đường chậm": "FaStream", "Đường nhanh": "FaBolt", "Lambda": "FaCodeBranch", "Kappa": "FaStream",
+  "Bronze": "FaLayerGroup", "Silver": "FaFilter", "Gold": "FaStar", "Đánh đổi": "FaBalanceScale",
+  "Vì sao": "FaQuestion", "Phát biểu": "FaBook", "Thiết kế": "FaDraftingCompass",
+  "Vấn đề": "FaExclamationTriangle", "Quy tắc A (khớp 0 vi phạm)": "FaRuler", "Quy tắc B (dùng thật)": "FaShieldAlt",
+  "Lập luận": "FaBalanceScale", "Ba giả thiết": "FaListUl", "Vì sao phải độc lập": "FaCheckDouble",
+  "14 đặc trưng": "FaTable", "Lượng mưa": "FaTint", "Phục vụ": "FaPaperPlane",
+  "Hai lỗi khác nhau": "FaExclamationTriangle", "Cách đọc": "FaBookOpen", "Vì sao đáng chú ý": "FaLightbulb",
+  "Đọc đúng con số NEA": "FaInfoCircle", "Biến thêm": "FaThermometerHalf", "Giao thức": "FaLock",
+  "Độ trễ: hai con số, hai chế độ": "FaStopwatch", "23/11 · mất mạng nhiều giờ": "FaWifi", "26–27/11 · treo cứng 22 giờ": "FaPowerOff",
+  "Bài học": "FaGraduationCap", "Hạn chế": "FaExclamationTriangle", "Tiếp theo": "FaRoad",
+};
+const ALL_ICONS = [...new Set([...Object.values(CARD_ICON), ...Object.values(SECT).map((x) => x.icon)])];
 
 const THEME = {
   name: "Rainline",
@@ -44,8 +96,8 @@ pres.defineSlideMaster({
   title: "Chuong",
   background: { color: C.text2 },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: M, y: 2.6, w: CW, h: 1.3, fontSize: 40, bold: true, color: C.background1, valign: "middle", align: "left", fontFace: THEME.headFontFace }, text: "" } },
-    { placeholder: { options: { name: "body", type: "body", x: M, y: 3.95, w: CW, h: 1.2, fontSize: 20, color: C.accent5, valign: "top", align: "left" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 3.05, w: 6.1, h: 1.6, fontSize: 38, bold: true, color: C.background1, valign: "middle", align: "left", fontFace: THEME.headFontFace }, text: "" } },
+    { placeholder: { options: { name: "body", type: "body", x: M, y: 4.75, w: 6.1, h: 1.6, fontSize: 19, color: C.accent5, valign: "top", align: "left" }, text: "" } },
   ],
   slideNumber: { x: W - M - 0.6, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: C.accent5, align: "right" },
 });
@@ -53,26 +105,39 @@ pres.defineSlideMaster({
   title: "Noi dung",
   background: { color: C.background1 },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: M, y: 0.35, w: CW, h: 0.95, fontSize: 30, bold: true, color: C.text2, valign: "middle", align: "left", fontFace: THEME.headFontFace }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 0.35, w: CW - 0.9, h: 0.95, fontSize: 30, bold: true, color: C.text2, valign: "middle", align: "left", fontFace: THEME.headFontFace }, text: "" } },
     { text: { text: "CO3137 · Dữ liệu lớn · Rainline", options: { x: M, y: 7.0, w: 6, h: 0.3, fontSize: 10, color: C.accent4, margin: 0 } } },
   ],
   slideNumber: { x: W - M - 0.6, y: 7.0, w: 0.6, h: 0.3, fontSize: 10, color: C.accent4, align: "right" },
 });
 
 let n = 0, section = "";
+function cover(s, photo) {
+  s.background = { color: "0A2B36" };
+  s.addImage({ path: path.join(PHOTO, photo + ".jpg"), x: 0, y: 0, w: W, h: 7.5, sizing: { type: "cover", w: W, h: 7.5 }, altText: "Ảnh nền" });
+  s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: W, h: 7.5, fill: { color: "082630", transparency: 28 }, line: { type: "none" }, objectName: "lop phu" });
+  s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 8.6, h: 7.5, fill: { color: "082630", transparency: 15 }, line: { type: "none" }, objectName: "lop phu trai" });
+}
 function sec(title, subtitle) {
   section = title;
   pres.addSection({ title });
-  bgKey = { "1": "s1", "2": "s2", "3": "s3", "4": "s4", "5": "s5" }[title[0]] || "title";
+  bgKey = { "1": "s1", "2": "s2", "3": "s3", "4": "s4", "5": "s5", "6": "s6" }[title[0]] || "title";
+  S = SECT[bgKey];
   const s = pres.addSlide({ masterName: "Chuong", sectionTitle: title }); n++;
-  s.background = bg(bgKey, "dark");
-  s.addText(title, { placeholder: "title" });
+  s.background = { color: S.dark };
+  const px = 7.0;
+  s.addImage({ path: path.join(PHOTO, S.photo + ".jpg"), x: px, y: 0, w: W - px, h: 7.5, sizing: { type: "cover", w: W - px, h: 7.5 }, altText: "Ảnh minh họa chương" });
+  badge(s, S.icon, M, 1.25, 1.1, S.pri);
+  const num = title.split(".")[0];
+  s.addText(num, { x: M + 1.35, y: 1.1, w: 3, h: 1.4, fontSize: 72, bold: true, color: S.tint, fontFace: THEME.headFontFace, isTextBox: true, margin: 0, valign: "middle" });
+  s.addText(title.replace(/^\d+\.\s*/, ""), { placeholder: "title" });
   if (subtitle) s.addText(subtitle, { placeholder: "body" });
   return s;
 }
 function content(title) {
   const s = pres.addSlide({ masterName: "Noi dung", sectionTitle: section });
-  s.background = bg(bgKey, "light");
+  s.background = { color: S.tint };
+  badge(s, S.icon, W - M - 0.62, 0.5, 0.62);
   s.addText(title, { placeholder: "title" });
   n++;
   return s;
@@ -83,15 +148,20 @@ function box(s, x, y, w, h, fill, name) {
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill || C.background2 }, line: { type: "none" }, objectName: name || "khoi" });
 }
 function card(s, x, y, w, h, head, body, opt = {}) {
-  box(s, x, y, w, h, opt.fill, "the " + head);
+  box(s, x, y, w, h, opt.fill || "FFFFFF", "the " + head);
+  const ic = opt.icon === false ? null : (opt.icon || CARD_ICON[head]);
+  if (ic && h >= 1.3) {
+    badge(s, ic, x + 0.2, y + 0.2, 0.55);
+    x += 0.7; w -= 0.7;
+  }
   const runs = [];
-  if (opt.tag) runs.push({ text: opt.tag + "  ", options: { bold: true, color: opt.tagColor || C.accent1, fontSize: opt.headSize || 19 } });
+  if (opt.tag) runs.push({ text: opt.tag + "  ", options: { bold: true, color: opt.tagColor || S.pri, fontSize: opt.headSize || 19 } });
   runs.push({ text: head, options: { bold: true, color: C.text2, fontSize: opt.headSize || 19, breakLine: !!body } });
   if (body) runs.push({ text: body, options: { color: C.text1, fontSize: opt.bodySize || 16 } });
   s.addText(runs, { x: x + 0.2, y: y + 0.15, w: w - 0.4, h: h - 0.3, valign: opt.valign || "top", isTextBox: true, paraSpaceAfter: 4, margin: 0 });
 }
 function stat(s, x, y, w, big, label, color, size) {
-  s.addText(big, { x, y, w, h: 0.95, fontSize: size || 46, bold: true, color: color || C.accent1, fontFace: THEME.headFontFace, isTextBox: true, margin: 0, valign: "bottom" });
+  s.addText(big, { x, y, w, h: 0.95, fontSize: size || 46, bold: true, color: color || S.pri, fontFace: THEME.headFontFace, isTextBox: true, margin: 0, valign: "bottom" });
   s.addText(label, { x, y: y + 1.0, w, h: 0.8, fontSize: 15, color: C.text1, isTextBox: true, margin: 0, valign: "top" });
 }
 // Ô "Quyết định": nền hổ phách nhạt, nhãn đậm — motif lặp lại trên mọi slide có quyết định thiết kế
@@ -121,7 +191,7 @@ function flow(s, items, y, h, opt = {}) {
 function table(s, rows, x, y, w, colW, opt = {}) {
   s.addTable(rows.map((r, i) => r.map((c, j) => ({ text: c, options: {
     bold: i === 0 || (opt.boldCol === j), color: i === 0 ? HEX.lt1 : (opt.colColor && opt.colColor(i, j, c)) || HEX.dk1,
-    fill: { color: i === 0 ? HEX.dk2 : (opt.rowFill && opt.rowFill(i)) || (i % 2 ? HEX.lt2 : HEX.lt1) }, fontSize: opt.size || 15, valign: "middle",
+    fill: { color: i === 0 ? S.dark : (opt.rowFill && opt.rowFill(i)) || (i % 2 ? HEX.lt2 : HEX.lt1) }, fontSize: opt.size || 15, valign: "middle",
     fontFace: opt.mono === j && i > 0 ? "Consolas" : undefined, align: opt.align ? opt.align[j] : "left" } }))),
   { x, y, w, colW, rowH: opt.rowH || 0.5, border: { type: "solid", pt: 0.5, color: "D6E3E6" }, margin: [0.04, 0.12, 0.04, 0.12] });
 }
@@ -131,10 +201,11 @@ const AX = { catAxisLabelColor: HEX.dk1, valAxisLabelColor: HEX.accent4, catAxis
 
 // =====================================================================
 // MỞ ĐẦU
+async function buildAll() {
 section = "Mở đầu"; pres.addSection({ title: section });
 {
   const s = pres.addSlide({ masterName: "Toi", sectionTitle: section }); n++;
-  s.background = bg("title", "dark");
+  cover(s, "title");
   s.addText("Hiệu chỉnh dự báo mưa theo trạm bằng kiến trúc xử lý dòng", { placeholder: "title" });
   s.addText([
     { text: "Rainline · Báo cáo bài tập lớn môn Dữ liệu lớn (CO3137), lớp L01", options: { breakLine: true } },
@@ -152,9 +223,10 @@ section = "Mở đầu"; pres.addSection({ title: section });
   const cw = (CW - 0.6) / 3, ch = 2.35;
   parts.forEach((p, i) => {
     const x = M + (i % 3) * (cw + 0.3), y = TOP + 0.1 + Math.floor(i / 3) * (ch + 0.3);
-    box(s, x, y, cw, ch, C.background2, "muc " + p[0]);
-    s.addShape(pres.shapes.OVAL, { x: x + 0.25, y: y + 0.3, w: 0.75, h: 0.75, fill: { color: C.accent1 }, line: { type: "none" }, objectName: "so " + p[0] });
-    s.addText(p[0], { x: x + 0.25, y: y + 0.3, w: 0.75, h: 0.75, fontSize: 24, bold: true, color: C.background1, align: "center", valign: "middle", isTextBox: true, margin: 0 });
+    const T = SECT["s" + p[0]];
+    box(s, x, y, cw, ch, "FFFFFF", "muc " + p[0]);
+    badge(s, T.icon, x + 0.25, y + 0.3, 0.8, T.pri);
+    s.addText(p[0], { x: x + 1.2, y: y + 0.25, w: 1.2, h: 0.9, fontSize: 40, bold: true, color: T.pri, fontFace: THEME.headFontFace, valign: "middle", isTextBox: true, margin: 0 });
     s.addText([{ text: p[1], options: { bold: true, fontSize: 20, color: C.text2, breakLine: true } }, { text: p[2], options: { fontSize: 15, color: C.text1 } }],
       { x: x + 0.25, y: y + 1.2, w: cw - 0.5, h: 1.0, valign: "top", isTextBox: true, margin: 0 });
   });
@@ -170,7 +242,7 @@ sec("1. Bài toán và dữ liệu", "Mô hình thời tiết toàn cầu quá t
   stat(s, M + cw + 0.3, TOP, cw, "64 / 89", "trạm nhận cùng một giá trị dự báo từ một ô lưới IFS");
   stat(s, M + 2 * (cw + 0.3), TOP, cw, "56–88 %", "số ngày mô hình báo “mưa ≥ 1 mm”; thực tế chỉ 35,1 %", C.accent3);
   s.addChart(pres.charts.BAR, [{ name: "Số ô lưới", labels: ["IFS", "GFS", "GEM", "JMA", "AIFS"], values: [4, 7, 6, 3, 4] }], {
-    x: M, y: 3.55, w: 6.2, h: 3.3, barDir: "bar", showValue: true, dataLabelPosition: "outEnd", chartColors: [HEX.accent1],
+    x: M, y: 3.55, w: 6.2, h: 3.3, barDir: "bar", showValue: true, dataLabelPosition: "outEnd", chartColors: [S.pri],
     showLegend: false, showTitle: true, title: "Số ô lưới phủ 89 trạm", valAxisMinVal: 0, valAxisMaxVal: 8, valAxisHidden: true, ...AX,
   });
   card(s, M + 6.5, 3.6, CW - 6.5, 3.2, "Hệ quả",
@@ -278,7 +350,7 @@ sec("3. Tính đúng", "Kết quả không phụ thuộc thứ tự đến; khô
   s.addText("Viết chứng minh làm lộ một lỗi thật", { x: x2, y: TOP, w: w2, h: 0.5, fontSize: 19, bold: true, color: C.text2, isTextBox: true, margin: 0 });
   [["08:01", "giá trị 0", "đến trước"], ["08:03", "giá trị 0", "đến thứ hai; mã cũ không nâng ingest_time"], ["08:02", "giá trị 0,2", "đến muộn nhất"]].forEach((st, i) => {
     const y = TOP + 0.7 + i * 0.95;
-    s.addShape(pres.shapes.OVAL, { x: x2, y: y + 0.05, w: 0.6, h: 0.6, fill: { color: i === 2 ? C.accent2 : C.accent1 }, line: { type: "none" }, objectName: "buoc " + (i + 1) });
+    s.addShape(pres.shapes.OVAL, { x: x2, y: y + 0.05, w: 0.6, h: 0.6, fill: { color: i === 2 ? C.accent2 : S.pri }, line: { type: "none" }, objectName: "buoc " + (i + 1) });
     s.addText(String(i + 1), { x: x2, y: y + 0.05, w: 0.6, h: 0.6, fontSize: 16, bold: true, color: C.background1, align: "center", valign: "middle", isTextBox: true, margin: 0 });
     s.addText([{ text: st[0] + " · " + st[1], options: { bold: true, breakLine: true } }, { text: st[2], options: { color: C.accent4 } }],
       { x: x2 + 0.8, y, w: w2 - 0.8, h: 0.75, fontSize: 15, color: C.text1, isTextBox: true, margin: 0, valign: "middle" });
@@ -298,7 +370,7 @@ sec("3. Tính đúng", "Kết quả không phụ thuộc thứ tự đến; khô
 }
 {
   const s = content("Rò rỉ: không được dùng dự báo “chưa tồn tại”");
-  s.addText("issue_time = init_time + 12 giờ", { x: M, y: TOP, w: CW, h: 0.65, fontSize: 28, bold: true, color: C.accent1, fontFace: THEME.headFontFace, isTextBox: true, margin: 0 });
+  s.addText("issue_time = init_time + 12 giờ", { x: M, y: TOP, w: CW, h: 0.65, fontSize: 28, bold: true, color: S.pri, fontFace: THEME.headFontFace, isTextBox: true, margin: 0 });
   const y0 = TOP + 1.35, x0 = M + 0.4, x1 = W - M - 0.4, sc = (x1 - x0) / 13;
   s.addShape(pres.shapes.LINE, { x: x0, y: y0, w: x1 - x0, h: 0, line: { color: C.accent4, width: 2 }, objectName: "truc thoi gian" });
   [[0, "init: lần chạy bắt đầu", HEX.dk2], [6.0, "GFS công bố (6,0 h)", HEX.accent4], [7.7, "IFS (7,7 h)", HEX.accent4], [9.5, "JMA (9,5 h)", HEX.accent4], [12, "issue_time (12 h)", HEX.accent2]].forEach(([t, lab, col], i) => {
@@ -327,7 +399,7 @@ sec("3. Tính đúng", "Kết quả không phụ thuộc thứ tự đến; khô
 {
   const s = content("Hạn 6–7 bị giới hạn bởi dữ liệu, không phải mô hình");
   s.addChart(pres.charts.BAR, [{ name: "% (ngày, hạn) đủ 24 giờ", labels: ["1", "2", "3", "4", "5", "6", "7"], values: [100, 100, 100, 99, 99, 0, 0] }], {
-    x: M, y: TOP, w: 6.8, h: 4.3, barDir: "col", showValue: true, dataLabelPosition: "outEnd", chartColors: [HEX.accent1],
+    x: M, y: TOP, w: 6.8, h: 4.3, barDir: "col", showValue: true, dataLabelPosition: "outEnd", chartColors: [S.pri],
     showLegend: false, showTitle: true, title: "% (ngày, hạn) có đủ 24 giờ dự báo, theo hạn", valAxisMinVal: 0, valAxisMaxVal: 115, valAxisHidden: true, ...AX,
   });
   card(s, M + 7.1, TOP, CW - 7.1, 2.0, "Vì sao", "Với độ trễ 12 giờ, hạn 6 thiếu giờ cuối, hạn 7 vượt hẳn phạm vi Previous Runs.", { bodySize: 15 });
@@ -347,7 +419,7 @@ sec("3. Tính đúng", "Kết quả không phụ thuộc thứ tự đến; khô
     ["verify_model_versions", "Bản song song, 10/25 mm, hạn 6–7", "9 / 9"],
     ["verify_qc · verify_alerts", "Cờ QC, cảnh báo mưa lớn với SQL độc lập", "8 / 8 · 5 / 5"],
     ["Playwright (web)", "7 trang × 2 ngôn ngữ, admin, RSS", "26 / 26"],
-  ], M, TOP, 8.4, [2.9, 4.1, 1.4], { mono: 0, boldCol: 2, align: ["left", "left", "center"], colColor: (i, j) => j === 2 ? HEX.accent1 : null, size: 14 });
+  ], M, TOP, 8.4, [2.9, 4.1, 1.4], { mono: 0, boldCol: 2, align: ["left", "left", "center"], colColor: (i, j) => j === 2 ? S.pri : null, size: 14 });
   card(s, M + 8.7, TOP, CW - 8.7, 2.6, "Vì sao phải độc lập", "Nếu script kiểm dùng chung mã với phần được kiểm, một lỗi chung xuất hiện ở cả hai phía và phép so vẫn PASS.", { bodySize: 15 });
   stat(s, M + 8.7, TOP + 2.85, CW - 8.7, "73 613", "khóa giờ bị nhân đôi do tệp thừa — verify_gold đã bắt được", C.accent3);
   note(s, M, 6.15, CW, 0.7, "Giới hạn: chứng minh streaming khớp batch trên các khoảng ngày đã chạy; không phủ mọi thứ tự đến. Phần đó do Mệnh đề 1 đảm nhận.");
@@ -386,7 +458,7 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
   const s = content("Thông tin nằm ở mức đồng thuận của các mô hình");
   s.addChart(pres.charts.BAR, [{ name: "ROC AUC", labels: ["Persistence", "Trung bình 5 mô hình", "Khí hậu", "GEM (tốt nhất)", "Tỷ lệ mô hình ≥ 1 mm", "cal-v1-pooled"], values: [0.531, 0.595, 0.596, 0.625, 0.700, 0.759] }], {
     x: M, y: TOP, w: 7.2, h: 4.4, barDir: "bar", showValue: true, dataLabelFormatCode: "0.000", dataLabelPosition: "outEnd",
-    chartColors: [HEX.accent1], showLegend: false, showTitle: true, title: "ROC AUC (0,5 = đoán ngẫu nhiên)", valAxisMinVal: 0.5, valAxisMaxVal: 0.8, valAxisMajorUnit: 0.1, ...AX, catAxisLabelPos: "low",
+    chartColors: [S.pri], showLegend: false, showTitle: true, title: "ROC AUC (0,5 = đoán ngẫu nhiên)", valAxisMinVal: 0.5, valAxisMaxVal: 0.8, valAxisMajorUnit: 0.1, ...AX, catAxisLabelPos: "low",
   });
   const x2 = M + 7.5, w2 = W - M - x2;
   card(s, x2, TOP, w2, 2.0, "Hai lỗi khác nhau", "BSS âm sâu là lỗi hiệu chuẩn (báo mưa quá nhiều). AUC thấp là lỗi phân biệt (chung ô lưới).", { bodySize: 15 });
@@ -400,11 +472,11 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
   const cw = (CW - 0.4) / 2;
   s.addChart(pres.charts.BAR, [{ name: "BSS", labels: ["Hạn 1", "Hạn 2", "Hạn 3", "Hạn 4", "Hạn 5"], values: [0.212, 0.203, 0.180, 0.160, 0.146] }], {
     x: M, y: TOP, w: cw, h: 4.4, barDir: "col", showValue: true, dataLabelFormatCode: "0.000", dataLabelPosition: "outEnd",
-    chartColors: [HEX.accent1], showLegend: false, showTitle: true, title: "BSS theo hạn (ngày)", valAxisMinVal: 0, valAxisMaxVal: 0.3, valAxisMajorUnit: 0.1, ...AX,
+    chartColors: [S.pri], showLegend: false, showTitle: true, title: "BSS theo hạn (ngày)", valAxisMinVal: 0, valAxisMaxVal: 0.3, valAxisMajorUnit: 0.1, ...AX,
   });
   s.addChart(pres.charts.BAR, [{ name: "BSS", labels: ["Đông Bắc 12–3", "Giữa mùa 4–5", "Tây Nam 6–9", "Giữa mùa 10–11"], values: [0.274, 0.029, 0.200, 0.149] }], {
     x: M + cw + 0.4, y: TOP, w: cw, h: 4.4, barDir: "col", showValue: true, dataLabelFormatCode: "0.000", dataLabelPosition: "outEnd",
-    chartColors: [HEX.accent1], showLegend: false, showTitle: true, title: "BSS theo mùa gió", valAxisMinVal: 0, valAxisMaxVal: 0.3, valAxisMajorUnit: 0.1, ...AX,
+    chartColors: [S.pri], showLegend: false, showTitle: true, title: "BSS theo mùa gió", valAxisMinVal: 0, valAxisMaxVal: 0.3, valAxisMajorUnit: 0.1, ...AX,
   });
   card(s, M, 6.05, CW, 0.8, "Tháng 4–5: mưa dông đối lưu buổi chiều", "— loại mưa mà mô hình 9–25 km không phân giải được; mô hình thô ở mùa này có AUC chỉ ~0,53.", { headSize: 16, bodySize: 15, valign: "middle" });
   s.addNotes("Kỹ năng giảm đều theo hạn. Theo mùa, Đông Bắc cao nhất, giữa mùa 1 gần như không có kỹ năng. Mỗi mùa chỉ có một năm kiểm định nên so sánh giữa mùa mang tính tham khảo.");
@@ -426,7 +498,7 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
     { name: "Trực tuyến 25/10–24/11", labels: ["1", "2", "3", "4", "5"], values: [0.177, 0.186, 0.111, 0.133, 0.110] },
     { name: "Trực tuyến 25/11–08/12", labels: ["1", "2", "3", "4", "5"], values: [0.058, 0.085, 0.027, -0.022, -0.068] },
   ], {
-    x: M, y: TOP, w: 7.9, h: 4.35, chartColors: [HEX.accent4, HEX.accent1, HEX.accent3], lineSize: 3, lineDataSymbolSize: 8,
+    x: M, y: TOP, w: 7.9, h: 4.35, chartColors: [HEX.accent4, S.pri, HEX.accent3], lineSize: 3, lineDataSymbolSize: 8,
     showLegend: true, legendPos: "b", legendFontSize: 13, legendColor: HEX.dk1, showTitle: true, title: "BSS ≥ 1 mm theo hạn (ngày)",
     valAxisMinVal: -0.1, valAxisMaxVal: 0.25, valAxisMajorUnit: 0.05, valAxisLabelFormatCode: "0.00", ...AX,
   });
@@ -444,7 +516,7 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
     { name: "Mô hình thô", labels: ["Hạn 1", "Hạn 4"], values: [-0.73, -0.68] },
   ], {
     x: M, y: TOP, w: 7.4, h: 5.3, barDir: "col", barGrouping: "clustered", showValue: true, dataLabelFormatCode: "0.00", dataLabelPosition: "outEnd",
-    chartColors: [HEX.accent1, HEX.accent2, HEX.accent3], showLegend: true, legendPos: "b", legendFontSize: 13, legendColor: HEX.dk1,
+    chartColors: [S.pri, HEX.accent2, HEX.accent3], showLegend: true, legendPos: "b", legendFontSize: 13, legendColor: HEX.dk1,
     showTitle: true, title: "BSS ≥ 1 mm — NEA và hiệu chỉnh: 26/8–22/11 cùng khóa; mô hình thô: 25/10–08/12", valAxisMinVal: -1.4, valAxisMaxVal: 0.4, ...AX,
   });
   const x2 = M + 7.7, w2 = W - M - x2;
@@ -465,7 +537,7 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
     ["Hiệu chỉnh Platt theo mùa", "Không hơn Platt chung; 10 mm kém đi", "Không"],
     ["Huấn luyện lại tới 10/2026", "Hơn bản cũ ở cả 5 hạn (hạn 2: 0,151 so với 0,127)", "Đổi CURRENT"],
     ["Dự báo theo vùng", "BSS so với khí hậu vùng +0,29 / +0,23 / +0,11", "Triển khai"],
-  ], M, TOP, CW, [3.6, 6.3, CW - 9.9], { boldCol: 2, size: 15, colColor: (i, j, c) => j === 2 ? (c === "Không" ? HEX.accent4 : HEX.accent1) : null });
+  ], M, TOP, CW, [3.6, 6.3, CW - 9.9], { boldCol: 2, size: 15, colColor: (i, j, c) => j === 2 ? (c === "Không" ? HEX.accent4 : S.pri) : null });
   decision(s, M, 6.0, CW, 0.85, "Chỉ triển khai khi khoảng tin cậy (bootstrap theo khối) không chứa 0. Tín hiệu chính chỉ một chiều, dữ liệu ~20 tháng: mô hình linh hoạt hơn học thêm nhiễu.", "KTC ∌ 0");
   s.addNotes("Với analog, nhóm loại trừ khả năng lỗi do LSH: tập láng giềng trùng 91–93% với kNN chính xác mà vẫn kém. Nút thắt là thư viện quá nhỏ.");
 }
@@ -480,7 +552,7 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
   rows.forEach((r, i) => {
     const y = yA + i * 0.62 + 0.25, known = r[2] !== null, sig = known && r[2] > 0;
     s.addText(r[0], { x: M, y: y - 0.22, w: 2.45, h: 0.44, fontSize: 15, color: C.text1, isTextBox: true, margin: 0, valign: "middle" });
-    if (known) s.addShape(pres.shapes.LINE, { x: X(r[2]), y, w: X(r[3]) - X(r[2]), h: 0, line: { color: C.accent1, width: 4 }, objectName: "ktc " + r[0] });
+    if (known) s.addShape(pres.shapes.LINE, { x: X(r[2]), y, w: X(r[3]) - X(r[2]), h: 0, line: { color: S.pri, width: 4 }, objectName: "ktc " + r[0] });
     s.addShape(pres.shapes.OVAL, { x: X(r[1]) - 0.11, y: y - 0.11, w: 0.22, h: 0.22, fill: { color: sig ? C.text2 : C.accent4 }, line: { type: "none" }, objectName: "diem " + r[0] });
     const lab = (r[1] >= 0 ? "+" : "") + r[1].toFixed(3).replace(".", ",") + (known ? "" : "  (KTC chứa 0)");
     s.addText(lab, { x: (known ? X(r[3]) : X(r[1])) + 0.2, y: y - 0.2, w: 2.2, h: 0.4, fontSize: 13, color: known ? C.text1 : C.accent4, isTextBox: true, margin: 0, valign: "middle" });
@@ -489,8 +561,8 @@ sec("4. Mô hình và kết quả", "Hiệu chỉnh đơn giản, đánh giá ng
   [-0.01, 0, 0.02, 0.04, 0.06].forEach((v) => s.addText(v.toFixed(2).replace(".", ","), { x: X(v) - 0.4, y: yAx, w: 0.8, h: 0.3, fontSize: 11, color: C.accent4, align: "center", isTextBox: true, margin: 0 }));
   s.addText("ΔBSS và KTC 95 % (bootstrap theo tuần, 1 000 lần)", { x: x0, y: yAx + 0.3, w: x1 - x0, h: 0.3, fontSize: 12, color: C.accent4, align: "center", isTextBox: true, margin: 0 });
   const x2 = M + 9.6, w2 = W - M - x2;
-  card(s, x2, TOP, w2, 2.4, "Biến thêm", "Độ ẩm, điểm sương, lượng mây, áp suất (5 mô hình); CAPE (GFS, GEM).", { bodySize: 15 });
-  card(s, x2, TOP + 2.6, w2, 1.75, "Giao thức", "Cố định trước khi xem kết quả; holdout ≥ 04/2026 chỉ chạy một lần.", { bodySize: 15 });
+  card(s, x2, TOP, w2, 2.4, "Biến thêm", "Độ ẩm, điểm sương, lượng mây, áp suất (5 mô hình); CAPE (GFS, GEM).", { bodySize: 15, icon: false });
+  card(s, x2, TOP + 2.6, w2, 1.75, "Giao thức", "Cố định trước khi xem kết quả; holdout ≥ 04/2026 chỉ chạy một lần.", { bodySize: 15, icon: false });
   decision(s, M, 6.0, CW, 0.85, "Chưa đổi bản chính. Tải đủ 24 ô lưới, thêm vào luồng live, chạy SHADOW ≥ 3 tuần. 1 mm vẫn có ý nghĩa sau hiệu chỉnh Bonferroni.", "+0,038");
   s.addNotes("Thanh màu xanh là khoảng tin cậy không chứa 0. Ở 1 mm có ý nghĩa trên cả dev và holdout; 10 mm chỉ có ở holdout; 25 mm không có bằng chứng. Thí nghiệm mới dùng một ô lưới mỗi mô hình.");
 }
@@ -505,7 +577,7 @@ sec("5. Vận hành và web", "Chạy liên tục trên một server Linux 5,8 G
   stat(s, M + 2 * (cw + 0.3), TOP, cw, "365 MB", "RAM thường trực lúc rảnh; web thêm ~80 MB");
   stat(s, M + 3 * (cw + 0.3), TOP, cw, "≤ 95 s", "từ lúc NEA công bố đến Delta (chế độ thường trực)");
   s.addChart(pres.charts.BAR, [{ name: "RAM (MB)", labels: ["Kafka", "rf-alert", "Producer NEA", "Web", "Spark (rảnh)"], values: [270, 58, 37, 80, 0] }], {
-    x: M, y: 3.65, w: 6.6, h: 3.2, barDir: "bar", showValue: true, dataLabelPosition: "outEnd", chartColors: [HEX.accent1],
+    x: M, y: 3.65, w: 6.6, h: 3.2, barDir: "bar", showValue: true, dataLabelPosition: "outEnd", chartColors: [S.pri],
     showLegend: false, showTitle: true, title: "RAM lúc rảnh theo dịch vụ (MB)", valAxisMinVal: 0, valAxisMaxVal: 320, valAxisHidden: true, ...AX, catAxisLabelPos: "low",
   });
   card(s, M + 6.9, 3.7, CW - 6.9, 3.1, "Độ trễ: hai con số, hai chế độ", "Thường trực: NEA công bố → Delta ≤ 95 s; từ event time trung vị 421 s vì riêng NEA đã mất 386–446 s. Chu kỳ: thêm tối đa 15 phút cho dự báo; mưa hiện tại vẫn 30 s.", { bodySize: 15 });
@@ -532,7 +604,7 @@ sec("5. Vận hành và web", "Chạy liên tục trên một server Linux 5,8 G
 }
 
 // =====================================================================
-sec("6. Kết luận");
+sec("6. Kết luận", "Đã chứng minh đến đâu, học được gì, làm gì tiếp");
 {
   const s = content("Sáu luận điểm: đã chứng minh đến đâu");
   table(s, [
@@ -543,7 +615,7 @@ sec("6. Kết luận");
     ["L4", "Đúng trên khoảng đã kiểm", "13/13 và 10/10 PASS; sai số 0 hoặc ≤ 2,2e-16"],
     ["L5", "Đúng offline; trực tuyến yếu hơn", "0,180 offline; âm ở hạn 4–5 từ 25/11 do lệch hiệu chuẩn"],
     ["L6", "Đúng trong 17 ngày đo", "1 392 / 1 393 chu kỳ ok; tự phục hồi qua 2 sự cố"],
-  ], M, TOP, CW, [0.8, 4.0, CW - 4.8], { boldCol: 0, size: 15, rowH: 0.6, colColor: (i, j) => j === 0 ? HEX.accent1 : null, rowFill: (i) => i === 5 ? "FDF0DB" : null });
+  ], M, TOP, CW, [0.8, 4.0, CW - 4.8], { boldCol: 0, size: 15, rowH: 0.6, colColor: (i, j) => j === 0 ? S.pri : null, rowFill: (i) => i === 5 ? "FDF0DB" : null });
   s.addNotes("Mỗi luận điểm được nêu cùng điều kiện của nó. L5 là chỗ yếu nhất và được nói thẳng.");
 }
 {
@@ -556,7 +628,8 @@ sec("6. Kết luận");
 }
 {
   const s = pres.addSlide({ masterName: "Toi", sectionTitle: section }); n++;
-  s.background = bg("title", "dark");
+  cover(s, "end");
+  s.addText(CREDITS.join("  ·  "), { x: M, y: 6.75, w: CW, h: 0.5, fontSize: 10, color: "CFE3E8", isTextBox: true, margin: 0, valign: "bottom" });
   s.addText("Cảm ơn đã lắng nghe", { placeholder: "title" });
   s.addText([
     { text: "Rainline — mưa Singapore, nói bằng xác suất", options: { breakLine: true } },
@@ -566,7 +639,10 @@ sec("6. Kết luận");
   s.addNotes("Mời đặt câu hỏi.");
 }
 
+}
 (async () => {
+  await prepIcons(ALL_ICONS, ["FFFFFF"]);
+  buildAll();
   const file = path.join(OUT, "rainline_slides.pptx");
   await pres.writeFile({ fileName: file });
   await applyTheme(file, THEME);
