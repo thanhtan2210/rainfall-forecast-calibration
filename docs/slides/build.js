@@ -136,7 +136,7 @@ function sec(title, subtitle) {
 }
 function content(title) {
   const s = pres.addSlide({ masterName: "Noi dung", sectionTitle: section });
-  s.background = { color: S.tint };
+  s.background = { path: path.join(BGDIR, `bg_${bgKey}.png`) };
   badge(s, S.icon, W - M - 0.62, 0.5, 0.62);
   s.addText(title, { placeholder: "title" });
   n++;
@@ -643,7 +643,7 @@ sec("6. Kết luận", "Đã chứng minh đến đâu, học được gì, làm
 (async () => {
   await prepIcons(ALL_ICONS, ["FFFFFF"]);
   buildAll();
-  const file = path.join(OUT, "rainline_slides.pptx");
+  const file = path.join(OUT, process.env.DECK_NAME || "rainline_slides.pptx");
   await pres.writeFile({ fileName: file });
   await applyTheme(file, THEME);
   console.log("wrote", file, n, "slides");
