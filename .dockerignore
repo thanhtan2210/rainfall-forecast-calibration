@@ -7,3 +7,7 @@ models
 .env
 logs
 *.zip
+
+# sản phẩm nộp (báo cáo, slide) và mã nguồn dựng chúng: không cần trong image
+docs/report
+docs/slides
