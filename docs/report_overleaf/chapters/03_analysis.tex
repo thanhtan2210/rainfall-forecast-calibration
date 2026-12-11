@@ -217,7 +217,8 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
 đối nhưng chỉ thay đổi vài lần mỗi ngày. Chạy Spark thường trực để có độ trễ thấp cho cả hai sẽ tốn 1,6--1,9\,GB RAM liên tục
 (Mục~\ref{sec:chuky}).
 
-\begin{sidewaysfigure}[p]
+\begin{landscape}
+\begin{figure}[p]
 \centering
 \begin{adjustbox}{max width=\linewidth}
 \begin{tikzpicture}[x=1.3cm,y=1.5cm,
@@ -310,7 +311,8 @@ Tách hai đường là đánh đổi có chủ ý: mưa hiện tại cần tư�
 \end{adjustbox}
 \caption{Kiến trúc đang chạy trên server (Kappa + lakehouse; đường nhanh rf-alert và đường chậm qua chu kỳ Spark)}
 \label{fig:arch}
-\end{sidewaysfigure}
+\end{figure}
+\end{landscape}
 
 \paragraph{Topic Kafka.} Bảng~\ref{tab:topics} liệt kê các topic. Timestamp của message là giờ gửi, không phải event time:
 nếu đặt theo event time thì dữ liệu lịch sử phát lại sẽ bị broker xóa ngay vì đã quá thời hạn lưu.
