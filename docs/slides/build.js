@@ -7,6 +7,9 @@ const { applyTheme } = require(process.env.SKILL_DIR + "/scripts/apply_theme.js"
 const OUT = process.argv[2];
 const IMG = process.argv[3];
 const ARCH = path.join(__dirname, "arch.png");
+const BGDIR = path.join(__dirname, "backgrounds");
+const bg = (key, v) => ({ path: path.join(BGDIR, `bg_${key}_${v}.png`) });
+let bgKey = "title";
 
 const THEME = {
   name: "Rainline",
@@ -60,13 +63,16 @@ let n = 0, section = "";
 function sec(title, subtitle) {
   section = title;
   pres.addSection({ title });
+  bgKey = { "1": "s1", "2": "s2", "3": "s3", "4": "s4", "5": "s5" }[title[0]] || "title";
   const s = pres.addSlide({ masterName: "Chuong", sectionTitle: title }); n++;
+  s.background = bg(bgKey, "dark");
   s.addText(title, { placeholder: "title" });
   if (subtitle) s.addText(subtitle, { placeholder: "body" });
   return s;
 }
 function content(title) {
   const s = pres.addSlide({ masterName: "Noi dung", sectionTitle: section });
+  s.background = bg(bgKey, "light");
   s.addText(title, { placeholder: "title" });
   n++;
   return s;
@@ -128,6 +134,7 @@ const AX = { catAxisLabelColor: HEX.dk1, valAxisLabelColor: HEX.accent4, catAxis
 section = "Mở đầu"; pres.addSection({ title: section });
 {
   const s = pres.addSlide({ masterName: "Toi", sectionTitle: section }); n++;
+  s.background = bg("title", "dark");
   s.addText("Hiệu chỉnh dự báo mưa theo trạm bằng kiến trúc xử lý dòng", { placeholder: "title" });
   s.addText([
     { text: "Rainline · Báo cáo bài tập lớn môn Dữ liệu lớn (CO3137), lớp L01", options: { breakLine: true } },
@@ -549,6 +556,7 @@ sec("6. Kết luận");
 }
 {
   const s = pres.addSlide({ masterName: "Toi", sectionTitle: section }); n++;
+  s.background = bg("title", "dark");
   s.addText("Cảm ơn đã lắng nghe", { placeholder: "title" });
   s.addText([
     { text: "Rainline — mưa Singapore, nói bằng xác suất", options: { breakLine: true } },
