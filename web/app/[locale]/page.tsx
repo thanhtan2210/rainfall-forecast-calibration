@@ -46,9 +46,7 @@ export default async function VietnamHome({ params, searchParams }:
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
         <p className="text-ink-2">{t("subtitle")}</p>
         {latest && (
-          <p className="text-xs text-muted">
-            {t("issued", { day: dmy(latest.issue_date) })} · {latest.model_version}
-          </p>
+          <p className="text-sm text-ink-2">{t("issued", { day: dmy(latest.issue_date) })}</p>
         )}
       </div>
 
@@ -56,7 +54,7 @@ export default async function VietnamHome({ params, searchParams }:
         <>
           <div className="flex flex-wrap gap-4 text-sm">
             <div className="flex items-center gap-1">
-              <span className="text-muted">{t("lead")}</span>
+              <span className="text-ink-2">{t("lead")}</span>
               {LEADS.map((l) => (
                 <Link key={l} href={href(l, mm)} aria-current={l === lead ? "true" : undefined}
                   className={`rounded-md px-2 py-1 ${l === lead ? "bg-page font-medium text-ink" : "text-ink-2 hover:bg-page"}`}>
@@ -65,7 +63,7 @@ export default async function VietnamHome({ params, searchParams }:
               ))}
             </div>
             <div className="flex items-center gap-1">
-              <span className="text-muted">{t("threshold")}</span>
+              <span className="text-ink-2">{t("threshold")}</span>
               {MMS.map((m) => (
                 <Link key={m} href={href(lead, m)} aria-current={m === mm ? "true" : undefined}
                   className={`rounded-md px-2 py-1 ${m === mm ? "bg-page font-medium text-ink" : "text-ink-2 hover:bg-page"}`}>
@@ -90,7 +88,7 @@ export default async function VietnamHome({ params, searchParams }:
             <div className="space-y-3">
               <div className="card p-4">
                 <h2 className="font-medium">{t("byRegion")}</h2>
-                <table className="mt-2 w-full text-sm">
+                <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
                   <thead className="text-left text-muted">
                     <tr><th className="font-normal" /><th className="font-normal">{t("decision.rain")}</th>
                       <th className="font-normal">{t("decision.dry")}</th><th className="font-normal">{t("decision.uncertain")}</th></tr>
@@ -117,18 +115,18 @@ export default async function VietnamHome({ params, searchParams }:
 
           <section className="card overflow-x-auto p-4">
             <h2 className="font-medium">{t("stations")}</h2>
-            <table className="mt-2 w-full text-sm">
+            <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
               <thead className="text-left text-muted">
-                <tr><th className="font-normal">{t("station")}</th><th className="font-normal">{t("regionCol")}</th>
+                <tr><th className="font-normal">{t("station")}</th><th className="hidden font-normal sm:table-cell">{t("regionCol")}</th>
                   <th className="font-normal">{t("probCol")}</th><th className="font-normal">{t("decisionCol")}</th>
                   <th className="font-normal">{t("rawCol")}</th></tr>
               </thead>
               <tbody>
                 {sel.map((r) => (
                   <tr key={r.wmo} className="border-t border-line">
-                    <td className="py-1"><Link href={`/vn/station/${r.wmo}`} className="underline decoration-line underline-offset-2 hover:decoration-ink">{r.name}</Link></td><td>{t(`region.${r.region}`)}</td><td>{fmtPct(r.p, locale)}</td>
-                    <td className={r.decision === "uncertain" ? "text-muted" : ""}>{t(`decision.${r.decision}`)}</td>
-                    <td>{r.fcst_mean_mm != null ? `${fmtNum(r.fcst_mean_mm, locale)} mm` : "—"}</td>
+                    <td className="py-1"><Link href={`/vn/station/${r.wmo}`} className="text-accent hover:underline">{r.name}</Link></td><td className="hidden sm:table-cell">{t(`region.${r.region}`)}</td><td>{fmtPct(r.p, locale)}</td>
+                    <td className={`whitespace-nowrap ${r.decision === "uncertain" ? "text-ink-2" : ""}`}>{t(`decision.${r.decision}`)}</td>
+                    <td className="whitespace-nowrap">{r.fcst_mean_mm != null ? `${fmtNum(r.fcst_mean_mm, locale)} mm` : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -141,7 +139,7 @@ export default async function VietnamHome({ params, searchParams }:
         <h2 className="font-medium">{t("skillTitle")}</h2>
         <p className="text-sm text-ink-2">{t("skillNote")}</p>
         {skill.length === 0 ? <p className="mt-2 text-sm">{t("noScore")}</p> : (
-          <table className="mt-2 w-full text-sm">
+          <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
             <thead className="text-left text-muted">
               <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("lead")}</th>
                 <th className="font-normal">{t("nCol")}</th><th className="font-normal">{t("accAll")}</th>

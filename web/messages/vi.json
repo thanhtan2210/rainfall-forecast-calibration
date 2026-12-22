@@ -563,7 +563,7 @@
   "accDecided": "Đúng (có kết luận)",
   "coverage": "Độ phủ",
   "accRaw": "Mô hình thô",
-  "accBase": "Luôn đoán lớp đông",
+  "accBase": "Luôn đoán không mưa",
   "sources": "Nguồn: Ogimet (SYNOP), NOAA, Open-Meteo.",
   "toSingapore": "Xem Singapore →",
   "st": {
@@ -600,7 +600,10 @@
    "obsEmpty": "Không có trạm nào đo được ≥ 50 mm trong 30 ngày qua.",
    "level": "Mức",
    "heavy": "Mưa to",
-   "veryHeavy": "Mưa rất to"
+   "veryHeavy": "Mưa rất to",
+   "mapObs": "Không có cảnh báo; bản đồ: mưa to đo được 30 ngày qua",
+   "mapObsLegend": "Lượng lớn nhất mỗi trạm (mm/24 giờ)",
+   "mapProbLegend": "Xác suất mưa ≥ 10 mm"
   },
   "acc": {
    "title": "Chấm điểm model — Việt Nam",

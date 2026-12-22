@@ -563,7 +563,7 @@
   "accDecided": "Right (called)",
   "coverage": "Coverage",
   "accRaw": "Raw models",
-  "accBase": "Always majority",
+  "accBase": "Always \"no rain\"",
   "sources": "Sources: Ogimet (SYNOP), NOAA, Open-Meteo.",
   "toSingapore": "See Singapore →",
   "st": {
@@ -600,7 +600,10 @@
    "obsEmpty": "No station measured ≥ 50 mm in the last 30 days.",
    "level": "Level",
    "heavy": "Heavy",
-   "veryHeavy": "Very heavy"
+   "veryHeavy": "Very heavy",
+   "mapObs": "No active alert; map: heavy rain measured, last 30 days",
+   "mapObsLegend": "Largest amount per station (mm/24 h)",
+   "mapProbLegend": "Probability of ≥ 10 mm"
   },
   "acc": {
    "title": "Model scores — Vietnam",

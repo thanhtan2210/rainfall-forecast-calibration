@@ -25,7 +25,7 @@ export const vnForecast = (issue: string, version: string) =>
            f.model_version, f.p, f.decision, f.fcst_mean_mm
     FROM serving_vn.forecast f JOIN serving_vn.station s USING (wmo)
     WHERE f.issue_date = $1 AND f.model_version = $2
-    ORDER BY f.lead_d, f.threshold_mm, s.region, s.name`, [issue, version]);
+    ORDER BY f.lead_d, f.threshold_mm, array_position(ARRAY['bac', 'trung', 'nam'], s.region), s.name`, [issue, version]);
 
 /** Độ chính xác trên các ngày đã có số đo trong `days` ngày gần nhất: mọi ngày, ngày có kết luận kèm độ phủ,
  *  so với luôn đoán lớp đông (base) và mưa dự báo thô. */

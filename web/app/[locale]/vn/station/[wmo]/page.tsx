@@ -36,7 +36,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm"><Link href="/" className="text-ink-2 underline">{ts("back")}</Link></p>
+        <p className="text-sm"><Link href="/" className="text-accent hover:underline">{ts("back")}</Link></p>
         <h1 className="text-2xl font-semibold">{s.name}</h1>
         <p className="text-sm text-ink-2">
           {t(`region.${s.region}`)} · WMO {s.wmo} · {fmtNum(s.lat, locale, 2)}°N {fmtNum(s.lon, locale, 2)}°E
@@ -49,7 +49,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
         {!next.length ? <p className="mt-2 text-sm">{tc("noData")}</p> : (
           <>
             <p className="text-xs text-muted">{t("issued", { day: dmy(lastIssue) })}</p>
-            <table className="mt-2 w-full text-sm">
+            <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
               <thead className="text-left text-muted">
                 <tr><th className="font-normal">{ts("rainDay")}</th><th className="font-normal">{t("threshold")}</th>
                   <th className="font-normal">{t("probCol")}</th><th className="font-normal">{t("decisionCol")}</th>
@@ -86,7 +86,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
       <section className="card overflow-x-auto p-4">
         <h2 className="font-medium">{ts("pastTitle")}</h2>
         {!past.length ? <p className="mt-2 text-sm">{t("noScore")}</p> : (
-          <table className="mt-2 w-full text-sm">
+          <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
             <thead className="text-left text-muted">
               <tr><th className="font-normal">{ts("rainDay")}</th><th className="font-normal">{t("lead")}</th>
                 <th className="font-normal">{t("probCol")}</th><th className="font-normal">{t("decisionCol")}</th>
@@ -109,7 +109,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
       <section className="card overflow-x-auto p-4">
         <h2 className="font-medium">{ts("skillTitle")}</h2>
         {!skill.length ? <p className="mt-2 text-sm">{t("noScore")}</p> : (
-          <table className="mt-2 w-full text-sm">
+          <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
             <thead className="text-left text-muted">
               <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("lead")}</th>
                 <th className="font-normal">{t("nCol")}</th><th className="font-normal">{t("accAll")}</th>
