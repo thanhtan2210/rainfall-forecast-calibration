@@ -1,11 +1,11 @@
 {
  "meta": {
-  "title": "Rainline — Singapore rain, in probabilities",
+  "title": "Rainline — Vietnam rain forecasts, in probabilities",
   "short": "Rainline",
-  "description": "Measured rain at ~110 NEA stations, calibrated 7-day rain probability forecasts, and how reliable they are."
+  "description": "1–3 day rain probabilities for 33 Vietnamese weather stations, calibrated from several weather models, with heavy-rain alerts and openly scored accuracy. Singapore included."
  },
  "nav": {
-  "vietnam": "Vietnam",
+  "vietnam": "Forecast",
   "brand": "Rainline",
   "home": "Overview",
   "now": "Rain now",

@@ -1,11 +1,11 @@
 {
  "meta": {
-  "title": "Rainline — mưa Singapore, nói bằng xác suất",
+  "title": "Rainline — dự báo mưa Việt Nam, nói bằng xác suất",
   "short": "Rainline",
-  "description": "Mưa thực đo tại ~110 trạm NEA, dự báo xác suất mưa 7 ngày đã hiệu chỉnh và độ tin cậy của dự báo."
+  "description": "Xác suất mưa 1–3 ngày tới cho 33 trạm khí tượng Việt Nam, hiệu chỉnh từ nhiều mô hình thời tiết, kèm cảnh báo mưa lớn và độ chính xác được chấm công khai. Có thêm Singapore."
  },
  "nav": {
-  "vietnam": "Việt Nam",
+  "vietnam": "Dự báo",
   "brand": "Rainline",
   "home": "Tổng quan",
   "now": "Mưa hiện tại",
