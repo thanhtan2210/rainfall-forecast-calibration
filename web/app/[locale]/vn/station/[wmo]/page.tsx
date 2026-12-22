@@ -1,9 +1,10 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import Bars from "@/components/Bars";
+import ClimateTable from "@/components/ClimateTable";
 import { Link } from "@/i18n/navigation";
 import { fmtDay, fmtNum, fmtPct } from "@/lib/format";
-import { vnStation, vnStationForecasts, vnStationObs, vnStationSkill } from "@/lib/queries_vn";
+import { vnStation, vnStationClimate, vnStationForecasts, vnStationMonthToDate, vnStationObs, vnStationSkill } from "@/lib/queries_vn";
 
 export const revalidate = 900;
 
@@ -14,16 +15,49 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 /** Trang trạm Việt Nam: dự báo bản tin mới nhất, mưa đo 90 ngày, dự báo cũ so với số đo, độ chính xác riêng của trạm. */
-export default async function VnStationPage({ params }: { params: Promise<{ locale: string; wmo: string }> }) {
+export default async function VnStationPage({ params, searchParams }:
+  { params: Promise<{ locale: string; wmo: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { locale, wmo } = await params;
+  const tab = (await searchParams).tab === "climate" ? "climate" : "forecast";
   setRequestLocale(locale);
   if (!/^\d{5}$/.test(wmo)) notFound();
   const s = await vnStation(wmo);
   if (!s) notFound();
-  const [obs, fc, skill] = await Promise.all([vnStationObs(wmo, 90), vnStationForecasts(wmo, 30), vnStationSkill(wmo)]);
   const t = await getTranslations("vn");
   const ts = await getTranslations("vn.st");
   const tc = await getTranslations("common");
+  const tcl = await getTranslations("climate");
+  const tcsv = await getTranslations("csv");
+  const pill = (on: boolean) => `rounded-md px-3 py-1 ${on ? "bg-page font-medium text-ink" : "text-ink-2 hover:bg-page"}`;
+  const header = (
+    <div className="space-y-2">
+      <p className="text-sm"><Link href="/vn/forecast" className="text-accent hover:underline">{ts("back")}</Link></p>
+      <h1 className="text-2xl font-semibold">{s.name}</h1>
+      <p className="text-sm text-ink-2">
+        {t(`region.${s.region}`)} · WMO {s.wmo} · {fmtNum(s.lat, locale, 2)}°N {fmtNum(s.lon, locale, 2)}°E
+        {s.elev_m != null && ` · ${ts("elev", { m: Math.round(s.elev_m) })}`}
+      </p>
+      <div className="flex gap-1 text-sm">
+        <Link href={`/vn/station/${wmo}`} className={pill(tab === "forecast")}>{ts("tabForecast")}</Link>
+        <Link href={{ pathname: `/vn/station/${wmo}`, query: { tab: "climate" } }} className={pill(tab === "climate")}>{tcl("title")}</Link>
+      </div>
+    </div>
+  );
+  if (tab === "climate") {
+    const [clim, mtd] = await Promise.all([vnStationClimate(wmo), vnStationMonthToDate(wmo)]);
+    return (
+      <div className="space-y-4">
+        {header}
+        <section className="card p-4">
+          <h2 className="mb-2 font-medium">{tcl("title")}</h2>
+          {clim.length ? <ClimateTable rows={clim} mtd={mtd} /> : <p className="text-ink-2">{tc("noData")}</p>}
+          <p className="mt-2 text-xs text-ink-2">{ts("climNote")}</p>
+        </section>
+        <a download href={`/api/csv/vn?type=daily&station=${wmo}`} className="text-sm text-accent hover:underline">{tcsv("daily")} (CSV)</a>
+      </div>
+    );
+  }
+  const [obs, fc, skill] = await Promise.all([vnStationObs(wmo, 90), vnStationForecasts(wmo, 30), vnStationSkill(wmo)]);
   const dmy = (d: string) => fmtDay(d, locale, { weekday: "short", day: "numeric", month: "numeric" });
   const lastIssue = fc.reduce((m, r) => (r.issue_date > m ? r.issue_date : m), "");
   const next = fc.filter((r) => r.issue_date === lastIssue).sort((a, b) => a.lead_d - b.lead_d || a.threshold_mm - b.threshold_mm);
@@ -35,14 +69,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
 
   return (
     <div className="space-y-4">
-      <div>
-        <p className="text-sm"><Link href="/" className="text-accent hover:underline">{ts("back")}</Link></p>
-        <h1 className="text-2xl font-semibold">{s.name}</h1>
-        <p className="text-sm text-ink-2">
-          {t(`region.${s.region}`)} · WMO {s.wmo} · {fmtNum(s.lat, locale, 2)}°N {fmtNum(s.lon, locale, 2)}°E
-          {s.elev_m != null && ` · ${ts("elev", { m: Math.round(s.elev_m) })}`}
-        </p>
-      </div>
+      {header}
 
       <section className="card overflow-x-auto p-4">
         <h2 className="font-medium">{ts("next")}</h2>
@@ -129,6 +156,7 @@ export default async function VnStationPage({ params }: { params: Promise<{ loca
         )}
         <p className="mt-1 text-xs text-muted">{ts("skillNote")}</p>
       </section>
+      <a download href={`/api/csv/vn?type=daily&station=${wmo}`} className="text-sm text-accent hover:underline">{tcsv("daily")} (CSV)</a>
     </div>
   );
 }
