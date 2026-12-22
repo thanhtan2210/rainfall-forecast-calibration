@@ -78,7 +78,7 @@ export default async function VietnamHome({ params, searchParams }:
           <section className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-2 lg:col-span-2">
               {day && <h2 className="font-medium">{t("rainDay", { day: dmy(day), mm })}</h2>}
-              <RainMap view={VN_VIEW} height={520} linkStations={false} breaks={PROB_BREAKS}
+              <RainMap view={VN_VIEW} height={520} stationPath="/vn/station/" breaks={PROB_BREAKS}
                 points={sel.map((r) => ({
                   id: r.wmo, name: r.name, lat: r.lat, lon: r.lon, v: r.p, muted: r.decision === "uncertain",
                   label: `${t("prob", { p: fmtPct(r.p, locale) })} · ${t(`decision.${r.decision}`)}`
@@ -126,7 +126,7 @@ export default async function VietnamHome({ params, searchParams }:
               <tbody>
                 {sel.map((r) => (
                   <tr key={r.wmo} className="border-t border-line">
-                    <td className="py-1">{r.name}</td><td>{t(`region.${r.region}`)}</td><td>{fmtPct(r.p, locale)}</td>
+                    <td className="py-1"><Link href={`/vn/station/${r.wmo}`} className="underline decoration-line underline-offset-2 hover:decoration-ink">{r.name}</Link></td><td>{t(`region.${r.region}`)}</td><td>{fmtPct(r.p, locale)}</td>
                     <td className={r.decision === "uncertain" ? "text-muted" : ""}>{t(`decision.${r.decision}`)}</td>
                     <td>{r.fcst_mean_mm != null ? `${fmtNum(r.fcst_mean_mm, locale)} mm` : "—"}</td>
                   </tr>

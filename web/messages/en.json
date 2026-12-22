@@ -15,7 +15,9 @@
   "accuracy": "Accuracy",
   "blog": "Posts",
   "tagline": "Vietnam and Singapore rain, in probabilities",
-  "sgGroup": "Singapore"
+  "sgGroup": "Singapore",
+  "vnAlerts": "Alerts",
+  "vnAccuracy": "Scores"
  },
  "footer": {
   "text": "Vietnam data: SYNOP reports via Ogimet, station list from NOAA ISD/GHCNh, weather models via Open-Meteo; a rain day runs 19:00 the previous day → 19:00 (Vietnam time). Singapore data: NEA (data.gov.sg), Singapore time (SGT, UTC+8). Forecasts are statistically calibrated against station data; for reference only, not a substitute for official forecasts and warnings."
@@ -563,6 +565,67 @@
   "accRaw": "Raw models",
   "accBase": "Always majority",
   "sources": "Sources: Ogimet (SYNOP), NOAA, Open-Meteo.",
-  "toSingapore": "See Singapore →"
+  "toSingapore": "See Singapore →",
+  "st": {
+   "title": "{name} station",
+   "back": "← Vietnam map",
+   "elev": "{m} m elevation",
+   "next": "Latest forecast",
+   "rainDay": "Rain day",
+   "obsTitle": "Measured rain, last 90 days",
+   "obsSummary": "Total {total} mm; {wet}/{n} days with ≥ 1 mm; wettest {max} mm ({day}).",
+   "noObs": "No measurements yet.",
+   "obsNote": "Each bar is a rain day from 19:00 the day before to 19:00 (Vietnam time), from the station SYNOP report. A gap means no report, not 0 mm.",
+   "pastTitle": "Past forecasts vs measured (≥ 1 mm)",
+   "measured": "Measured",
+   "result": "Right?",
+   "skillTitle": "Station accuracy",
+   "skillNote": "All scored forecasts for this station only; few days means wide error."
+  },
+  "al": {
+   "title": "Heavy rain alerts — Vietnam",
+   "subtitle": "Stations forecast to get ≥ 10 mm with a \"rain\" call, and heavy rain measured at stations.",
+   "activeTitle": "Active (latest forecast)",
+   "none": "No forecast yet.",
+   "noneActive": "The {day} forecast has no station alerted for ≥ 10 mm.",
+   "rule": "An alert is a \"rain\" call at the ≥ 10 mm threshold (probability past the region's conclusion cut). Map colour is the probability.",
+   "histTitle": "Alerts, last 30 days",
+   "histSummary": "{n} alerts scored, {hits} had ≥ 10 mm ({pct}).",
+   "histEmpty": "No alert scored yet.",
+   "day": "Rain day",
+   "measured": "Measured",
+   "pending": "not measured yet",
+   "obsTitle": "Heavy rain measured, last 30 days",
+   "obsNote": "Heavy ≥ 50 mm, very heavy ≥ 100 mm in 24 hours (19:00 → 19:00).",
+   "obsEmpty": "No station measured ≥ 50 mm in the last 30 days.",
+   "level": "Level",
+   "heavy": "Heavy",
+   "veryHeavy": "Very heavy"
+  },
+  "acc": {
+   "title": "Model scores — Vietnam",
+   "subtitle": "Final test on a period the model never saw, cross-validation at training, and live scoring of issued forecasts.",
+   "trainEnd": "trained to {day}",
+   "holdoutFrom": "final test from {day}",
+   "rows": "{n} rows",
+   "noModel": "No model scores yet.",
+   "holdoutTitle": "Final test (scored once)",
+   "holdoutNote": "This period was not used for training or tuning. All stations, all days.",
+   "blend": "Model (all days)",
+   "ci": "95% interval",
+   "recall": "Rain days caught",
+   "legend": "Bold: ≥ 90%. \"With a call\" counts only days the model did not say \"uncertain\"; coverage is the share of such days. Week-block bootstrap interval.",
+   "regionTitle": "By region",
+   "lead1Only": "1 day ahead.",
+   "monthTitle": "By month",
+   "month": "Month",
+   "monthN": "Month {n}",
+   "month1mm": "≥ 1 mm, 1 day ahead.",
+   "cvTitle": "Cross-validation at training",
+   "cvNote": "5 time blocks with 5-day gaps; each region's conclusion cut is set here to reach 92% with a call.",
+   "cut": "Cut {region}",
+   "liveTitle": "Live scoring",
+   "liveNote": "Forecasts shown on the site, scored once stations report."
+  }
  }
 }

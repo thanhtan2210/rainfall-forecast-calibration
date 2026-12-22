@@ -72,3 +72,12 @@ CREATE TABLE IF NOT EXISTS serving_vn.run (
 );
 
 GRANT SELECT ON ALL TABLES IN SCHEMA serving_vn TO rf_reader;
+
+-- Model đang/đã dùng: meta.json (ngưỡng kết luận, kết quả CV) và holdout.json (kiểm tra cuối) cho trang chấm điểm web.
+CREATE TABLE IF NOT EXISTS serving_vn.model (
+    version    text PRIMARY KEY,
+    meta       jsonb NOT NULL,
+    holdout    jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON serving_vn.model TO rf_reader;

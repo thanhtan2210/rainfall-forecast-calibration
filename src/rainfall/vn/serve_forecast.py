@@ -6,7 +6,8 @@
      data/vn/silver/synop.parquet; bản Delta thắng khi trùng (trạm, giờ).
   3. Áp model CURRENT (models/vn-v1) → serving_vn.forecast: xác suất, kết luận rain / dry / uncertain theo ngưỡng
      của miền. Chạy lại cùng I ghi đè (ON CONFLICT), không tạo dòng trùng.
-  4. Chấm mọi dự báo đã có số đo mà chưa chấm (→ serving_vn.score); cập nhật serving_vn.obs_daily 60 ngày gần nhất.
+  4. Chấm mọi dự báo đã có số đo mà chưa chấm (→ serving_vn.score); cập nhật serving_vn.obs_daily 365 ngày gần nhất.
+  5. Ghi serving_vn.model: meta và kết quả kiểm tra cuối (holdout.json) của model đang dùng, cho trang chấm điểm.
 
 Chỉ dùng thông tin có trước 12Z ngày I: previous_day{k} cho 16 giờ đầu, previous_day{k+1} cho 8 giờ cuối, số đo ≤ 12Z.
 Cron trên server: 13:30 UTC hằng ngày (sau khi trạm báo 12Z ~30–60 phút).
@@ -47,6 +48,7 @@ LIVE = VN_DATA / "live"
 DELTA_SILVER = DATA / "delta" / "vn" / "silver" / "synop"
 GROUPS = {"precipitation": (["precipitation"], MODELS), EXTRA_GROUP: (list(EXTRA), EXTRA_MODELS)}
 SCORE_LOOKBACK_D = 60
+OBS_KEEP_D = 365                                   # số đo ngày lên Postgres (trang trạm, cảnh báo)
 
 UPSERT_FC = """
 INSERT INTO serving_vn.forecast (issue_date, wmo, target_day, lead_d, threshold_mm, model_version, p, p_lr, p_gb,
@@ -61,6 +63,10 @@ UPSERT_OBS = """
 INSERT INTO serving_vn.obs_daily (wmo, day, rain_mm) VALUES (%s, %s, %s)
 ON CONFLICT (wmo, day) DO UPDATE SET rain_mm = EXCLUDED.rain_mm, updated_at = now()
 WHERE serving_vn.obs_daily.rain_mm IS DISTINCT FROM EXCLUDED.rain_mm
+"""
+UPSERT_MODEL = """
+INSERT INTO serving_vn.model (version, meta, holdout) VALUES (%s, %s, %s)
+ON CONFLICT (version) DO UPDATE SET meta = EXCLUDED.meta, holdout = EXCLUDED.holdout, updated_at = now()
 """
 UPSERT_ST = """
 INSERT INTO serving_vn.station (wmo, name, lat, lon, elev_m, region) VALUES (%s, %s, %s, %s, %s, %s)
@@ -186,11 +192,14 @@ def main() -> int:
         raise SystemExit("LỖI: thiếu RF_PG_DSN")
     import psycopg
     since = issue - timedelta(days=SCORE_LOOKBACK_D)
-    obs_rows = [(w, day, mm) for w, days in lab.items() for day, mm in days.items() if day >= since]
+    keep = issue - timedelta(days=OBS_KEEP_D)
+    obs_rows = [(w, day, mm) for w, days in lab.items() for day, mm in days.items() if day >= keep]
+    hold = mdir / "holdout.json"
     with psycopg.connect(a.dsn) as conn, conn.cursor() as cur:
         cur.executemany(UPSERT_ST, [(s["wmo"], s["name"], s["lat"], s["lon"], s["elev_m"], s["region"])
                                     for s in stations()])
         cur.executemany(UPSERT_OBS, obs_rows)
+        cur.execute(UPSERT_MODEL, (version, json.dumps(meta), hold.read_text(encoding="utf-8") if hold.exists() else None))
         cur.executemany(UPSERT_FC, out)
         cur.execute(SCORE, (since,))
         scored = cur.rowcount

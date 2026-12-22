@@ -15,7 +15,9 @@
   "accuracy": "Độ tin cậy",
   "blog": "Bài viết",
   "tagline": "Mưa Việt Nam và Singapore, nói bằng xác suất",
-  "sgGroup": "Singapore"
+  "sgGroup": "Singapore",
+  "vnAlerts": "Cảnh báo",
+  "vnAccuracy": "Chấm điểm"
  },
  "footer": {
   "text": "Dữ liệu Việt Nam: bản tin SYNOP qua Ogimet, danh mục trạm NOAA ISD/GHCNh, mô hình thời tiết qua Open-Meteo; ngày mưa tính 19:00 hôm trước → 19:00 (giờ Việt Nam). Dữ liệu Singapore: NEA (data.gov.sg), giờ Singapore (SGT, UTC+8). Dự báo hiệu chỉnh bằng thống kê từ dữ liệu trạm; mang tính tham khảo, không thay thế dự báo và cảnh báo chính thức."
@@ -563,6 +565,67 @@
   "accRaw": "Mô hình thô",
   "accBase": "Luôn đoán lớp đông",
   "sources": "Nguồn: Ogimet (SYNOP), NOAA, Open-Meteo.",
-  "toSingapore": "Xem Singapore →"
+  "toSingapore": "Xem Singapore →",
+  "st": {
+   "title": "Trạm {name}",
+   "back": "← Bản đồ Việt Nam",
+   "elev": "cao {m} m",
+   "next": "Dự báo bản tin mới nhất",
+   "rainDay": "Ngày mưa",
+   "obsTitle": "Mưa đo được 90 ngày qua",
+   "obsSummary": "Tổng {total} mm; {wet}/{n} ngày có mưa ≥ 1 mm; nhiều nhất {max} mm ({day}).",
+   "noObs": "Chưa có số đo của trạm.",
+   "obsNote": "Mỗi cột là một ngày mưa 19:00 hôm trước → 19:00 ngày đó (giờ Việt Nam), theo bản tin SYNOP của trạm. Ngày trống = trạm không báo, không phải 0 mm.",
+   "pastTitle": "Dự báo cũ so với số đo (≥ 1 mm)",
+   "measured": "Đo được",
+   "result": "Đúng?",
+   "skillTitle": "Độ chính xác của trạm",
+   "skillNote": "Tính trên mọi dự báo đã có số đo của riêng trạm này; số ngày còn ít thì sai số lớn."
+  },
+  "al": {
+   "title": "Cảnh báo mưa lớn — Việt Nam",
+   "subtitle": "Trạm có dự báo mưa ≥ 10 mm với kết luận \"mưa\", và mưa to đo được ở trạm.",
+   "activeTitle": "Đang cảnh báo (bản tin mới nhất)",
+   "none": "Chưa có bản tin.",
+   "noneActive": "Bản tin {day} không có trạm nào được cảnh báo mưa ≥ 10 mm.",
+   "rule": "Cảnh báo khi model kết luận \"mưa\" ở ngưỡng ≥ 10 mm (xác suất vượt ngưỡng kết luận của miền). Màu trên bản đồ là xác suất.",
+   "histTitle": "Cảnh báo 30 ngày qua",
+   "histSummary": "{n} cảnh báo đã có số đo, {hits} lần mưa thật ≥ 10 mm ({pct}).",
+   "histEmpty": "Chưa có cảnh báo nào được chấm.",
+   "day": "Ngày mưa",
+   "measured": "Đo được",
+   "pending": "chưa có số đo",
+   "obsTitle": "Mưa to đo được 30 ngày qua",
+   "obsNote": "Mưa to ≥ 50 mm, mưa rất to ≥ 100 mm trong 24 giờ (19:00 → 19:00).",
+   "obsEmpty": "Không có trạm nào đo được ≥ 50 mm trong 30 ngày qua.",
+   "level": "Mức",
+   "heavy": "Mưa to",
+   "veryHeavy": "Mưa rất to"
+  },
+  "acc": {
+   "title": "Chấm điểm model — Việt Nam",
+   "subtitle": "Kiểm tra cuối trên giai đoạn model chưa từng thấy, kiểm tra chéo lúc train, và chấm trực tiếp các dự báo đã phát.",
+   "trainEnd": "train đến {day}",
+   "holdoutFrom": "kiểm tra cuối từ {day}",
+   "rows": "{n} dòng",
+   "noModel": "Chưa có kết quả chấm điểm của model.",
+   "holdoutTitle": "Kiểm tra cuối (chấm một lần)",
+   "holdoutNote": "Giai đoạn này không dùng để train hay chọn tham số. Mọi trạm, mọi ngày.",
+   "blend": "Model (mọi ngày)",
+   "ci": "Khoảng tin cậy 95%",
+   "recall": "Bắt được ngày mưa",
+   "legend": "In đậm: đạt ≥ 90%. \"Khi có kết luận\" chỉ tính ngày model không trả lời \"chưa chắc chắn\"; độ phủ là tỷ lệ ngày đó. Khoảng tin cậy bootstrap theo tuần.",
+   "regionTitle": "Theo miền",
+   "lead1Only": "Hạn trước 1 ngày.",
+   "monthTitle": "Theo tháng",
+   "month": "Tháng",
+   "monthN": "Tháng {n}",
+   "month1mm": "≥ 1 mm, trước 1 ngày.",
+   "cvTitle": "Kiểm tra chéo lúc train",
+   "cvNote": "5 khối thời gian, cách nhau 5 ngày; ngưỡng kết luận của từng miền chọn ở đây để đạt 92% khi có kết luận.",
+   "cut": "Ngưỡng {region}",
+   "liveTitle": "Chấm trực tiếp",
+   "liveNote": "Dự báo đã phát trên web, chấm khi trạm báo số đo."
+  }
  }
 }

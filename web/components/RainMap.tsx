@@ -31,9 +31,9 @@ export type MapView = { center: [number, number]; zoom: number; minZoom: number;
 export const SG_VIEW: MapView = { center: [103.82, 1.355], zoom: 10.2, minZoom: 9, maxZoom: 15 };
 export const VN_VIEW: MapView = { center: [106.5, 15.8], zoom: 4.6, minZoom: 4, maxZoom: 11 };
 
-/** Bản đồ chấm trạm, tô màu theo thang xanh 7 bậc (breaks); bấm vào trạm → trang chi tiết trạm (nếu linkStations). */
-export default function RainMap({ points, breaks, height = 460, linkStations = true, view = SG_VIEW }:
-  { points: MapPoint[]; breaks: number[]; height?: number; linkStations?: boolean; view?: MapView }) {
+/** Bản đồ chấm trạm, tô màu theo thang xanh 7 bậc (breaks); bấm vào trạm → trang chi tiết trạm (nếu linkStations; đường dẫn = stationPath + id). */
+export default function RainMap({ points, breaks, height = 460, linkStations = true, view = SG_VIEW, stationPath = "/station/" }:
+  { points: MapPoint[]; breaks: number[]; height?: number; linkStations?: boolean; view?: MapView; stationPath?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const router = useRouter();
@@ -78,7 +78,7 @@ export default function RainMap({ points, breaks, height = 460, linkStations = t
       m.on("mouseleave", "st", () => { m.getCanvas().style.cursor = ""; popup.remove(); });
       if (linkStations) m.on("click", "st", (e) => {
         const id = e.features?.[0]?.properties?.id;
-        if (id) router.push(`/station/${id}`);
+        if (id) router.push(`${stationPath}${id}`);
       });
     });
     return () => { m.remove(); map.current = null; };

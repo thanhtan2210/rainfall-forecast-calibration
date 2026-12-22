@@ -1,8 +1,8 @@
 /** Mở mọi trang ở cả hai ngôn ngữ: HTTP 200, không lỗi console, bản đồ dựng xong; /admin cần mật khẩu. */
 import { expect, test } from "@playwright/test";
 
-const PUBLIC = ["", "/singapore", "?lead=2&mm=5", "/now", "/forecast", "/alerts", "/history", "/accuracy", "/station/S06", "/station/S06?tab=climate", "/blog", "/blog?kind=outlook", "/blog/month-2026-10", "/blog/heavy-rain-2026-11-06"];
-const MAPS = new Set(["", "/singapore", "?lead=2&mm=5", "/now", "/forecast", "/alerts", "/history", "/blog/heavy-rain-2026-11-06"]);
+const PUBLIC = ["", "/singapore", "?lead=2&mm=5", "/vn/alerts", "/vn/accuracy", "/vn/station/48802", "/now", "/forecast", "/alerts", "/history", "/accuracy", "/station/S06", "/station/S06?tab=climate", "/blog", "/blog?kind=outlook", "/blog/month-2026-10", "/blog/heavy-rain-2026-11-06"];
+const MAPS = new Set(["", "/singapore", "?lead=2&mm=5", "/vn/alerts", "/now", "/forecast", "/alerts", "/history", "/blog/heavy-rain-2026-11-06"]);
 const ADMIN = ["/admin", "/admin/ops", "/admin/models", "/admin/data", "/admin/posts", "/admin/posts/new"];
 
 for (const locale of ["vi", "en"]) {
