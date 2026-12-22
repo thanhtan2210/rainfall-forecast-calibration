@@ -26,9 +26,14 @@ function toGeoJSON(points: MapPoint[]): GeoJSON.FeatureCollection {
   };
 }
 
-/** Bản đồ chấm trạm, tô màu theo thang xanh 7 bậc (breaks); bấm vào trạm → trang chi tiết trạm. */
-export default function RainMap({ points, breaks, height = 460, linkStations = true }:
-  { points: MapPoint[]; breaks: number[]; height?: number; linkStations?: boolean }) {
+/** Khung nhìn bản đồ; mặc định Singapore. */
+export type MapView = { center: [number, number]; zoom: number; minZoom: number; maxZoom: number };
+export const SG_VIEW: MapView = { center: [103.82, 1.355], zoom: 10.2, minZoom: 9, maxZoom: 15 };
+export const VN_VIEW: MapView = { center: [106.5, 15.8], zoom: 4.6, minZoom: 4, maxZoom: 11 };
+
+/** Bản đồ chấm trạm, tô màu theo thang xanh 7 bậc (breaks); bấm vào trạm → trang chi tiết trạm (nếu linkStations). */
+export default function RainMap({ points, breaks, height = 460, linkStations = true, view = SG_VIEW }:
+  { points: MapPoint[]; breaks: number[]; height?: number; linkStations?: boolean; view?: MapView }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const router = useRouter();
@@ -38,7 +43,7 @@ export default function RainMap({ points, breaks, height = 460, linkStations = t
     // worker của MapLibre 6 (ESM): webpack không tự đóng gói được → file copy vào public/ lúc build (npm run copyworker)
     maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
     const m = new maplibregl.Map({
-      container: el.current, style: STYLE, center: [103.82, 1.355], zoom: 10.2, minZoom: 9, maxZoom: 15,
+      container: el.current, style: STYLE, center: view.center, zoom: view.zoom, minZoom: view.minZoom, maxZoom: view.maxZoom,
       attributionControl: { compact: true }, cooperativeGestures: false,
     });
     map.current = m;
@@ -56,7 +61,7 @@ export default function RainMap({ points, breaks, height = 460, linkStations = t
       m.addLayer({
         id: "st", type: "circle", source: "st",
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 12, 9, 15, 13],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 5, 9, 6, 12, 9, 15, 13],
           "circle-color": ["case", ["<", ["get", "v"], 0], "#c3c2b7", ["step", ["get", "v"], SEQ_HEX[0], ...steps]],
           "circle-stroke-width": 2, "circle-stroke-color": "#fcfcfb",
           "circle-opacity": ["case", ["==", ["get", "muted"], 1], 0.45, 1],

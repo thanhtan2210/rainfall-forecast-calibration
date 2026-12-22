@@ -5,6 +5,7 @@
   "description": "Measured rain at ~110 NEA stations, calibrated 7-day rain probability forecasts, and how reliable they are."
  },
  "nav": {
+  "vietnam": "Vietnam",
   "brand": "Rainline",
   "home": "Overview",
   "now": "Rain now",
@@ -13,10 +14,11 @@
   "history": "History",
   "accuracy": "Accuracy",
   "blog": "Posts",
-  "tagline": "Singapore rain, in probabilities"
+  "tagline": "Vietnam and Singapore rain, in probabilities",
+  "sgGroup": "Singapore"
  },
  "footer": {
-  "text": "Data: NEA (data.gov.sg), weather models via Open-Meteo. Forecasts are statistically calibrated against station data; for reference only, not a substitute for official NEA warnings. Times shown in Singapore time (SGT, UTC+8)."
+  "text": "Vietnam data: SYNOP reports via Ogimet, station list from NOAA ISD/GHCNh, weather models via Open-Meteo; a rain day runs 19:00 the previous day → 19:00 (Vietnam time). Singapore data: NEA (data.gov.sg), Singapore time (SGT, UTC+8). Forecasts are statistically calibrated against station data; for reference only, not a substitute for official forecasts and warnings."
  },
  "common": {
   "mm": "mm",
@@ -519,5 +521,48 @@
   "th25": "heavy (> 25 mm)",
   "show": "Level",
   "heavyRisk": "Heavy-rain risk"
+ },
+ "vn": {
+  "title": "Vietnam rain forecast",
+  "subtitle": "Station rain probabilities for the next 1–3 days, calibrated from several weather models against 33 weather stations.",
+  "issued": "Issued 19:00 {day} (Vietnam time)",
+  "lead": "Lead",
+  "leadN": "{n, plural, one {# day} other {# days}}",
+  "threshold": "Threshold",
+  "rainDay": "Rain day {day} (19:00 previous day → 19:00), rain ≥ {mm} mm",
+  "prob": "Probability {p}",
+  "raw": "raw models {mm} mm",
+  "legend": "Probability of rain ≥ {mm} mm",
+  "mutedNote": "Faded dots: not confident enough to call.",
+  "decision": {
+   "rain": "Rain",
+   "dry": "No rain",
+   "uncertain": "Uncertain"
+  },
+  "region": {
+   "bac": "North",
+   "trung": "Central & Highlands",
+   "nam": "South"
+  },
+  "byRegion": "Calls by region",
+  "howTitle": "How to read",
+  "how": "The system only calls \"rain\" or \"no rain\" when the probability is far enough from 50%; that margin is set per region so that calls were right about 92% of the time on past data. Everything else is \"uncertain\". The accuracy table below always shows both all days and called days, with coverage.",
+  "stations": "By station",
+  "station": "Station",
+  "regionCol": "Region",
+  "probCol": "Probability",
+  "decisionCol": "Call",
+  "rawCol": "Raw models",
+  "skillTitle": "Accuracy, last 90 days",
+  "skillNote": "Scored on days the station reported. \"Called\" counts only days the system did not answer \"uncertain\"; coverage is the share of those days.",
+  "noScore": "No days with observations to score yet.",
+  "nCol": "Forecasts",
+  "accAll": "Right (all days)",
+  "accDecided": "Right (called)",
+  "coverage": "Coverage",
+  "accRaw": "Raw models",
+  "accBase": "Always majority",
+  "sources": "Sources: Ogimet (SYNOP), NOAA, Open-Meteo.",
+  "toSingapore": "See Singapore →"
  }
 }
