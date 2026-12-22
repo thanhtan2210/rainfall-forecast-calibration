@@ -1,4 +1,4 @@
-"""Một chu kỳ live trong MỘT JVM: obs.rain → fcst.nwp → fcst.nea → áp mô hình + chấm điểm, mỗi bước `available-now` rồi thoát.
+"""Một chu kỳ live trong MỘT JVM: obs.rain → fcst.nwp → fcst.nea → áp mô hình + chấm điểm (→ SYNOP Việt Nam, bước phụ), mỗi bước `available-now` rồi thoát.
 
 Thay cho việc để ba job streaming chạy liên tục (mỗi job giữ ~1,8 GB, và hai JVM không vừa giới hạn 2300 MB của container):
 cron trên server gọi chu kỳ này mỗi 15 phút, ngoài lúc chạy Spark không tốn RAM. Logic xử lý là của chính ba job
@@ -19,9 +19,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from rainfall.common.spark_common import spark_session
-from rainfall.streaming import streaming_fcst_nea, streaming_fcst_nwp, streaming_obs_rain, streaming_serve_score
+from rainfall.streaming import (
+    streaming_fcst_nea,
+    streaming_fcst_nwp,
+    streaming_obs_rain,
+    streaming_serve_score,
+    streaming_vn,
+)
 
-STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "nea": streaming_fcst_nea, "serve": streaming_serve_score}
+STEPS = {"obs": streaming_obs_rain, "fcst": streaming_fcst_nwp, "nea": streaming_fcst_nea, "serve": streaming_serve_score,
+         "vn": streaming_vn}
+# Bước phụ (Việt Nam): lỗi được ghi vào log nhưng không làm chu kỳ thành `error`, để đồng bộ Postgres của Singapore
+# (chạy sau chu kỳ khi mã thoát = 0) không bị chặn. Đặt cuối STEPS nên không ảnh hưởng các bước Singapore.
+OPTIONAL = {"vn"}
 
 
 def now() -> str:
@@ -45,9 +55,12 @@ def main() -> int:
             try:
                 stats = mod.run(spark, mod.parse_args(["--trigger", "available-now"]))
             except BaseException as e:            # gồm cả SystemExit (vd thiếu mô hình)
-                rec["status"] = "error"
                 rec["steps"][name] = {"seconds": round(time.time() - t0, 1), "error": f"{type(e).__name__}: {e}"}
                 traceback.print_exc()
+                if name in OPTIONAL and not isinstance(e, KeyboardInterrupt):
+                    rec["optional_error"] = name
+                    continue
+                rec["status"] = "error"
                 break
             rec["steps"][name] = {"seconds": round(time.time() - t0, 1), **(stats or {})}
             spark.catalog.clearCache()            # trả bộ nhớ cache của bước trước

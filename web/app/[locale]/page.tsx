@@ -1,252 +1,169 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import PostCard from "@/components/PostCard";
-import ReplayMap from "@/components/ReplayMap";
-import Skyline from "@/components/Skyline";
-import MyStations from "@/components/MyStations";
-import StationSearch from "@/components/StationSearch";
-import WeatherIcon from "@/components/WeatherIcon";
+import Legend from "@/components/Legend";
+import RainMap, { VN_VIEW } from "@/components/RainMap";
 import { Link } from "@/i18n/navigation";
-import { fmtDay, fmtNum, fmtPct, fmtShiftedHour, fmtTime } from "@/lib/format";
-import { listPublished } from "@/lib/blog";
-import { category } from "@/lib/narrative";
-import { alertsRecent, islandDays, islandForecast, islandHourly24, latest, stations } from "@/lib/queries";
-import { forecastState, heroState, isNightHour, monthToDate, regionsRaining, sgtHour, yearRecords } from "@/lib/story";
+import { fmtDay, fmtNum, fmtPct, PROB_BREAKS } from "@/lib/format";
+import { vnForecast, vnLatest, vnSkill, type VnFc } from "@/lib/queries_vn";
 
-export const revalidate = 60;
+export const revalidate = 900;
 
+const LEADS = [1, 2, 3] as const;
+const MMS = [1, 5, 10] as const;
+const REGIONS = ["bac", "trung", "nam"] as const;
 
-export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
+  return { title: (await getTranslations({ locale, namespace: "vn" }))("title") };
+}
+
+function pick<T extends number>(v: string | string[] | undefined, allowed: readonly T[], dflt: T): T {
+  const n = Number(Array.isArray(v) ? v[0] : v);
+  return (allowed as readonly number[]).includes(n) ? (n as T) : dflt;
+}
+
+export default async function VietnamHome({ params, searchParams }:
+  { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { locale } = await params;
+  const sp = await searchParams;
   setRequestLocale(locale);
-  const t = await getTranslations("home");
+  const t = await getTranslations("vn");
   const tc = await getTranslations("common");
-  const ts = await getTranslations("story");
-  const tn = await getTranslations("narr");
-  const [rows, fc, alerts, st, hourly, days] = await Promise.all([
-    latest(), islandForecast(), alertsRecent(), stations(), islandHourly24(), islandDays()]);
-  const posts = await listPublished(locale, { limit: 3 }).catch(() => []);
-  const live = rows.filter((r) => !r.stale);
-  const raining = live.filter((r) => r.rain_1h > 0).length;
-  const frac = live.length ? raining / live.length : 0;
-  const active = alerts.filter((a) => a.active);
-  const state = heroState(frac, active.length);
-  const regions = regionsRaining(live);
-  const wettest = [...live].sort((a, b) => b.rain_today - a.rain_today).slice(0, 5).filter((r) => r.rain_today > 0);
-  const d1 = fc.find((f) => f.lead_d === 1);
-  const peak = hourly.reduce<(typeof hourly)[number] | null>((a, h) => (!a || h.mm > a.mm ? h : a), null);
-  const todayAvg = live.length ? live.reduce((a, r) => a + r.rain_today, 0) / live.length : 0;
-  const mtd = monthToDate(days);
-  const yr = yearRecords(days);
-  const regionText = regions.map((r) => tc(`region.${r.region}`)).join(", ");
-  const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2020, m - 1, 1)));
-  const night = isNightHour(sgtHour());
-  // khối 3 giờ, đếm ngược từ giờ mới nhất; trạng thái theo tỷ lệ trạm mưa lớn nhất trong khối
-  const blocks: { h: string; mm: number; state: ReturnType<typeof heroState>; night: boolean }[] = [];
-  // 8 khối theo đồng hồ (giờ SGT lưu dạng UTC), khối cuối chứa giờ mới nhất; giờ thiếu số liệu bỏ qua, khối trống không vẽ
-  if (hourly.length) {
-    const H = 3600000, last = new Date(hourly[hourly.length - 1].h).getTime();
-    for (let k = 7; k >= 0; k--) {
-      const start = last - (k * 3 + 2) * H;
-      const g = hourly.filter((x) => { const t0 = new Date(x.h).getTime(); return t0 >= start && t0 < start + 3 * H; });
-      if (!g.length) continue;
-      const h = new Date(start).toISOString();
-      blocks.push({ h, mm: g.reduce((a, x) => a + x.mm, 0), state: heroState(Math.max(...g.map((x) => x.wet)), 0),
-        night: isNightHour(new Date(start).getUTCHours() + 1) });
-    }
-  }
-  const dmy = (d: string) => fmtDay(d, locale, { day: "numeric", month: "numeric", year: "numeric" });
+  const lead = pick(sp.lead, LEADS, 1);
+  const mm = pick(sp.mm, MMS, 1);
+  const latest = await vnLatest().catch(() => null);
+  const [rows, skill] = latest
+    ? await Promise.all([vnForecast(latest.issue_date, latest.model_version), vnSkill(90)])
+    : [[] as VnFc[], await vnSkill(90).catch(() => [])];
+  const sel = rows.filter((r) => r.lead_d === lead && r.threshold_mm === mm);
+  const day = sel[0]?.target_day;
+  const dmy = (d: string) => fmtDay(d, locale, { weekday: "short", day: "numeric", month: "numeric", year: "numeric" });
+  const count = (g: VnFc[], d: VnFc["decision"]) => g.filter((r) => r.decision === d).length;
+  const href = (l: number, m: number) => ({ pathname: "/", query: { lead: l, mm: m } });
 
   return (
-    <div className="space-y-6">
-      {/* 1. phần đầu (minh họa đường chân trời) + dự báo 7 ngày bên phải */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <section className="relative min-h-[280px] overflow-hidden rounded-2xl">
-            <Skyline state={state} night={night} />
-            <div className="hero-text relative flex min-h-[280px] flex-col justify-between gap-4 p-5 sm:p-6">
-              <div className="min-w-0 space-y-1">
-                <div className="text-sm opacity-90">{t("title")}</div>
-                <h1 className="text-2xl font-semibold sm:text-3xl">{t(`state.${state}`)}</h1>
-                <p className="max-w-xl">
-                  {raining > 0 ? t("rainingNow", { n: raining, total: live.length }) : t("dryNow")}
-                  {regions.length > 0 && <> · {t("rainingIn", { regions: regionText })}</>}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-                <div>
-                  <div className="text-6xl font-semibold leading-none tracking-tight">{fmtNum(todayAvg, locale)}</div>
-                  <div className="mt-1 text-sm opacity-90">{t("avgTodayUnit")}</div>
-                </div>
-                <div>
-                  <div className="text-3xl font-semibold leading-none">{raining}<span className="text-lg opacity-80"> / {live.length}</span></div>
-                  <div className="mt-1 text-sm opacity-90">{t("stationsWet")}</div>
-                </div>
-                {d1 && (
-                  <p className="text-sm opacity-90 sm:ml-auto sm:max-w-56 sm:text-right">
-                    {t("nextDay", { day: fmtDay(d1.target_day_sgt, locale, { weekday: "long", day: "numeric", month: "numeric" }),
-                      cat: tn(`cat.${category(d1.p_ge_1, d1.p_ge_10, d1.p_ge_25)}`), p: fmtPct(d1.p_ge_1, locale) })}
-                  </p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* dải 24 giờ qua, mỗi ô 3 giờ */}
-          <section className="card p-4">
-            <h2 className="text-xs font-medium uppercase tracking-wide text-ink-2">{t("strip")}</h2>
-            {blocks.length ? (
-              <ol className="mt-3 grid grid-cols-4 divide-line sm:grid-cols-8 sm:divide-x">
-                {blocks.map((k) => (
-                  <li key={k.h} className="flex flex-col items-center gap-1 py-1">
-                    <span className="text-xs text-ink-2">{fmtShiftedHour(k.h, locale)}</span>
-                    <WeatherIcon state={k.state} night={k.night} size={34} />
-                    <span className="text-sm font-semibold">{fmtNum(k.mm, locale)}<span className="text-xs font-normal text-ink-2"> mm</span></span>
-                  </li>
-                ))}
-              </ol>
-            ) : <p className="text-ink-2">{tc("noData")}</p>}
-            <p className="mt-2 text-xs text-muted">{t("stripNote")}</p>
-          </section>
-
-          {/* ô chỉ số */}
-          <section className="grid grid-cols-3 gap-3">
-            {[
-              { k: "wettestNow", v: wettest[0] ? `${fmtNum(wettest[0].rain_today, locale)} mm` : "—", sub: wettest[0]?.station_name },
-              { k: "peakHour", v: peak && peak.mm > 0 ? fmtShiftedHour(peak.h, locale) : "—", sub: peak && peak.mm > 0 ? `${fmtNum(peak.mm, locale)} mm` : undefined },
-              { k: "alertsCount", v: String(active.length), warn: active.length > 0 },
-            ].map((m) => (
-              <div key={m.k} className="card p-3">
-                <div className="text-xs text-ink-2">{t(m.k)}</div>
-                <div className="mt-1 text-xl font-semibold" style={m.warn ? { color: "var(--status-critical)" } : undefined}>{m.v}</div>
-                {m.sub && <div className="truncate text-xs text-muted">{m.sub}</div>}
-              </div>
-            ))}
-          </section>
-
-          {active.length > 0 && (
-            <ul className="card space-y-1 p-4 text-sm">
-              {active.map((a) => (
-                <li key={`${a.station_id}-${a.level}-${a.episode_start}`}>
-                  <span style={{ color: "var(--status-critical)" }}>⚠</span> <b>{tc(a.level)}</b> ·{" "}
-                  <Link href={`/station/${a.station_id}`} className="hover:underline">{a.station_name}</Link>
-                  {" "}· {fmtNum(a.rain_mm, locale)} mm / {a.window_min}′ · {fmtTime(a.event_time, locale)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* dự báo 7 ngày dạng danh sách */}
-        <section className="card self-start p-4">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-ink-2">{t("next7")}</h2>
-          {fc.length === 0 ? <p className="mt-3 text-ink-2">{tc("noData")}</p> : (
-            <ul className="mt-2 divide-y divide-line">
-              {fc.map((f) => {
-                const fs = forecastState(f.p_ge_1, f.p_ge_10, f.p_ge_25);
-                return (
-                  <li key={f.target_day_sgt} className={`grid grid-cols-[5rem_2.25rem_1fr_auto] items-center gap-2 py-2.5 ${f.low_confidence ? "opacity-70" : ""}`}>
-                    <span className="text-sm text-ink-2">{fmtDay(f.target_day_sgt, locale, { weekday: "short", day: "numeric", month: "numeric" })}</span>
-                    <WeatherIcon state={fs} size={30} />
-                    <span className="text-sm font-medium leading-tight">{tn(`cat.${category(f.p_ge_1, f.p_ge_10, f.p_ge_25)}`)}</span>
-                    <span className="text-right text-sm">
-                      <b>{fmtPct(f.p_ge_1, locale)}</b>
-                      <span className="block text-xs text-muted">~{fmtNum(f.pred_mm, locale)} mm</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="mt-2 text-xs text-muted">
-            % = {t("fc.chance")} ≥ 1 mm{fc[0] && <> · {tc("issued", { time: fmtDay(fc[0].issue_date_sgt, locale, { day: "numeric", month: "numeric", year: "numeric" }) + " 08:00" })}</>}
-            {fc.some((f) => f.low_confidence) && <> · {tc("lowConfidence")}</>}
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
+        <p className="text-ink-2">{t("subtitle")}</p>
+        {latest && (
+          <p className="text-xs text-muted">
+            {t("issued", { day: dmy(latest.issue_date) })} · {latest.model_version}
           </p>
-          <Link href="/forecast" className="mt-2 inline-block text-sm text-accent hover:underline">{t("openForecast")}</Link>
-        </section>
+        )}
       </div>
 
-      {/* 2. phát lại mưa 5 phút + tìm trạm, trạm mưa nhiều nhất */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-2 lg:col-span-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-medium">{t("replay")}</h2>
-            <Link href="/now" className="text-sm text-accent hover:underline">{t("openNow")}</Link>
+      {!latest ? <p>{tc("noData")}</p> : (
+        <>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <div className="flex items-center gap-1">
+              <span className="text-muted">{t("lead")}</span>
+              {LEADS.map((l) => (
+                <Link key={l} href={href(l, mm)} aria-current={l === lead ? "true" : undefined}
+                  className={`rounded-md px-2 py-1 ${l === lead ? "bg-page font-medium text-ink" : "text-ink-2 hover:bg-page"}`}>
+                  {t("leadN", { n: l })}
+                </Link>
+              ))}
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="text-muted">{t("threshold")}</span>
+              {MMS.map((m) => (
+                <Link key={m} href={href(lead, m)} aria-current={m === mm ? "true" : undefined}
+                  className={`rounded-md px-2 py-1 ${m === mm ? "bg-page font-medium text-ink" : "text-ink-2 hover:bg-page"}`}>
+                  ≥ {m} mm
+                </Link>
+              ))}
+            </div>
           </div>
-          <ReplayMap height={400} />
-        </section>
-        <section className="space-y-4">
-          <StationSearch stations={st} />
-          <MyStations />
-          <div className="card p-4">
-            <h2 className="mb-2 font-medium">{t("wettestToday")}</h2>
-            {wettest.length === 0 ? <p className="text-sm text-ink-2">—</p> : (
-              <table className="w-full text-sm">
-                <tbody>
-                  {wettest.map((r) => (
-                    <tr key={r.station_id} className="border-t border-line first:border-0">
-                      <td className="py-1"><Link href={`/station/${r.station_id}`} className="hover:underline">{r.station_name}</Link></td>
-                      <td className="py-1 text-right">{fmtNum(r.rain_today, locale)} mm</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-      </div>
 
-      {posts.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">{t("latestPosts")}</h2>
-            <Link href="/blog" className="text-sm text-accent hover:underline">{t("allPosts")}</Link>
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {posts.map((p) => <PostCard key={p.id} post={p} locale={locale} />)}
-          </div>
-        </section>
-      )}
-
-      {/* 4. kể chuyện bằng số liệu */}
-      {(mtd || yr) && (
-        <section className="grid gap-4 md:grid-cols-3">
-          {mtd && (
-            <div className="card p-4 md:col-span-2">
-              <h2 className="font-medium">{ts("monthTitle", { month: monthName(mtd.month), year: mtd.year })}</h2>
-              <p className="mt-1 text-3xl font-semibold">
-                {fmtNum(mtd.sum, locale, 0)} mm
-                <span className="ml-2 text-base font-normal text-ink-2">
-                  {mtd.ratio != null && ts(mtd.ratio >= 1 ? "wetter" : "drier", { pct: fmtPct(Math.abs(mtd.ratio - 1), locale) })}
-                </span>
-              </p>
-              {/* thanh: năm nay so với trung bình cùng kỳ (vạch đen) */}
-              <div className="relative mt-3 h-4 rounded-full" style={{ background: "var(--grid)" }}
-                role="img" aria-label={`${fmtNum(mtd.sum, locale, 0)} / ${fmtNum(mtd.avg, locale, 0)} mm`}>
-                <div className="h-4 rounded-full" style={{ width: `${Math.min(100, (mtd.sum / Math.max(mtd.sum, mtd.avg * 1.5)) * 100)}%`, background: "var(--series-1)" }} />
-                <div className="absolute top-[-4px] h-6 w-0.5" style={{ left: `${(mtd.avg / Math.max(mtd.sum, mtd.avg * 1.5)) * 100}%`, background: "var(--ink)" }} />
+          <section className="grid gap-4 lg:grid-cols-3">
+            <div className="space-y-2 lg:col-span-2">
+              {day && <h2 className="font-medium">{t("rainDay", { day: dmy(day), mm })}</h2>}
+              <RainMap view={VN_VIEW} height={520} stationPath="/vn/station/" breaks={PROB_BREAKS}
+                points={sel.map((r) => ({
+                  id: r.wmo, name: r.name, lat: r.lat, lon: r.lon, v: r.p, muted: r.decision === "uncertain",
+                  label: `${t("prob", { p: fmtPct(r.p, locale) })} · ${t(`decision.${r.decision}`)}`
+                    + (r.fcst_mean_mm != null ? ` · ${t("raw", { mm: fmtNum(r.fcst_mean_mm, locale) })}` : ""),
+                }))} />
+              <Legend breaks={PROB_BREAKS} fmt={(x) => fmtPct(x, locale)} title={t("legend", { mm })} />
+              <p className="text-xs text-muted">{t("mutedNote")}</p>
+            </div>
+            <div className="space-y-3">
+              <div className="card p-4">
+                <h2 className="font-medium">{t("byRegion")}</h2>
+                <table className="mt-2 w-full text-sm">
+                  <thead className="text-left text-muted">
+                    <tr><th className="font-normal" /><th className="font-normal">{t("decision.rain")}</th>
+                      <th className="font-normal">{t("decision.dry")}</th><th className="font-normal">{t("decision.uncertain")}</th></tr>
+                  </thead>
+                  <tbody>
+                    {REGIONS.map((g) => {
+                      const rs = sel.filter((r) => r.region === g);
+                      return (
+                        <tr key={g} className="border-t border-line">
+                          <td className="py-1">{t(`region.${g}`)}</td>
+                          <td>{count(rs, "rain")}</td><td>{count(rs, "dry")}</td><td>{count(rs, "uncertain")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <p className="mt-2 text-sm text-ink-2">
-                {ts("monthNote", { avg: fmtNum(mtd.avg, locale, 0), n: mtd.nYears, day: dmy(mtd.lastDay) })}{" "}
-                {ts(mtd.rankWetter === 0 ? "rankWettest" : mtd.rankWetter === mtd.nYears ? "rankDriest" : "rankMid",
-                  { rank: mtd.rankWetter + 1, total: mtd.nYears + 1 })}
-              </p>
+              <div className="card p-4 text-sm text-ink-2">
+                <h2 className="font-medium text-ink">{t("howTitle")}</h2>
+                <p className="mt-1">{t("how")}</p>
+              </div>
             </div>
-          )}
-          {yr && (
-            <div className="card p-4">
-              <h2 className="font-medium">{ts("yearTitle", { year: yr.year })}</h2>
-              <dl className="mt-2 space-y-2 text-sm">
-                <div><dt className="text-ink-2">{ts("wettestDay")}</dt><dd className="font-semibold">{dmy(yr.wettest.day)} · {fmtNum(yr.wettest.mm, locale)} mm</dd></div>
-                <div><dt className="text-ink-2">{ts("wetDays")}</dt><dd className="font-semibold">{yr.wetDays} / {yr.nDays}</dd></div>
-                <div><dt className="text-ink-2">{ts("longestDry")}</dt><dd className="font-semibold">{ts("days", { n: yr.longestDry })} ({ts("until", { day: dmy(yr.longestDryEnd) })})</dd></div>
-                {yr.currentDry > 0 && <div><dt className="text-ink-2">{ts("currentDry")}</dt><dd className="font-semibold">{ts("days", { n: yr.currentDry })}</dd></div>}
-              </dl>
-              <Link href="/history" className="mt-3 inline-block text-sm text-accent hover:underline">{ts("more")}</Link>
-            </div>
-          )}
-        </section>
+          </section>
+
+          <section className="card overflow-x-auto p-4">
+            <h2 className="font-medium">{t("stations")}</h2>
+            <table className="mt-2 w-full text-sm">
+              <thead className="text-left text-muted">
+                <tr><th className="font-normal">{t("station")}</th><th className="font-normal">{t("regionCol")}</th>
+                  <th className="font-normal">{t("probCol")}</th><th className="font-normal">{t("decisionCol")}</th>
+                  <th className="font-normal">{t("rawCol")}</th></tr>
+              </thead>
+              <tbody>
+                {sel.map((r) => (
+                  <tr key={r.wmo} className="border-t border-line">
+                    <td className="py-1"><Link href={`/vn/station/${r.wmo}`} className="underline decoration-line underline-offset-2 hover:decoration-ink">{r.name}</Link></td><td>{t(`region.${r.region}`)}</td><td>{fmtPct(r.p, locale)}</td>
+                    <td className={r.decision === "uncertain" ? "text-muted" : ""}>{t(`decision.${r.decision}`)}</td>
+                    <td>{r.fcst_mean_mm != null ? `${fmtNum(r.fcst_mean_mm, locale)} mm` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
       )}
 
+      <section className="card overflow-x-auto p-4">
+        <h2 className="font-medium">{t("skillTitle")}</h2>
+        <p className="text-sm text-ink-2">{t("skillNote")}</p>
+        {skill.length === 0 ? <p className="mt-2 text-sm">{t("noScore")}</p> : (
+          <table className="mt-2 w-full text-sm">
+            <thead className="text-left text-muted">
+              <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("lead")}</th>
+                <th className="font-normal">{t("nCol")}</th><th className="font-normal">{t("accAll")}</th>
+                <th className="font-normal">{t("accDecided")}</th><th className="font-normal">{t("coverage")}</th>
+                <th className="font-normal">{t("accRaw")}</th><th className="font-normal">{t("accBase")}</th></tr>
+            </thead>
+            <tbody>
+              {skill.map((s) => (
+                <tr key={`${s.threshold_mm}-${s.lead_d}`} className="border-t border-line">
+                  <td className="py-1">≥ {s.threshold_mm} mm</td><td>{t("leadN", { n: s.lead_d })}</td><td>{s.n}</td>
+                  <td className="font-medium">{fmtPct(s.acc, locale)}</td><td>{fmtPct(s.decided_acc, locale)}</td>
+                  <td>{fmtPct(s.coverage, locale)}</td><td>{fmtPct(s.raw_acc, locale)}</td><td>{fmtPct(s.base, locale)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <p className="text-xs text-muted">
+        {t("sources")} <Link href="/singapore" className="underline">{t("toSingapore")}</Link>
+      </p>
     </div>
   );
 }

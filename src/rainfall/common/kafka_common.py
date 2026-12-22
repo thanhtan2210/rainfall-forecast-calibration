@@ -23,6 +23,7 @@ TOPICS = {
     "obs.qc": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # cờ QC (rainfall.streaming.obs_qc)
     "fcst.nea": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),     # dự báo NEA 24h/4 ngày
     "alerts.rain": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),  # rainfall.serving.alert_heavy_rain
+    "obs.synop.vn": (1, {"cleanup.policy": "delete", "retention.ms": str(30 * DAY_MS)}),  # SYNOP Việt Nam (rainfall.vn)
 }
 
 
