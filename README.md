@@ -87,6 +87,6 @@ The full pipeline needs Docker and the collected data, which is not in this repo
 
 ## Author
 
-Phan Thanh Tan maintains this repository. It was built for the Big Data course (CO3137) at Ho Chi Minh City University of
-Technology (HCMUT), VNU-HCM; the [course report](docs/report/main.pdf) was submitted by a group of four, listed on its cover.
+Phan Thanh Tan, sole developer. Built for the Big Data course (CO3137) at Ho Chi Minh City University of Technology (HCMUT),
+VNU-HCM; the [course report](docs/report/main.pdf) was submitted by a group of four, listed on its cover.
 Code is under the [LICENSE](LICENSE) in this repository.
