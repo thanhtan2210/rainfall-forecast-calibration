@@ -1,0 +1,59 @@
+{
+ "conclusion_cut": {
+  "1": {
+   "bac": 0.78,
+   "trung": 0.765,
+   "nam": 0.795
+  },
+  "5": {
+   "bac": 0.705,
+   "trung": 0.72,
+   "nam": 0.775
+  },
+  "10": {
+   "bac": 0.635,
+   "trung": 0.65,
+   "nam": 0.75
+  }
+ },
+ "cv": {
+  "1": {
+   "acc": 0.8175,
+   "base": 0.6608,
+   "concl_acc": 0.921,
+   "coverage": 0.6417
+  },
+  "5": {
+   "acc": 0.8431,
+   "base": 0.7797,
+   "concl_acc": 0.9206,
+   "coverage": 0.7555
+  },
+  "10": {
+   "acc": 0.8708,
+   "base": 0.8403,
+   "concl_acc": 0.9205,
+   "coverage": 0.8514
+  }
+ },
+ "version": "vn-v1-20260404-01635a75",
+ "train_end": "2026-04-04",
+ "holdout_start": "2026-04-05",
+ "target": 0.92,
+ "rows": 67176,
+ "sklearn": "1.9.1",
+ "lr_C": 0.05,
+ "gb": {
+  "max_iter": 200,
+  "learning_rate": 0.05,
+  "max_leaf_nodes": 8,
+  "min_samples_leaf": 150,
+  "l2_regularization": 10.0,
+  "max_features": 0.5
+ },
+ "gb_seeds": [
+  0,
+  1,
+  2
+ ]
+}
