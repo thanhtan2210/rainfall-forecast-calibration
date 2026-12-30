@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml)
 
-Hệ thống lấy dự báo mưa của 5 mô hình thời tiết toàn cầu (ECMWF IFS, ECMWF AIFS, GFS, GEM, JMA qua Open-Meteo), hiệu
-chỉnh theo mưa đo thật ở khoảng 90 trạm NEA Singapore (5 phút/lần), công bố xác suất mưa 7 ngày tới cho từng trạm và tự
-chấm điểm mọi dự báo khi có số đo. Chạy liên tục trên một server, chu kỳ 15 phút.
+Hệ thống dự báo mưa 1–3 ngày tới cho 33 trạm khí tượng ở Việt Nam: hiệu chỉnh dự báo của các mô hình thời tiết toàn cầu theo
+mưa đo tại trạm, công bố xác suất mưa và tự chấm điểm khi có số đo. Phiên bản đầu làm cho Singapore (khoảng 90 trạm NEA,
+5 phút/lần), hiện vẫn chạy như phần thêm. Phần kiến trúc bên dưới mô tả bản Singapore.
 
 Bài tập lớn môn Dữ liệu lớn (CO3137), Trường Đại học Bách Khoa – ĐHQG TP.HCM.
 
@@ -15,6 +15,14 @@ Bài tập lớn môn Dữ liệu lớn (CO3137), Trường Đại học Bách K
 | Web (đang chạy) | <https://quantumenia.taila0fc26.ts.net:10000> |
 
 ## Kết quả chính
+
+**Việt Nam** (kiểm tra 5/4–16/12/2026, 17.208 dòng, 33 trạm; [docs/results/vn_holdout.json](docs/results/vn_holdout.json)):
+
+- Mưa ≥ 1 mm, trước 1 ngày: đúng **81,9%** (KTC 95%: 79,7–84,1%), so với 65,6% nếu luôn đoán không mưa và 62,3% của dự báo thô.
+- Khi hệ thống đưa ra kết luận (60% trường hợp): đúng 93%.
+- Hạn chế: chỉ bắt được 47% số ngày mưa ≥ 10 mm; giai đoạn kiểm tra đã được chấm hơn một lần.
+
+**Singapore:**
 
 - **Dự báo thô không dùng trực tiếp được:** cả 5 mô hình có Brier Skill Score âm (−0,74 đến −1,32) so với khí hậu của trạm.
 - **Hiệu chỉnh** (`cal-v1-pooled`, logistic + OLS): BSS **0,180**, ROC AUC **0,759** cho hạn 1–5 ngày trên một năm kiểm

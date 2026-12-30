@@ -3,65 +3,82 @@
 [![CI](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhtan2210/rainfall-forecast-calibration/actions/workflows/ci.yml)
 
 **Will it rain at this weather station in the next few days, and how sure can we be?** Rainline corrects global weather
-forecasts with rain measured at about 90 stations in Singapore, publishes a rain probability for each station, and scores
-each forecast once the measurement arrives.
+forecasts with rain measured at 33 weather stations across Vietnam, publishes a rain probability for each station 1–3 days
+ahead, and scores each forecast once the measurement arrives. It started with Singapore, which the site still covers.
 
-**[Live site (Singapore)](https://quantumenia.taila0fc26.ts.net:10000/en/singapore)** · [Report (PDF, Vietnamese)](docs/report/main.pdf) · [Bản tiếng Việt](README.vi.md)
+**[Live site](https://quantumenia.taila0fc26.ts.net:10000/en)** · [Course report on the Singapore version (PDF, Vietnamese)](docs/report/main.pdf) · [Bản tiếng Việt](README.vi.md)
 
-![Singapore overview page with today's rain and the 7-day rain probabilities](docs/images/singapore-overview.png)
+![Map of rain measured at stations across Vietnam on 20 December 2026](docs/images/vietnam-recent-rain.png)
 
 ## Problem, approach, results
 
-- **Problem:** global weather models forecast rain for large grid cells. At a single station they predict rain far too
-  often: all five models tested score worse than the station's own long-term rain frequency.
-- **Approach:** collect the five forecasts and the 5-minute station readings in one streaming pipeline, then fit a logistic
-  regression that turns them into a calibrated probability of at least 1 mm of rain in a day.
-- **Results:** for forecasts 1–5 days ahead, the calibrated model reaches a **Brier skill score of 0.180** and a
-  **ROC-AUC of 0.759** on 139,280 test samples. The raw models score between −1.32 and −0.74, with an AUC of 0.59–0.63.
-- **Simple is nearly as good:** a logistic regression on the average of the five forecasts alone scores 0.179.
+- **Problem:** global weather models forecast rain for large grid cells, and at a single station they predict rain too
+  often. For next-day rain in Vietnam, the average of five models is right less often than always saying "no rain".
+- **Approach:** combine the model forecasts with recent station reports in two simple models (logistic regression and
+  gradient boosting) and average their probabilities. When the probability is too close to 50%, the answer is "uncertain".
+- **Results:** next-day forecasts of at least 1 mm of rain were right **81.9%** of the time (95% CI 79.7–84.1%) on
+  April–December 2026, against 65.6% for always saying "no rain" and 62.3% for the raw models.
+- **With a clear call:** the system commits to "rain" or "no rain" in 60% of cases, and is right in 93% of those.
 
 ## Results
 
-Rain of at least 1 mm in a day, 1–5 days ahead. The split is by target day: training up to 2025-09-30, testing from
-2025-10-01 to 2026-11-21 (91 stations; it rained on 35.1% of the samples).
+### Vietnam (main region)
 
-| Method | Brier skill score | ROC-AUC | MAE (mm/day) |
-| --- | ---: | ---: | ---: |
-| Station climatology (reference) | 0.000 | 0.596 | 8.77 |
-| Best raw model (GEM) | −0.742 | 0.625 | 7.94 |
-| Share of the 5 models that forecast rain | −0.585 | 0.700 | 7.02 |
-| Logistic regression on the 5-model average | 0.179 | 0.752 | **5.62** |
-| **Calibrated model, `cal-v1-pooled`** | **0.180** | **0.759** | 5.63 |
+Share of correct rain / no-rain forecasts. Trained on February 2024 to 4 April 2026 (67,176 rows) and tested on 5 April to
+16 December 2026 (17,208 rows, 33 stations). It rained at least 1 mm on 34.4% of the test rows.
 
-A Brier skill score above 0 beats the climatology, and 1 is perfect. "Best raw model" is the one with the highest Brier
-skill score; GFS has a lower MAE (6.57). Raw models only say rain or no rain, which the Brier score penalises heavily, so
-the ROC-AUC column is the fairer comparison of ranking ability.
+| Rain | Days ahead | Always "no rain" | Raw 5-model average | **Rainline** (95% CI) | Right when it makes a call | Share with a call | Rain days caught |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ≥ 1 mm | 1 | 65.6% | 62.3% | **81.9%** (79.7–84.1) | 93.2% | 60.3% | 73.3% |
+| ≥ 1 mm | 2 | 65.6% | 60.8% | **80.9%** (78.8–83.0) | 92.2% | 58.3% | 73.7% |
+| ≥ 1 mm | 3 | 65.6% | 59.2% | **80.4%** (78.2–82.8) | 91.2% | 57.9% | 69.7% |
+| ≥ 5 mm | 1 | 77.1% | 75.8% | **85.6%** (83.2–87.9) | 93.0% | 71.9% | 61.6% |
+| ≥ 5 mm | 2 | 77.1% | 74.5% | **84.8%** (82.5–87.1) | 92.8% | 70.1% | 60.9% |
+| ≥ 5 mm | 3 | 77.1% | 73.7% | **83.7%** (81.1–86.3) | 92.3% | 70.0% | 54.2% |
+| ≥ 10 mm | 1 | 83.1% | 83.9% | **87.8%** (85.7–89.8) | 93.3% | 84.0% | 47.4% |
+| ≥ 10 mm | 2 | 83.1% | 82.9% | **87.1%** (84.9–89.2) | 92.8% | 82.5% | 46.1% |
+| ≥ 10 mm | 3 | 83.1% | 82.5% | **86.4%** (84.0–88.6) | 91.8% | 83.4% | 39.6% |
 
-Skill falls with the forecast horizon, from 0.212 at one day to 0.146 at five days. It also depends on the season: 0.274 in
-the northeast monsoon (Dec–Mar), but only 0.029 in April–May.
+The intervals are bootstrapped by week. Source: [`docs/results/vn_holdout.json`](docs/results/vn_holdout.json), a copy of the
+file written by `python -m rainfall.vn.evaluate`; training settings are in
+[`docs/results/vn_model_meta.json`](docs/results/vn_model_meta.json).
+The [scores page](https://quantumenia.taila0fc26.ts.net:10000/en/vn/accuracy) adds results by region and month, and live scoring.
 
+### Singapore (first version)
+
+Rain of at least 1 mm in a day, 1–5 days ahead, tested from 2025-10-01 to 2026-11-21 on 91 stations (139,280 samples).
+
+| Method | Brier skill score | ROC-AUC |
+| --- | ---: | ---: |
+| Station climatology (reference) | 0.000 | 0.596 |
+| Best raw model (GEM) | −0.742 | 0.625 |
+| Logistic regression on the 5-model average | 0.179 | 0.752 |
+| **Calibrated model, `cal-v1-pooled`** | **0.180** | **0.759** |
+
+A Brier skill score above 0 beats the station's long-term rain frequency, and 1 is perfect.
 Source: [`docs/results/baseline_results.md`](docs/results/baseline_results.md), generated by `python -m rainfall.model.baseline`.
 
-**Pipeline check:** a batch pipeline written separately in DuckDB recomputes the same days, and all 13 comparisons with the
-streaming output pass (`python -m rainfall.verify.verify_streaming_vs_gold`; run recorded in
+**Pipeline check (Singapore):** a batch pipeline written separately in DuckDB recomputes the same days, and all 13 comparisons
+with the streaming output pass (`python -m rainfall.verify.verify_streaming_vs_gold`; run recorded in
 [`docs/operations/changelog.md`](docs/operations/changelog.md)).
 
 ## How it works
 
 ```text
-Station rain (NEA) + 5 weather models (Open-Meteo) → Kafka → Spark Structured Streaming → Delta Lake → calibrate and score → PostgreSQL → Next.js site
+Station reports (SYNOP via Ogimet) → Kafka → Spark Structured Streaming → Delta Lake ─┐
+                                      Weather models (Open-Meteo), fetched once a day ─┴→ forecast and score → PostgreSQL → Next.js site
 ```
 
-A cycle runs every 15 minutes on one small server (5.8 GB RAM). Historical data is replayed through the same Kafka topics as
-live data, so both follow one code path, and every write is an idempotent merge, so late or repeated data does not change
-the result.
+For Vietnam, station reports are collected every 3 hours and a new forecast is issued every evening. For Singapore, both the
+5-minute station rain and the weather models go through Kafka. The Spark cycle runs every 15 minutes on one small server
+(5.8 GB RAM), and every write is an idempotent merge, so late or repeated data does not change the result.
 
 **Stack:** Kafka · Spark Structured Streaming with Delta Lake · DuckDB · scikit-learn · PostgreSQL · Next.js
 
-The site also covers stations in Vietnam, using a separate model in `src/rainfall/vn/`. The results above are for Singapore only.
+The Vietnam code is in `src/rainfall/vn/` and `src/rainfall/streaming/streaming_vn.py`.
 
-More detail (in Vietnamese): [architecture](docs/design/architecture.md) · [data flows](docs/design/data_flows.md) ·
-[operations](docs/operations/streaming_setup.md)
+More detail (in Vietnamese, mostly on the Singapore version): [architecture](docs/design/architecture.md) ·
+[data flows](docs/design/data_flows.md) · [operations](docs/operations/streaming_setup.md)
 
 ## How to run
 
@@ -78,11 +95,12 @@ The full pipeline needs Docker and the collected data, which is not in this repo
 
 ## Limitations
 
-- **About one year of testing.** Each season appears roughly once in the test period, so the seasonal differences may not hold in other years.
-- **No confidence intervals on the main table.** Forecasts for the same day are not independent, and intervals have not been computed for these scores.
-- **Possible optimism.** Several model variants were compared on the same test period, so the best score may be slightly high.
-- **Small gain from the full model.** It beats the one-feature version by only 0.001 in Brier skill score.
-- **Weaker on heavy rain.** The Brier skill score drops to 0.101 for at least 10 mm and 0.048 for at least 25 mm ([experiments](docs/results/experiment_v2.md)).
+- **Less than a year of testing in Vietnam.** April to December 2026 leaves out January–March.
+- **The test period was looked at more than once.** Two versions of the Vietnam model were scored on it (they differ by less than 0.2 points), and an earlier feature experiment on 20 stations also used part of it. The scores may be slightly high.
+- **Heavier rain is often missed.** One day ahead, the model catches 73% of days with at least 1 mm but only 47% of days with at least 10 mm.
+- **Weaker in the south.** Next-day accuracy is 75% there, against 84% in the north.
+- **"93% right" covers only 60% of forecasts.** The rest are published as "uncertain".
+- **Singapore:** the full model beats a one-feature version by only 0.001 in Brier skill score, and that table has no confidence intervals.
 - **Results cannot be reproduced from a clone alone,** because the data and trained models stay on the server.
 
 ## Author
