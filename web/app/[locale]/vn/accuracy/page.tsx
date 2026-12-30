@@ -36,7 +36,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
         <h1 className="text-2xl font-semibold">{ta("title")}</h1>
         <p className="text-ink-2">{ta("subtitle")}</p>
         {m && (
-          <p className="text-xs text-muted">
+          <p className="text-xs text-ink-2">
             {m.version} · {ta("trainEnd", { day: dmy(m.meta.train_end) })} · {ta("holdoutFrom", { day: dmy(m.meta.holdout_start) })}
             {m.holdout && ` · ${ta("rows", { n: m.holdout.rows.toLocaleString(locale) })}`}
           </p>
@@ -48,7 +48,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
           <section className="card overflow-x-auto p-4">
             <h2 className="font-medium">{ta("holdoutTitle")}</h2>
             <p className="text-sm text-ink-2">{ta("holdoutNote")}</p>
-            <table className="mt-2 w-full text-sm">
+            <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
               <thead className="text-left text-muted">
                 <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("lead")}</th>
                   <th className="font-normal">{t("accBase")}</th><th className="font-normal">{t("accRaw")}</th>
@@ -65,7 +65,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
                     <tr key={`${mm}-${l}`} className="border-t border-line">
                       <td className="py-1">{l === 1 ? `≥ ${mm} mm` : ""}</td><td>{t("leadN", { n: l })}</td>
                       <td>{p(c.base)}</td><td>{p(c.raw)}</td><td>{p(c.lr)}</td><td>{p(c.gb)}</td>
-                      <td className={`font-medium ${hit(c.blend.acc)}`}>{p(c.blend.acc)}</td>
+                      <td className={hit(c.blend.acc)}>{p(c.blend.acc)}</td>
                       <td className="text-ink-2">{ci(c.blend)}</td>
                       <td className={hit(c.blend.concl_acc)}>{p(c.blend.concl_acc)}</td><td>{p(c.blend.coverage)}</td>
                       <td>{p(c.blend.recall)}</td>
@@ -80,7 +80,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
           <section className="grid gap-4 lg:grid-cols-2">
             <div className="card overflow-x-auto p-4">
               <h2 className="font-medium">{ta("regionTitle")}</h2>
-              <table className="mt-2 w-full text-sm">
+              <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
                 <thead className="text-left text-muted">
                   <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("regionCol")}</th>
                     <th className="font-normal">{t("accAll")}</th><th className="font-normal">{t("accDecided")}</th>
@@ -103,7 +103,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
             </div>
             <div className="card overflow-x-auto p-4">
               <h2 className="font-medium">{ta("monthTitle")}</h2>
-              <table className="mt-2 w-full text-sm">
+              <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
                 <thead className="text-left text-muted">
                   <tr><th className="font-normal">{ta("month")}</th><th className="font-normal">{t("nCol")}</th>
                     <th className="font-normal">{t("accAll")}</th><th className="font-normal">{t("accDecided")}</th>
@@ -128,7 +128,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
           <section className="card overflow-x-auto p-4">
             <h2 className="font-medium">{ta("cvTitle")}</h2>
             <p className="text-sm text-ink-2">{ta("cvNote")}</p>
-            <table className="mt-2 w-full text-sm">
+            <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
               <thead className="text-left text-muted">
                 <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("accBase")}</th>
                   <th className="font-normal">{t("accAll")}</th><th className="font-normal">{t("accDecided")}</th>
@@ -157,7 +157,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
         <h2 className="font-medium">{ta("liveTitle")}</h2>
         <p className="text-sm text-ink-2">{ta("liveNote")}</p>
         {!live.length ? <p className="mt-2 text-sm">{t("noScore")}</p> : (
-          <table className="mt-2 w-full text-sm">
+          <table className="mt-2 w-full text-sm [&_td]:pr-3 [&_th]:pr-3">
             <thead className="text-left text-muted">
               <tr><th className="font-normal">{t("threshold")}</th><th className="font-normal">{t("lead")}</th>
                 <th className="font-normal">{t("nCol")}</th><th className="font-normal">{t("accAll")}</th>
@@ -168,7 +168,7 @@ export default async function VnAccuracy({ params }: { params: Promise<{ locale:
               {live.map((s) => (
                 <tr key={`${s.threshold_mm}-${s.lead_d}`} className="border-t border-line">
                   <td className="py-1">≥ {s.threshold_mm} mm</td><td>{t("leadN", { n: s.lead_d })}</td><td>{s.n}</td>
-                  <td className="font-medium">{p(s.acc)}</td><td className={hit(s.decided_acc)}>{p(s.decided_acc)}</td>
+                  <td className={hit(s.acc)}>{p(s.acc)}</td><td className={hit(s.decided_acc)}>{p(s.decided_acc)}</td>
                   <td>{p(s.coverage)}</td><td>{p(s.raw_acc)}</td><td>{p(s.base)}</td>
                 </tr>
               ))}

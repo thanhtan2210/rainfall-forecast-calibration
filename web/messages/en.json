@@ -1,11 +1,11 @@
 {
  "meta": {
-  "title": "Rainline — Singapore rain, in probabilities",
+  "title": "Rainline — Vietnam rain forecasts, in probabilities",
   "short": "Rainline",
-  "description": "Measured rain at ~110 NEA stations, calibrated 7-day rain probability forecasts, and how reliable they are."
+  "description": "1–3 day rain probabilities for 33 Vietnamese weather stations, calibrated from several weather models, with heavy-rain alerts and openly scored accuracy. Singapore included."
  },
  "nav": {
-  "vietnam": "Vietnam",
+  "vietnam": "Overview",
   "brand": "Rainline",
   "home": "Overview",
   "now": "Rain now",
@@ -17,7 +17,10 @@
   "tagline": "Vietnam and Singapore rain, in probabilities",
   "sgGroup": "Singapore",
   "vnAlerts": "Alerts",
-  "vnAccuracy": "Scores"
+  "vnAccuracy": "Scores",
+  "vnNow": "Recent rain",
+  "vnForecast": "Forecast",
+  "vnHistory": "History"
  },
  "footer": {
   "text": "Vietnam data: SYNOP reports via Ogimet, station list from NOAA ISD/GHCNh, weather models via Open-Meteo; a rain day runs 19:00 the previous day → 19:00 (Vietnam time). Singapore data: NEA (data.gov.sg), Singapore time (SGT, UTC+8). Forecasts are statistically calibrated against station data; for reference only, not a substitute for official forecasts and warnings."
@@ -525,7 +528,7 @@
   "heavyRisk": "Heavy-rain risk"
  },
  "vn": {
-  "title": "Vietnam rain forecast",
+  "title": "Vietnam rain today",
   "subtitle": "Station rain probabilities for the next 1–3 days, calibrated from several weather models against 33 weather stations.",
   "issued": "Issued 19:00 {day} (Vietnam time)",
   "lead": "Lead",
@@ -563,7 +566,7 @@
   "accDecided": "Right (called)",
   "coverage": "Coverage",
   "accRaw": "Raw models",
-  "accBase": "Always majority",
+  "accBase": "Always \"no rain\"",
   "sources": "Sources: Ogimet (SYNOP), NOAA, Open-Meteo.",
   "toSingapore": "See Singapore →",
   "st": {
@@ -580,7 +583,9 @@
    "measured": "Measured",
    "result": "Right?",
    "skillTitle": "Station accuracy",
-   "skillNote": "All scored forecasts for this station only; few days means wide error."
+   "skillNote": "All scored forecasts for this station only; few days means wide error.",
+   "tabForecast": "Forecast and measurements",
+   "climNote": "SYNOP measurements start in 2024, so each month has only 1–3 years. Months with missing reports are scaled to the full month (months with ≥ 10 reported days)."
   },
   "al": {
    "title": "Heavy rain alerts — Vietnam",
@@ -600,7 +605,10 @@
    "obsEmpty": "No station measured ≥ 50 mm in the last 30 days.",
    "level": "Level",
    "heavy": "Heavy",
-   "veryHeavy": "Very heavy"
+   "veryHeavy": "Very heavy",
+   "mapObs": "No active alert; map: heavy rain measured, last 30 days",
+   "mapObsLegend": "Largest amount per station (mm/24 h)",
+   "mapProbLegend": "Probability of ≥ 10 mm"
   },
   "acc": {
    "title": "Model scores — Vietnam",
@@ -626,6 +634,90 @@
    "cut": "Cut {region}",
    "liveTitle": "Live scoring",
    "liveNote": "Forecasts shown on the site, scored once stations report."
+  },
+  "fcTitle": "Vietnam rain forecast map",
+  "csv": "Download forecast (CSV)",
+  "ov": {
+   "title": "Vietnam rain today",
+   "subtitle": "Rain measured at 33 weather stations, 1–3 day forecasts and heavy-rain alerts.",
+   "kpiDay": "Stations with ≥ 1 mm on {day}",
+   "kpiDayNone": "No measurements yet",
+   "kpiDaySub": "of stations that reported",
+   "kpiMax": "Wettest station",
+   "kpiTomorrow": "Stations forecast \"rain\" tomorrow",
+   "kpiTomorrowSub": "{u} stations uncertain",
+   "kpiAcc": "Right when a call is made",
+   "kpiAccLive": "coverage {cov}, {n} scored ≥ 1 mm forecasts (90 days)",
+   "kpiAccHoldout": "final test, coverage {cov}",
+   "mapTitle": "Rain measured on {day} (19:00 the day before → 19:00)",
+   "mapLegend": "24-hour rain",
+   "toNow": "See recent rain →",
+   "tomorrowTitle": "Tomorrow by region",
+   "regionMean": "Mean probability of ≥ 1 mm across the region's stations.",
+   "toForecast": "See the forecast map →",
+   "alertTitle": "Heavy rain alerts",
+   "alertNext": "{n} stations alerted for ≥ 10 mm in the next 3 days.",
+   "alertNone": "No station alerted for ≥ 10 mm in the next 3 days.",
+   "alertObs": "{n} heavy-rain measurements (≥ 50 mm) in the last 30 days.",
+   "toAlerts": "See alerts →",
+   "stripTitle": "Mean station rain, last 14 days",
+   "stripNote": "One bar per rain day (mm, mean of reporting stations).",
+   "weekTitle": "Wettest stations, last 7 days",
+   "toHistory": "See history →",
+   "modelTitle": "How good is this forecast?",
+   "modelText": "On the final test (Apr–Dec 2026, ≥ 1 mm, 1 day ahead): {all} right on all days and {concl} when a call is made (coverage {cov}); always \"no rain\" scores {base}, raw models {raw}.",
+   "toAccuracy": "See scores →"
+  },
+  "now": {
+   "title": "Recent rain",
+   "subtitle": "24-hour rain measured at stations, from the 19:00 Vietnam-time SYNOP report.",
+   "show": "Show",
+   "oneDay": "One day",
+   "sevenDays": "7 days",
+   "dayTitle": "Rain day {day}",
+   "weekTitle": "Total rain, last 7 days",
+   "nDays": "{n} days reported",
+   "legendDay": "24-hour rain",
+   "legendWeek": "7-day total",
+   "note": "Stations that did not report that day have no dot.",
+   "byRegion": "By region",
+   "mean": "Mean",
+   "max": "Max",
+   "wet": "Wet stations",
+   "pickDay": "Pick a day",
+   "stripTitle": "Mean station rain, 30 days",
+   "stripNote": "One bar per rain day (mm).",
+   "dayTable": "Wettest stations that day",
+   "weekTable": "Wettest stations, 7 days",
+   "amount": "Rain"
+  },
+  "hist": {
+   "title": "Vietnam rain history",
+   "subtitle": "SYNOP measurements from 33 weather stations since 2024.",
+   "scope": "Scope",
+   "all": "Whole country",
+   "year": "Year",
+   "monthly": "Monthly rain",
+   "total": "{year} total",
+   "avgSame": "Mean of other years (same months)",
+   "thisYear": "{year}",
+   "avgYears": "Mean of other years",
+   "wetDays": "Days ≥ 1 mm",
+   "monthlyNote": "Each month: a station's mean rain per reported day × days in the month (stations with ≥ 10 reported days; Vietnamese stations on Ogimet usually miss a few days a month), then the mean across stations. Data starts in 2024, so the \"mean\" covers only 1–2 years.",
+   "calendar": "Daily rain calendar",
+   "calendarNote": "One cell per day, coloured by mean station rain. Blank = no data.",
+   "calendarLegend": "Mean station rain",
+   "mapTitle": "{year} rain total by station",
+   "mapLegend": "mm/year",
+   "mapNote": "Total scaled to the full year (mean rain per reported day × days); only stations with ≥ 180 reported days.",
+   "nDays": "{n} days reported",
+   "rank": "Station ranking, {year}",
+   "totalCol": "Total (scaled)",
+   "maxCol": "Wettest day",
+   "daysCol": "Days",
+   "wettest": "Wettest days, {year}",
+   "date": "Date",
+   "amount": "Rain"
   }
  }
 }

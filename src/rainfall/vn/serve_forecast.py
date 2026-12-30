@@ -6,7 +6,7 @@
      data/vn/silver/synop.parquet; bản Delta thắng khi trùng (trạm, giờ).
   3. Áp model CURRENT (models/vn-v1) → serving_vn.forecast: xác suất, kết luận rain / dry / uncertain theo ngưỡng
      của miền. Chạy lại cùng I ghi đè (ON CONFLICT), không tạo dòng trùng.
-  4. Chấm mọi dự báo đã có số đo mà chưa chấm (→ serving_vn.score); cập nhật serving_vn.obs_daily 365 ngày gần nhất.
+  4. Chấm mọi dự báo đã có số đo mà chưa chấm (→ serving_vn.score); cập nhật serving_vn.obs_daily (mọi ngày từ 2024; chỉ ghi dòng đổi).
   5. Ghi serving_vn.model: meta và kết quả kiểm tra cuối (holdout.json) của model đang dùng, cho trang chấm điểm.
 
 Chỉ dùng thông tin có trước 12Z ngày I: previous_day{k} cho 16 giờ đầu, previous_day{k+1} cho 8 giờ cuối, số đo ≤ 12Z.
@@ -48,7 +48,7 @@ LIVE = VN_DATA / "live"
 DELTA_SILVER = DATA / "delta" / "vn" / "silver" / "synop"
 GROUPS = {"precipitation": (["precipitation"], MODELS), EXTRA_GROUP: (list(EXTRA), EXTRA_MODELS)}
 SCORE_LOOKBACK_D = 60
-OBS_KEEP_D = 365                                   # số đo ngày lên Postgres (trang trạm, cảnh báo)
+OBS_FROM = date(2024, 1, 1)                        # số đo ngày lên Postgres từ đây (lịch sử, khí hậu trạm, cảnh báo)
 
 UPSERT_FC = """
 INSERT INTO serving_vn.forecast (issue_date, wmo, target_day, lead_d, threshold_mm, model_version, p, p_lr, p_gb,
@@ -192,7 +192,7 @@ def main() -> int:
         raise SystemExit("LỖI: thiếu RF_PG_DSN")
     import psycopg
     since = issue - timedelta(days=SCORE_LOOKBACK_D)
-    keep = issue - timedelta(days=OBS_KEEP_D)
+    keep = OBS_FROM
     obs_rows = [(w, day, mm) for w, days in lab.items() for day, mm in days.items() if day >= keep]
     hold = mdir / "holdout.json"
     with psycopg.connect(a.dsn) as conn, conn.cursor() as cur:

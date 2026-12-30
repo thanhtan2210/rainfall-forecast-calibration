@@ -1,11 +1,11 @@
 {
  "meta": {
-  "title": "Rainline — mưa Singapore, nói bằng xác suất",
+  "title": "Rainline — dự báo mưa Việt Nam, nói bằng xác suất",
   "short": "Rainline",
-  "description": "Mưa thực đo tại ~110 trạm NEA, dự báo xác suất mưa 7 ngày đã hiệu chỉnh và độ tin cậy của dự báo."
+  "description": "Xác suất mưa 1–3 ngày tới cho 33 trạm khí tượng Việt Nam, hiệu chỉnh từ nhiều mô hình thời tiết, kèm cảnh báo mưa lớn và độ chính xác được chấm công khai. Có thêm Singapore."
  },
  "nav": {
-  "vietnam": "Việt Nam",
+  "vietnam": "Tổng quan",
   "brand": "Rainline",
   "home": "Tổng quan",
   "now": "Mưa hiện tại",
@@ -17,7 +17,10 @@
   "tagline": "Mưa Việt Nam và Singapore, nói bằng xác suất",
   "sgGroup": "Singapore",
   "vnAlerts": "Cảnh báo",
-  "vnAccuracy": "Chấm điểm"
+  "vnAccuracy": "Chấm điểm",
+  "vnNow": "Mưa gần đây",
+  "vnForecast": "Dự báo",
+  "vnHistory": "Lịch sử"
  },
  "footer": {
   "text": "Dữ liệu Việt Nam: bản tin SYNOP qua Ogimet, danh mục trạm NOAA ISD/GHCNh, mô hình thời tiết qua Open-Meteo; ngày mưa tính 19:00 hôm trước → 19:00 (giờ Việt Nam). Dữ liệu Singapore: NEA (data.gov.sg), giờ Singapore (SGT, UTC+8). Dự báo hiệu chỉnh bằng thống kê từ dữ liệu trạm; mang tính tham khảo, không thay thế dự báo và cảnh báo chính thức."
@@ -525,7 +528,7 @@
   "heavyRisk": "Nguy cơ mưa to"
  },
  "vn": {
-  "title": "Dự báo mưa Việt Nam",
+  "title": "Mưa Việt Nam hôm nay",
   "subtitle": "Xác suất mưa theo trạm cho 1–3 ngày tới, hiệu chỉnh từ nhiều mô hình thời tiết bằng số đo của 33 trạm khí tượng.",
   "issued": "Phát hành 19:00 {day} (giờ Việt Nam)",
   "lead": "Hạn",
@@ -563,7 +566,7 @@
   "accDecided": "Đúng (có kết luận)",
   "coverage": "Độ phủ",
   "accRaw": "Mô hình thô",
-  "accBase": "Luôn đoán lớp đông",
+  "accBase": "Luôn đoán không mưa",
   "sources": "Nguồn: Ogimet (SYNOP), NOAA, Open-Meteo.",
   "toSingapore": "Xem Singapore →",
   "st": {
@@ -580,7 +583,9 @@
    "measured": "Đo được",
    "result": "Đúng?",
    "skillTitle": "Độ chính xác của trạm",
-   "skillNote": "Tính trên mọi dự báo đã có số đo của riêng trạm này; số ngày còn ít thì sai số lớn."
+   "skillNote": "Tính trên mọi dự báo đã có số đo của riêng trạm này; số ngày còn ít thì sai số lớn.",
+   "tabForecast": "Dự báo và số đo",
+   "climNote": "Số đo SYNOP từ 2024 nên mới có 1–3 năm cho mỗi tháng. Tháng thiếu ngày báo được quy đổi ra cả tháng (tháng có ≥ 10 ngày báo)."
   },
   "al": {
    "title": "Cảnh báo mưa lớn — Việt Nam",
@@ -600,7 +605,10 @@
    "obsEmpty": "Không có trạm nào đo được ≥ 50 mm trong 30 ngày qua.",
    "level": "Mức",
    "heavy": "Mưa to",
-   "veryHeavy": "Mưa rất to"
+   "veryHeavy": "Mưa rất to",
+   "mapObs": "Không có cảnh báo; bản đồ: mưa to đo được 30 ngày qua",
+   "mapObsLegend": "Lượng lớn nhất mỗi trạm (mm/24 giờ)",
+   "mapProbLegend": "Xác suất mưa ≥ 10 mm"
   },
   "acc": {
    "title": "Chấm điểm model — Việt Nam",
@@ -626,6 +634,90 @@
    "cut": "Ngưỡng {region}",
    "liveTitle": "Chấm trực tiếp",
    "liveNote": "Dự báo đã phát trên web, chấm khi trạm báo số đo."
+  },
+  "fcTitle": "Bản đồ dự báo mưa Việt Nam",
+  "csv": "Tải dự báo (CSV)",
+  "ov": {
+   "title": "Mưa Việt Nam hôm nay",
+   "subtitle": "Mưa đo được ở 33 trạm khí tượng, dự báo 1–3 ngày tới và cảnh báo mưa lớn.",
+   "kpiDay": "Trạm có mưa ≥ 1 mm, ngày {day}",
+   "kpiDayNone": "Chưa có số đo",
+   "kpiDaySub": "trên số trạm đã báo",
+   "kpiMax": "Mưa nhiều nhất",
+   "kpiTomorrow": "Trạm dự báo \"có mưa\" ngày mai",
+   "kpiTomorrowSub": "{u} trạm chưa chắc chắn",
+   "kpiAcc": "Đúng khi có kết luận",
+   "kpiAccLive": "độ phủ {cov}, {n} dự báo ≥ 1 mm đã chấm (90 ngày)",
+   "kpiAccHoldout": "kiểm tra cuối, độ phủ {cov}",
+   "mapTitle": "Mưa đo được ngày {day} (19:00 hôm trước → 19:00)",
+   "mapLegend": "Mưa 24 giờ",
+   "toNow": "Xem mưa gần đây →",
+   "tomorrowTitle": "Ngày mai theo miền",
+   "regionMean": "Xác suất mưa ≥ 1 mm trung bình các trạm trong miền.",
+   "toForecast": "Xem bản đồ dự báo →",
+   "alertTitle": "Cảnh báo mưa lớn",
+   "alertNext": "{n} trạm được cảnh báo mưa ≥ 10 mm trong 3 ngày tới.",
+   "alertNone": "Không có trạm nào được cảnh báo mưa ≥ 10 mm trong 3 ngày tới.",
+   "alertObs": "{n} lần trạm đo được mưa to (≥ 50 mm) trong 30 ngày qua.",
+   "toAlerts": "Xem cảnh báo →",
+   "stripTitle": "Mưa trung bình các trạm, 14 ngày qua",
+   "stripNote": "Mỗi cột một ngày mưa (mm, trung bình các trạm đã báo).",
+   "weekTitle": "Mưa nhiều nhất 7 ngày qua",
+   "toHistory": "Xem lịch sử →",
+   "modelTitle": "Dự báo này tốt đến đâu?",
+   "modelText": "Trên giai đoạn kiểm tra cuối (4–12/2026, mưa ≥ 1 mm, trước 1 ngày): đúng {all} trên mọi ngày và {concl} khi có kết luận (độ phủ {cov}); luôn đoán \"không mưa\" đúng {base}, mô hình thô đúng {raw}.",
+   "toAccuracy": "Xem chấm điểm →"
+  },
+  "now": {
+   "title": "Mưa gần đây",
+   "subtitle": "Lượng mưa 24 giờ đo tại trạm, theo bản tin SYNOP lúc 19:00 giờ Việt Nam.",
+   "show": "Hiển thị",
+   "oneDay": "Một ngày",
+   "sevenDays": "7 ngày",
+   "dayTitle": "Ngày mưa {day}",
+   "weekTitle": "Tổng mưa 7 ngày qua",
+   "nDays": "{n} ngày có báo",
+   "legendDay": "Mưa 24 giờ",
+   "legendWeek": "Tổng 7 ngày",
+   "note": "Trạm không báo trong ngày thì không có chấm trên bản đồ.",
+   "byRegion": "Theo miền",
+   "mean": "Trung bình",
+   "max": "Lớn nhất",
+   "wet": "Trạm có mưa",
+   "pickDay": "Chọn ngày",
+   "stripTitle": "Mưa trung bình các trạm, 30 ngày",
+   "stripNote": "Mỗi cột một ngày mưa (mm).",
+   "dayTable": "Trạm mưa nhiều nhất trong ngày",
+   "weekTable": "Trạm mưa nhiều nhất 7 ngày",
+   "amount": "Lượng mưa"
+  },
+  "hist": {
+   "title": "Lịch sử mưa Việt Nam",
+   "subtitle": "Số đo SYNOP của 33 trạm khí tượng từ 2024.",
+   "scope": "Phạm vi",
+   "all": "Cả nước",
+   "year": "Năm",
+   "monthly": "Mưa theo tháng",
+   "total": "Tổng năm {year}",
+   "avgSame": "Trung bình các năm khác (cùng các tháng)",
+   "thisYear": "Năm {year}",
+   "avgYears": "Trung bình các năm khác",
+   "wetDays": "Ngày mưa ≥ 1 mm",
+   "monthlyNote": "Mỗi tháng: mưa trung bình mỗi ngày trạm đã báo × số ngày của tháng (trạm có ≥ 10 ngày báo; trạm Việt Nam trên Ogimet thường thiếu vài ngày mỗi tháng), rồi lấy trung bình các trạm. Mới có số liệu từ 2024 nên \"trung bình\" chỉ gồm 1–2 năm.",
+   "calendar": "Lịch mưa từng ngày",
+   "calendarNote": "Mỗi ô một ngày, màu theo mưa trung bình các trạm. Ô trống = thiếu số liệu.",
+   "calendarLegend": "Mưa trung bình các trạm",
+   "mapTitle": "Tổng mưa năm {year} theo trạm",
+   "mapLegend": "mm/năm",
+   "mapNote": "Tổng quy đổi ra cả năm (mưa trung bình mỗi ngày đã báo × số ngày); chỉ trạm có ≥ 180 ngày báo.",
+   "nDays": "{n} ngày có báo",
+   "rank": "Xếp hạng trạm, năm {year}",
+   "totalCol": "Tổng (quy đổi)",
+   "maxCol": "Ngày lớn nhất",
+   "daysCol": "Ngày báo",
+   "wettest": "Những ngày mưa lớn nhất, năm {year}",
+   "date": "Ngày",
+   "amount": "Lượng mưa"
   }
  }
 }

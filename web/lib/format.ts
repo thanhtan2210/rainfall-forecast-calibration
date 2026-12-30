@@ -10,7 +10,8 @@ export function fmtDay(day: string, locale: string, opts: Intl.DateTimeFormatOpt
 }
 export function fmtNum(x: number | null | undefined, locale: string, digits = 1) {
   if (x == null || Number.isNaN(x)) return "—";
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(x);
+  const r = Math.round(x * 10 ** digits) / 10 ** digits;      // làm tròn trước: số âm rất nhỏ không thành "-0"
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(r === 0 ? 0 : r);
 }
 export function fmtPct(p: number | null | undefined, locale: string) {
   if (p == null) return "—";
